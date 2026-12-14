@@ -9,3 +9,6 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Claude Code 로컬 설정
+.claude/
