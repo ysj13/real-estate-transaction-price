@@ -1,0 +1,41 @@
+import type { ComplexDetail, ComplexSummary, MonthlyPrice, Trade } from '../types'
+import { mockComplex, mockComplexes, mockMonthlyPrices, mockRecentTrades } from './mock'
+
+// 화면은 이 파일의 함수 네 개만 호출한다.
+// VITE_USE_MOCK=false 로 실행하면 예시 데이터 대신 백엔드를 호출한다.
+// 아래 주소와 응답 형태는 가정이므로, 백엔드 구현에 맞춰 이 파일만 고치면 된다.
+
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+
+export class NotFoundError extends Error {}
+
+async function get<T>(path: string): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}`)
+  if (response.status === 404) throw new NotFoundError('찾을 수 없습니다.')
+  if (!response.ok) throw new Error(`요청에 실패했습니다. (${response.status})`)
+  return response.json() as Promise<T>
+}
+
+/** 예시 데이터에도 로딩 상태가 보이도록 잠깐 기다린다. */
+function delayed<T>(value: T): Promise<T> {
+  return new Promise((resolve) => setTimeout(() => resolve(value), 150))
+}
+
+export function fetchComplexes(): Promise<ComplexSummary[]> {
+  return USE_MOCK ? delayed(mockComplexes()) : get('/complexes?umdNm=자곡동')
+}
+
+export function fetchComplex(id: number): Promise<ComplexDetail> {
+  if (!USE_MOCK) return get(`/complexes/${id}`)
+  const complex = mockComplex(id)
+  return complex ? delayed(complex) : Promise.reject(new NotFoundError('찾을 수 없습니다.'))
+}
+
+export function fetchMonthlyPrices(id: number): Promise<MonthlyPrice[]> {
+  return USE_MOCK ? delayed(mockMonthlyPrices(id)) : get(`/complexes/${id}/monthly-prices`)
+}
+
+export function fetchRecentTrades(id: number, limit = 20): Promise<Trade[]> {
+  return USE_MOCK ? delayed(mockRecentTrades(id, limit)) : get(`/complexes/${id}/trades?limit=${limit}`)
+}
