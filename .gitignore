@@ -1,0 +1,11 @@
+# 환경 변수 (인증키, DB 비밀번호)
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
