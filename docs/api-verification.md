@@ -25,40 +25,39 @@
 - 자곡동의 `umdCd`
 - 기술문서 샘플에서 `umdCd`와 `umdNm` 값이 서로 바뀌어 있음 (실제 응답은 정상)
 
-## 스키마 초안
+## 스키마와 필드 매핑
 
-```sql
-CREATE TABLE building (
-    id           BIGSERIAL PRIMARY KEY,
-    housing_type VARCHAR(20)  NOT NULL DEFAULT 'APT',
-    source_seq   VARCHAR(30)  NOT NULL,      -- aptSeq
-    sgg_cd       CHAR(5)      NOT NULL,
-    umd_cd       CHAR(5)      NOT NULL,
-    umd_nm       VARCHAR(60)  NOT NULL,
-    jibun        VARCHAR(20),
-    road_address VARCHAR(100),
-    name         VARCHAR(100) NOT NULL,
-    build_year   SMALLINT,
-    UNIQUE (housing_type, source_seq)
-);
-CREATE INDEX idx_building_region ON building (sgg_cd, umd_cd);
+스키마는 `backend/src/main/resources/db/migration`의 Flyway 파일이 기준입니다.
+API 응답 필드 32개를 모두 저장합니다.
 
-CREATE TABLE sale_transaction (
-    id              BIGSERIAL PRIMARY KEY,
-    building_id      BIGINT       NOT NULL REFERENCES building(id),
-    sgg_cd          CHAR(5)      NOT NULL,
-    deal_ym         CHAR(6)      NOT NULL,   -- 월별 전체 교체 기준
-    deal_date       DATE         NOT NULL,
-    deal_amount     INT          NOT NULL,   -- 만원
-    exclusive_area  NUMERIC(9,4),
-    floor           SMALLINT,
-    dong            VARCHAR(400),
-    deal_type       VARCHAR(20),
-    is_canceled     BOOLEAN      NOT NULL DEFAULT false,
-    canceled_date   DATE,
-    registered_date DATE,
-    collected_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_sale_building_date ON sale_transaction (building_id, deal_date DESC);
-CREATE INDEX idx_sale_sync ON sale_transaction (sgg_cd, deal_ym);
-```
+### building (건물)
+
+| 컬럼 | API 필드 | 비고 |
+|---|---|---|
+| `source_seq` | `aptSeq` | 건물을 구분하는 기준 |
+| `name` | `aptNm` | |
+| `build_year` | `buildYear` | |
+| `sgg_cd`, `umd_cd`, `umd_nm` | `sggCd`, `umdCd`, `umdNm` | |
+| `jibun`, `land_cd`, `bonbun`, `bubun` | `jibun`, `landCd`, `bonbun`, `bubun` | |
+| `road_nm`, `road_nm_bonbun`, `road_nm_bubun` | `roadNm`, `roadNmBonbun`, `roadNmBubun` | |
+| `road_nm_sgg_cd`, `road_nm_cd`, `road_nm_seq`, `road_nmb_cd` | `roadNmSggCd`, `roadNmCd`, `roadNmSeq`, `roadNmbCd` | |
+| `road_address` | (조합) | 도로명 + 건물 본번·부번을 화면 표시용으로 조합 |
+| `is_land_leasehold` | `landLeaseholdGbn` | 토지임대부 아파트 여부 |
+| `housing_type` | (없음) | 지금은 전부 `APT` |
+
+### sale_transaction (매매 거래)
+
+| 컬럼 | API 필드 | 비고 |
+|---|---|---|
+| `deal_date` | `dealYear`, `dealMonth`, `dealDay` | 날짜로 조합 |
+| `deal_amount` | `dealAmount` | 쉼표 제거, 만원 단위 |
+| `exclusive_area` | `excluUseAr` | |
+| `floor` | `floor` | |
+| `dong` | `aptDong` | |
+| `deal_type` | `dealingGbn` | |
+| `is_canceled`, `canceled_date` | `cdealType`, `cdealDay` | |
+| `registered_date` | `rgstDate` | |
+| `seller_type`, `buyer_type` | `slerGbn`, `buyerGbn` | |
+| `agent_sgg_nm` | `estateAgentSggNm` | |
+| `sgg_cd`, `deal_ym` | `sggCd`, 요청한 `DEAL_YMD` | 월별 전체 교체 범위 |
+| `building_id`, `collected_at` | (없음) | 내부용 |
