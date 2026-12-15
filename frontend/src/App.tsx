@@ -1,7 +1,7 @@
 import { Link, Route, Routes } from 'react-router-dom'
 import { USE_MOCK } from './api/client'
-import { ComplexDetailPage } from './pages/ComplexDetailPage'
-import { ComplexListPage } from './pages/ComplexListPage'
+import { BuildingDetailPage } from './pages/BuildingDetailPage'
+import { BuildingListPage } from './pages/BuildingListPage'
 
 export default function App() {
   return (
@@ -20,8 +20,8 @@ export default function App() {
 
       <main className="app-main">
         <Routes>
-          <Route path="/" element={<ComplexListPage />} />
-          <Route path="/complexes/:id" element={<ComplexDetailPage />} />
+          <Route path="/" element={<BuildingListPage />} />
+          <Route path="/buildings/:id" element={<BuildingDetailPage />} />
           <Route path="*" element={<p className="state">페이지를 찾을 수 없습니다.</p>} />
         </Routes>
       </main>

@@ -1,5 +1,5 @@
-import type { ComplexDetail, ComplexSummary, MonthlyPrice, Trade } from '../types'
-import { mockComplex, mockComplexes, mockMonthlyPrices, mockRecentTrades } from './mock'
+import type { BuildingDetail, BuildingSummary, MonthlyPrice, Trade } from '../types'
+import { mockBuilding, mockBuildings, mockMonthlyPrices, mockRecentTrades } from './mock'
 
 // 화면은 이 파일의 함수 네 개만 호출한다.
 // VITE_USE_MOCK=false 로 실행하면 예시 데이터 대신 백엔드를 호출한다.
@@ -22,20 +22,20 @@ function delayed<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), 150))
 }
 
-export function fetchComplexes(): Promise<ComplexSummary[]> {
-  return USE_MOCK ? delayed(mockComplexes()) : get('/complexes?umdNm=자곡동')
+export function fetchBuildings(): Promise<BuildingSummary[]> {
+  return USE_MOCK ? delayed(mockBuildings()) : get('/buildings?umdNm=자곡동')
 }
 
-export function fetchComplex(id: number): Promise<ComplexDetail> {
-  if (!USE_MOCK) return get(`/complexes/${id}`)
-  const complex = mockComplex(id)
-  return complex ? delayed(complex) : Promise.reject(new NotFoundError('찾을 수 없습니다.'))
+export function fetchBuilding(id: number): Promise<BuildingDetail> {
+  if (!USE_MOCK) return get(`/buildings/${id}`)
+  const building = mockBuilding(id)
+  return building ? delayed(building) : Promise.reject(new NotFoundError('찾을 수 없습니다.'))
 }
 
 export function fetchMonthlyPrices(id: number): Promise<MonthlyPrice[]> {
-  return USE_MOCK ? delayed(mockMonthlyPrices(id)) : get(`/complexes/${id}/monthly-prices`)
+  return USE_MOCK ? delayed(mockMonthlyPrices(id)) : get(`/buildings/${id}/monthly-prices`)
 }
 
 export function fetchRecentTrades(id: number, limit = 20): Promise<Trade[]> {
-  return USE_MOCK ? delayed(mockRecentTrades(id, limit)) : get(`/complexes/${id}/trades?limit=${limit}`)
+  return USE_MOCK ? delayed(mockRecentTrades(id, limit)) : get(`/buildings/${id}/trades?limit=${limit}`)
 }

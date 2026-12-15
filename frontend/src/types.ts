@@ -1,7 +1,7 @@
 // 백엔드 조회 API가 돌려준다고 가정한 응답 형태.
 // 금액 단위는 만원, 면적 단위는 ㎡, 날짜는 'YYYY-MM-DD', 연월은 'YYYY-MM'.
 
-export interface ComplexSummary {
+export interface BuildingSummary {
   id: number
   name: string
   buildYear: number | null
@@ -10,7 +10,7 @@ export interface ComplexSummary {
   latestDealArea: number | null
 }
 
-export interface ComplexDetail {
+export interface BuildingDetail {
   id: number
   name: string
   umdNm: string

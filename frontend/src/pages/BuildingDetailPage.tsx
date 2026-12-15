@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchComplex, fetchMonthlyPrices, fetchRecentTrades, NotFoundError } from '../api/client'
+import { fetchBuilding, fetchMonthlyPrices, fetchRecentTrades, NotFoundError } from '../api/client'
 import { PriceChart, type Period } from '../components/PriceChart'
 import { TradeTable } from '../components/TradeTable'
 import { formatArea } from '../format'
@@ -12,26 +12,26 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: '1y', label: '최근 1년' },
 ]
 
-export function ComplexDetailPage() {
+export function BuildingDetailPage() {
   const id = Number(useParams().id)
   const [selectedArea, setSelectedArea] = useState<number | null>(null)
   const [period, setPeriod] = useState<Period>('all')
 
-  const complex = useQuery({ queryKey: ['complex', id], queryFn: () => fetchComplex(id), enabled: Number.isFinite(id) })
-  const prices = useQuery({ queryKey: ['monthly-prices', id], queryFn: () => fetchMonthlyPrices(id), enabled: complex.isSuccess })
-  const trades = useQuery({ queryKey: ['trades', id], queryFn: () => fetchRecentTrades(id), enabled: complex.isSuccess })
+  const building = useQuery({ queryKey: ['building', id], queryFn: () => fetchBuilding(id), enabled: Number.isFinite(id) })
+  const prices = useQuery({ queryKey: ['monthly-prices', id], queryFn: () => fetchMonthlyPrices(id), enabled: building.isSuccess })
+  const trades = useQuery({ queryKey: ['trades', id], queryFn: () => fetchRecentTrades(id), enabled: building.isSuccess })
 
-  if (!Number.isFinite(id) || complex.error instanceof NotFoundError) {
+  if (!Number.isFinite(id) || building.error instanceof NotFoundError) {
     return (
       <p className="state">
         단지를 찾을 수 없습니다. <Link to="/">단지 목록으로</Link>
       </p>
     )
   }
-  if (complex.isPending) return <p className="state">단지 정보를 불러오는 중입니다.</p>
-  if (complex.isError) return <p className="state">단지 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+  if (building.isPending) return <p className="state">단지 정보를 불러오는 중입니다.</p>
+  if (building.isError) return <p className="state">단지 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
 
-  const detail = complex.data
+  const detail = building.data
   const area = selectedArea ?? detail.areas[0] ?? null
   const address = [detail.umdNm, detail.jibun].filter(Boolean).join(' ')
 

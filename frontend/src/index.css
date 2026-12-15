@@ -113,14 +113,14 @@ ul {
 
 /* 단지 목록 */
 
-.complex-list {
+.building-list {
   margin-top: 20px;
   list-style: none;
   display: grid;
   gap: 10px;
 }
 
-.complex-card {
+.building-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -133,22 +133,22 @@ ul {
   text-decoration: none;
 }
 
-.complex-card:hover,
-.complex-card:focus-visible {
+.building-card:hover,
+.building-card:focus-visible {
   border-color: var(--accent);
 }
 
-.complex-name {
+.building-name {
   font-size: 17px;
   font-weight: 600;
 }
 
-.complex-latest {
+.building-latest {
   text-align: right;
   white-space: nowrap;
 }
 
-.complex-amount {
+.building-amount {
   font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -356,7 +356,7 @@ ul {
     padding: 16px;
   }
 
-  .complex-card {
+  .building-card {
     padding: 14px 16px;
   }
 

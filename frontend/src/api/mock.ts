@@ -1,4 +1,4 @@
-import type { ComplexDetail, ComplexSummary, MonthlyPrice, Trade } from '../types'
+import type { BuildingDetail, BuildingSummary, MonthlyPrice, Trade } from '../types'
 
 // 백엔드가 준비되기 전까지 쓰는 예시 데이터. 실제 단지나 실제 거래가 아니다.
 // 시드가 고정된 난수로 만들어 새로 고쳐도 같은 값이 나온다.
@@ -11,14 +11,14 @@ function createRandom(seed: number) {
   }
 }
 
-interface MockComplex {
-  detail: ComplexDetail
+interface MockBuilding {
+  detail: BuildingDetail
   /** 2016년 1월 기준 ㎡당 가격(만원) */
   basePerArea: number
   floors: number
 }
 
-const complexes: MockComplex[] = [
+const buildings: MockBuilding[] = [
   { detail: { id: 1, name: '예시마을 1단지', umdNm: '자곡동', jibun: '101', roadAddress: '예시로1길 10', buildYear: 2014, areas: [59.97, 84.98, 101.94] }, basePerArea: 1050, floors: 15 },
   { detail: { id: 2, name: '예시마을 2단지', umdNm: '자곡동', jibun: '202', roadAddress: '예시로2길 25', buildYear: 2013, areas: [59.86, 84.93] }, basePerArea: 980, floors: 12 },
   { detail: { id: 3, name: '예시힐스', umdNm: '자곡동', jibun: '303-1', roadAddress: '예시로3길 7', buildYear: 2015, areas: [74.72, 84.99, 114.6] }, basePerArea: 1120, floors: 18 },
@@ -41,21 +41,21 @@ const pad = (n: number) => String(n).padStart(2, '0')
 function buildTrades(): Map<number, Trade[]> {
   const result = new Map<number, Trade[]>()
   let nextId = 1
-  for (const complex of complexes) {
-    const random = createRandom(complex.detail.id * 7919)
+  for (const building of buildings) {
+    const random = createRandom(building.detail.id * 7919)
     const trades: Trade[] = []
     for (let year = START_YEAR; year <= END_YEAR; year++) {
       const lastMonth = year === END_YEAR ? END_MONTH : 12
       for (let month = 1; month <= lastMonth; month++) {
         const nextLevel = yearlyLevel[year + 1] ?? yearlyLevel[year]
         const level = yearlyLevel[year] + ((nextLevel - yearlyLevel[year]) * (month - 1)) / 12
-        for (const area of complex.detail.areas) {
+        for (const area of building.detail.areas) {
           // 한 달에 0~3건. 거래가 없는 달도 생긴다.
           const dealCount = Math.floor(random() * 3.4)
           for (let i = 0; i < dealCount; i++) {
-            const floor = 1 + Math.floor(random() * complex.floors)
-            const noise = 0.94 + random() * 0.12 + (floor / complex.floors) * 0.03
-            const amount = Math.round((complex.basePerArea * area * level * noise) / 500) * 500
+            const floor = 1 + Math.floor(random() * building.floors)
+            const noise = 0.94 + random() * 0.12 + (floor / building.floors) * 0.03
+            const amount = Math.round((building.basePerArea * area * level * noise) / 500) * 500
             trades.push({
               id: nextId++,
               dealDate: `${year}-${pad(month)}-${pad(1 + Math.floor(random() * 28))}`,
@@ -69,16 +69,16 @@ function buildTrades(): Map<number, Trade[]> {
       }
     }
     trades.sort((a, b) => b.dealDate.localeCompare(a.dealDate) || b.id - a.id)
-    result.set(complex.detail.id, trades)
+    result.set(building.detail.id, trades)
   }
   return result
 }
 
-const tradesByComplex = buildTrades()
+const tradesByBuilding = buildTrades()
 
-export function mockComplexes(): ComplexSummary[] {
-  return complexes.map(({ detail }) => {
-    const latest = tradesByComplex.get(detail.id)?.find((trade) => !trade.isCanceled)
+export function mockBuildings(): BuildingSummary[] {
+  return buildings.map(({ detail }) => {
+    const latest = tradesByBuilding.get(detail.id)?.find((trade) => !trade.isCanceled)
     return {
       id: detail.id,
       name: detail.name,
@@ -90,14 +90,14 @@ export function mockComplexes(): ComplexSummary[] {
   })
 }
 
-export function mockComplex(id: number): ComplexDetail | null {
-  return complexes.find((complex) => complex.detail.id === id)?.detail ?? null
+export function mockBuilding(id: number): BuildingDetail | null {
+  return buildings.find((building) => building.detail.id === id)?.detail ?? null
 }
 
 /** 해제된 거래는 평균에서 뺀다. */
 export function mockMonthlyPrices(id: number): MonthlyPrice[] {
   const groups = new Map<string, { yearMonth: string; area: number; sum: number; count: number }>()
-  for (const trade of tradesByComplex.get(id) ?? []) {
+  for (const trade of tradesByBuilding.get(id) ?? []) {
     if (trade.isCanceled) continue
     const yearMonth = trade.dealDate.slice(0, 7)
     const key = `${yearMonth}|${trade.area}`
@@ -117,5 +117,5 @@ export function mockMonthlyPrices(id: number): MonthlyPrice[] {
 }
 
 export function mockRecentTrades(id: number, limit: number): Trade[] {
-  return (tradesByComplex.get(id) ?? []).slice(0, limit)
+  return (tradesByBuilding.get(id) ?? []).slice(0, limit)
 }

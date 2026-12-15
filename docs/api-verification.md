@@ -28,7 +28,7 @@
 ## 스키마 초안
 
 ```sql
-CREATE TABLE complex (
+CREATE TABLE building (
     id           BIGSERIAL PRIMARY KEY,
     housing_type VARCHAR(20)  NOT NULL DEFAULT 'APT',
     source_seq   VARCHAR(30)  NOT NULL,      -- aptSeq
@@ -41,11 +41,11 @@ CREATE TABLE complex (
     build_year   SMALLINT,
     UNIQUE (housing_type, source_seq)
 );
-CREATE INDEX idx_complex_region ON complex (sgg_cd, umd_cd);
+CREATE INDEX idx_building_region ON building (sgg_cd, umd_cd);
 
 CREATE TABLE sale_transaction (
     id              BIGSERIAL PRIMARY KEY,
-    complex_id      BIGINT       NOT NULL REFERENCES complex(id),
+    building_id      BIGINT       NOT NULL REFERENCES building(id),
     sgg_cd          CHAR(5)      NOT NULL,
     deal_ym         CHAR(6)      NOT NULL,   -- 월별 전체 교체 기준
     deal_date       DATE         NOT NULL,
@@ -59,6 +59,6 @@ CREATE TABLE sale_transaction (
     registered_date DATE,
     collected_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_sale_complex_date ON sale_transaction (complex_id, deal_date DESC);
+CREATE INDEX idx_sale_building_date ON sale_transaction (building_id, deal_date DESC);
 CREATE INDEX idx_sale_sync ON sale_transaction (sgg_cd, deal_ym);
 ```
