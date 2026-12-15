@@ -5,9 +5,9 @@ export interface BuildingSummary {
   id: number
   name: string
   buildYear: number | null
-  latestDealAmount: number | null
-  latestDealDate: string | null
-  latestDealArea: number | null
+  latestDealAmount?: number | null
+  latestDealDate?: string | null
+  latestDealArea?: number | null
 }
 
 export interface BuildingDetail {

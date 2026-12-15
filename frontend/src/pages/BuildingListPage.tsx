@@ -24,13 +24,13 @@ export function BuildingListPage() {
                 <p className="muted">{building.buildYear ? `${building.buildYear}년 준공` : '준공 연도 정보 없음'}</p>
               </div>
               <div className="building-latest">
-                {building.latestDealAmount === null ? (
+                {building.latestDealAmount == null ? (
                   <p className="muted">거래 내역 없음</p>
                 ) : (
                   <>
                     <p className="building-amount">{formatAmount(building.latestDealAmount)}</p>
                     <p className="muted">
-                      {building.latestDealArea !== null && `${formatArea(building.latestDealArea)} · `}
+                      {building.latestDealArea != null && `${formatArea(building.latestDealArea)} · `}
                       {building.latestDealDate && formatDate(building.latestDealDate)}
                     </p>
                   </>
