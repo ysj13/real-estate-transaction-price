@@ -12,6 +12,9 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
@@ -19,6 +22,8 @@ import org.hibernate.annotations.CreationTimestamp;
  * API 에 거래 고유 번호가 없어서 (sggCd, dealYm) 단위로 지우고 다시 넣는다.
  */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "sale_transaction")
 public class SaleTransaction {
 
@@ -88,76 +93,4 @@ public class SaleTransaction {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant collectedAt;
-
-    /** JPA 가 사용하는 기본 생성자 */
-    protected SaleTransaction() {
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public Building getBuilding() {
-        return building;
-    }
-
-    public String getSggCd() {
-        return sggCd;
-    }
-
-    public String getDealYm() {
-        return dealYm;
-    }
-
-    public LocalDate getDealDate() {
-        return dealDate;
-    }
-
-    public Integer getDealAmount() {
-        return dealAmount;
-    }
-
-    public BigDecimal getExclusiveArea() {
-        return exclusiveArea;
-    }
-
-    public Integer getFloor() {
-        return floor;
-    }
-
-    public String getDong() {
-        return dong;
-    }
-
-    public String getDealType() {
-        return dealType;
-    }
-
-    public boolean isCanceled() {
-        return canceled;
-    }
-
-    public LocalDate getCanceledDate() {
-        return canceledDate;
-    }
-
-    public LocalDate getRegisteredDate() {
-        return registeredDate;
-    }
-
-    public String getSellerType() {
-        return sellerType;
-    }
-
-    public String getBuyerType() {
-        return buyerType;
-    }
-
-    public String getAgentSggNm() {
-        return agentSggNm;
-    }
-
-    public Instant getCollectedAt() {
-        return collectedAt;
-    }
 }

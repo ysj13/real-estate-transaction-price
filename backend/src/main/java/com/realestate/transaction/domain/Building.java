@@ -6,12 +6,17 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 /**
  * 건물(단지). 아파트는 단지 전체가 한 행이다.
  * 컬럼 이름은 필드 이름을 snake_case 로 바꾼 것과 같다 (sggCd → sgg_cd).
  */
 @Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "building")
 public class Building {
 
@@ -97,92 +102,4 @@ public class Building {
     /** 토지임대부 아파트 여부 (landLeaseholdGbn) */
     @Column(name = "is_land_leasehold", nullable = false)
     private boolean landLeasehold;
-
-    /** JPA 가 사용하는 기본 생성자 */
-    protected Building() {
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public String getHousingType() {
-        return housingType;
-    }
-
-    public String getSourceSeq() {
-        return sourceSeq;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public Integer getBuildYear() {
-        return buildYear;
-    }
-
-    public String getSggCd() {
-        return sggCd;
-    }
-
-    public String getUmdCd() {
-        return umdCd;
-    }
-
-    public String getUmdNm() {
-        return umdNm;
-    }
-
-    public String getJibun() {
-        return jibun;
-    }
-
-    public String getLandCd() {
-        return landCd;
-    }
-
-    public String getBonbun() {
-        return bonbun;
-    }
-
-    public String getBubun() {
-        return bubun;
-    }
-
-    public String getRoadNm() {
-        return roadNm;
-    }
-
-    public String getRoadNmSggCd() {
-        return roadNmSggCd;
-    }
-
-    public String getRoadNmCd() {
-        return roadNmCd;
-    }
-
-    public String getRoadNmSeq() {
-        return roadNmSeq;
-    }
-
-    public String getRoadNmbCd() {
-        return roadNmbCd;
-    }
-
-    public String getRoadNmBonbun() {
-        return roadNmBonbun;
-    }
-
-    public String getRoadNmBubun() {
-        return roadNmBubun;
-    }
-
-    public String getRoadAddress() {
-        return roadAddress;
-    }
-
-    public boolean isLandLeasehold() {
-        return landLeasehold;
-    }
 }
