@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { fetchBuilding, fetchMonthlyPrices, fetchRecentTrades, NotFoundError } from '../api/client'
 import { PriceChart, type Period } from '../components/PriceChart'
 import { TradeTable } from '../components/TradeTable'
-import { formatArea } from '../format'
+import { formatArea, formatCount, formatDate } from '../format'
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'all', label: '전체' },
@@ -34,6 +34,24 @@ export function BuildingDetailPage() {
   const detail = building.data
   const area = selectedArea ?? detail.areas[0] ?? null
   const address = [detail.umdNm, detail.jibun].filter(Boolean).join(' ')
+  const { householdCount, parkingCount } = detail
+  const parkingPerHousehold =
+    parkingCount != null && householdCount ? ` (세대당 ${(parkingCount / householdCount).toFixed(2)}대)` : ''
+  const types = [detail.isMixedUse && '주상복합', detail.isLandLeasehold && '토지임대부'].filter(Boolean).join(', ')
+
+  // [항목명, 값]. 값이 null 이면 '정보 없음'으로 표시한다.
+  const infoItems: [string, string | null][] = [
+    ['지번 주소', address || null],
+    ['도로명 주소', detail.roadAddress],
+    ['준공 연도', detail.buildYear ? `${detail.buildYear}년` : null],
+    ['사용승인일', detail.approvedDate ? formatDate(detail.approvedDate) : null],
+    ['세대수', formatCount(householdCount, '세대')],
+    ['동수', formatCount(detail.dongCount, '개 동')],
+    ['주차대수', parkingCount != null ? `${formatCount(parkingCount, '대')}${parkingPerHousehold}` : null],
+    ['용적률', detail.floorAreaRatio != null ? `${detail.floorAreaRatio}%` : null],
+    ['전용면적', detail.areas.length > 0 ? detail.areas.map(formatArea).join(', ') : null],
+    ...(types ? [['구분', types] as [string, string]] : []),
+  ]
 
   return (
     <article>
@@ -45,22 +63,12 @@ export function BuildingDetailPage() {
       <section className="card">
         <h2 className="card-title">단지 정보</h2>
         <dl className="info">
-          <div>
-            <dt>지번 주소</dt>
-            <dd>{address || '정보 없음'}</dd>
-          </div>
-          <div>
-            <dt>도로명 주소</dt>
-            <dd>{detail.roadAddress ?? '정보 없음'}</dd>
-          </div>
-          <div>
-            <dt>준공 연도</dt>
-            <dd>{detail.buildYear ? `${detail.buildYear}년` : '정보 없음'}</dd>
-          </div>
-          <div>
-            <dt>전용면적</dt>
-            <dd>{detail.areas.length > 0 ? detail.areas.map(formatArea).join(', ') : '정보 없음'}</dd>
-          </div>
+          {infoItems.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value ?? '정보 없음'}</dd>
+            </div>
+          ))}
         </dl>
       </section>
 

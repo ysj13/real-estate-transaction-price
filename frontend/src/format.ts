@@ -15,6 +15,11 @@ export function formatAmountShort(manwon: number): string {
   return `${Number((manwon / 10000).toFixed(1))}억`
 }
 
+/** 개수에 천 단위 쉼표와 단위를 붙인다. 값이 없으면 null. */
+export function formatCount(value: number | null | undefined, unit: string): string | null {
+  return value == null ? null : `${numberFormat.format(value)}${unit}`
+}
+
 export function formatArea(area: number): string {
   return `${Number(area.toFixed(2))}㎡`
 }

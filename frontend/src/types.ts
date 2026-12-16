@@ -17,6 +17,15 @@ export interface BuildingDetail {
   jibun: string | null
   roadAddress: string | null
   buildYear: number | null
+  // 대장(없으면 K-apt) 값. 예시 데이터에는 없어서 선택 항목으로 둔다.
+  approvedDate?: string | null
+  householdCount?: number | null
+  dongCount?: number | null
+  parkingCount?: number | null
+  /** 용적률 % */
+  floorAreaRatio?: number | null
+  isMixedUse?: boolean
+  isLandLeasehold?: boolean
   areas: number[]
 }
 
