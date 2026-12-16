@@ -31,10 +31,22 @@ public class SaleTransaction {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 거래된 건물 */
+    /**
+     * 거래된 건물. tradeSource 를 거쳐도 알 수 있지만, 건물별 거래 조회를 빠르게 하려고 중복해 둔다.
+     * 저장할 때 tradeSource.building 과 같은 건물이어야 한다.
+     */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "building_id", nullable = false)
     private Building building;
+
+    /** 거래가 신고된 실거래가 단지 (차수). 예: 압구정 현대6차 */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "trade_source_id", nullable = false)
+    private TradeSource tradeSource;
+
+    /** 거래 유형. APT, OFFI, ROW, DET. 주상복합은 한 건물에 아파트와 오피스텔 거래가 함께 있을 수 있다. */
+    @Column(nullable = false, length = 20)
+    private String housingType;
 
     /** 법정동 시군구 코드 (sggCd) */
     @Column(nullable = false, length = 5)
