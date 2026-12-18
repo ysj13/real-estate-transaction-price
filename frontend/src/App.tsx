@@ -8,7 +8,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <Link to="/" className="app-title">
-          자곡동 아파트 실거래가
+          강남구 아파트 실거래가
         </Link>
       </header>
 

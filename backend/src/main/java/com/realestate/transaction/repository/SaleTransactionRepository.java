@@ -2,6 +2,7 @@ package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.SaleTransaction;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,6 +38,32 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             order by s.dealYm, s.exclusiveArea
             """)
     List<MonthlyPriceRow> findMonthlyPrices(@Param("buildingId") Long buildingId);
+
+    /**
+     * 한 법정동 건물들의 가장 최근 거래 1건씩. 해제된 거래는 뺀다. 같은 날이면 나중에 저장된 것.
+     * DISTINCT ON 을 쓰는 PostgreSQL 전용 쿼리다.
+     */
+    @Query(nativeQuery = true, value = """
+            select distinct on (s.building_id)
+                   s.building_id as "buildingId", s.deal_amount as "dealAmount",
+                   s.deal_date as "dealDate", s.exclusive_area as "area"
+            from sale_transaction s
+            join building b on b.id = s.building_id
+            where b.sgg_cd = :sggCd and b.umd_nm = :umdNm and not s.is_canceled
+            order by s.building_id, s.deal_date desc, s.id desc
+            """)
+    List<LatestTradeRow> findLatestTradesByDong(@Param("sggCd") String sggCd, @Param("umdNm") String umdNm);
+
+    /** findLatestTradesByDong 의 한 줄. */
+    interface LatestTradeRow {
+        Long getBuildingId();
+
+        Integer getDealAmount();
+
+        LocalDate getDealDate();
+
+        BigDecimal getArea();
+    }
 
     /** findMonthlyPrices 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
     interface MonthlyPriceRow {

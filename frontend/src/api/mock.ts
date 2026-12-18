@@ -1,4 +1,4 @@
-import type { BuildingDetail, BuildingSummary, MonthlyPrice, Trade } from '../types'
+import type { BuildingDetail, BuildingSummary, Dong, MonthlyPrice, Trade } from '../types'
 
 // 백엔드가 준비되기 전까지 쓰는 예시 데이터. 실제 단지나 실제 거래가 아니다.
 // 시드가 고정된 난수로 만들어 새로 고쳐도 같은 값이 나온다.
@@ -76,8 +76,12 @@ function buildTrades(): Map<number, Trade[]> {
 
 const tradesByBuilding = buildTrades()
 
-export function mockBuildings(): BuildingSummary[] {
-  return buildings.map(({ detail }) => {
+export function mockDongs(): Dong[] {
+  return [{ umdNm: '자곡동', buildingCount: buildings.length }]
+}
+
+export function mockBuildings(umdNm: string): BuildingSummary[] {
+  return buildings.filter(({ detail }) => detail.umdNm === umdNm).map(({ detail }) => {
     const latest = tradesByBuilding.get(detail.id)?.find((trade) => !trade.isCanceled)
     return {
       id: detail.id,

@@ -3,18 +3,24 @@ package com.realestate.transaction.service;
 import com.realestate.transaction.domain.Building;
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.BuildingSummaryResponse;
+import com.realestate.transaction.dto.DongResponse;
 import com.realestate.transaction.dto.MonthlyPriceResponse;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
+import com.realestate.transaction.repository.SaleTransactionRepository.LatestTradeRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -30,12 +36,26 @@ public class BuildingService {
     /** 거래 목록 한 번에 돌려주는 최대 건수 */
     private static final int MAX_TRADE_LIMIT = 100;
 
-    /** 읍면동 이름으로 단지 목록을 조회한다. */
+    /** 단지가 있는 법정동과 동별 단지 수를 조회한다. 가나다순(유니코드 순서). */
+    public List<DongResponse> findDongs() {
+        return buildingRepository.countBySggCdGroupByUmdNm(GANGNAM_SGG_CD)
+                .stream()
+                .map(DongResponse::from)
+                .sorted(Comparator.comparing(DongResponse::umdNm))
+                .toList();
+    }
+
+    /** 읍면동 이름으로 단지 목록을 조회한다. 이름 가나다순이고, 단지마다 해제되지 않은 최근 거래 1건을 붙인다. */
     public List<BuildingSummaryResponse> findBuildings(String umdNm) {
-        List<Building> buildings = buildingRepository.findBySggCdAndUmdNmOrderByName(GANGNAM_SGG_CD, umdNm);
+        List<Building> buildings = buildingRepository.findBySggCdAndUmdNm(GANGNAM_SGG_CD, umdNm);
+        Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
+                .findLatestTradesByDong(GANGNAM_SGG_CD, umdNm)
+                .stream()
+                .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
 
         return buildings.stream()
-                .map(BuildingSummaryResponse::from)
+                .sorted(Comparator.comparing(Building::getName))
+                .map(building -> BuildingSummaryResponse.of(building, latestByBuilding.get(building.getId())))
                 .toList();
     }
 

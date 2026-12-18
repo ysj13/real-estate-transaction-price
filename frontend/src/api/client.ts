@@ -1,7 +1,7 @@
-import type { BuildingDetail, BuildingSummary, MonthlyPrice, Trade } from '../types'
-import { mockBuilding, mockBuildings, mockMonthlyPrices, mockRecentTrades } from './mock'
+import type { BuildingDetail, BuildingSummary, Dong, MonthlyPrice, Trade } from '../types'
+import { mockBuilding, mockBuildings, mockDongs, mockMonthlyPrices, mockRecentTrades } from './mock'
 
-// 화면은 이 파일의 함수 네 개만 호출한다.
+// 화면은 이 파일의 함수만 호출한다.
 // VITE_USE_MOCK=false 로 실행하면 예시 데이터 대신 백엔드를 호출한다.
 // 아래 주소와 응답 형태는 가정이므로, 백엔드 구현에 맞춰 이 파일만 고치면 된다.
 
@@ -22,8 +22,12 @@ function delayed<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), 150))
 }
 
-export function fetchBuildings(): Promise<BuildingSummary[]> {
-  return USE_MOCK ? delayed(mockBuildings()) : get('/buildings?umdNm=자곡동')
+export function fetchDongs(): Promise<Dong[]> {
+  return USE_MOCK ? delayed(mockDongs()) : get('/dongs')
+}
+
+export function fetchBuildings(umdNm: string): Promise<BuildingSummary[]> {
+  return USE_MOCK ? delayed(mockBuildings(umdNm)) : get(`/buildings?umdNm=${encodeURIComponent(umdNm)}`)
 }
 
 export function fetchBuilding(id: number): Promise<BuildingDetail> {
