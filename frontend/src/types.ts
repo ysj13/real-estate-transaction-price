@@ -49,3 +49,15 @@ export interface Trade {
   dealAmount: number
   isCanceled: boolean
 }
+
+/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null. */
+export interface MapMarker {
+  id: number
+  name: string
+  umdNm: string
+  latitude: number
+  longitude: number
+  latestDealAmount: number | null
+  latestDealDate: string | null
+  latestDealArea: number | null
+}

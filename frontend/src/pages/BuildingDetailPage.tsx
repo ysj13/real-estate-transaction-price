@@ -24,7 +24,7 @@ export function BuildingDetailPage() {
   if (!Number.isFinite(id) || building.error instanceof NotFoundError) {
     return (
       <p className="state">
-        단지를 찾을 수 없습니다. <Link to="/">단지 목록으로</Link>
+        단지를 찾을 수 없습니다. <Link to="/buildings">단지 목록으로</Link>
       </p>
     )
   }
@@ -55,7 +55,7 @@ export function BuildingDetailPage() {
 
   return (
     <article>
-      <Link to="/" className="back-link">
+      <Link to="/buildings" className="back-link">
         ← 단지 목록
       </Link>
       <h1 className="page-title">{detail.name}</h1>

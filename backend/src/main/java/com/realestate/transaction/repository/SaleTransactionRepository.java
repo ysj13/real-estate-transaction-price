@@ -54,7 +54,19 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             """)
     List<LatestTradeRow> findLatestTradesByDong(@Param("sggCd") String sggCd, @Param("umdNm") String umdNm);
 
-    /** findLatestTradesByDong 의 한 줄. */
+    /** 한 시군구 건물들의 가장 최근 거래 1건씩. 조건은 findLatestTradesByDong 과 같고 법정동만 묻지 않는다. */
+    @Query(nativeQuery = true, value = """
+            select distinct on (s.building_id)
+                   s.building_id as "buildingId", s.deal_amount as "dealAmount",
+                   s.deal_date as "dealDate", s.exclusive_area as "area"
+            from sale_transaction s
+            join building b on b.id = s.building_id
+            where b.sgg_cd = :sggCd and not s.is_canceled
+            order by s.building_id, s.deal_date desc, s.id desc
+            """)
+    List<LatestTradeRow> findLatestTradesBySgg(@Param("sggCd") String sggCd);
+
+    /** findLatestTradesByDong, findLatestTradesBySgg 의 한 줄. */
     interface LatestTradeRow {
         Long getBuildingId();
 

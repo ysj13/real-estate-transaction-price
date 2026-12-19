@@ -1,4 +1,4 @@
-import type { BuildingDetail, BuildingSummary, Dong, MonthlyPrice, Trade } from '../types'
+import type { BuildingDetail, BuildingSummary, Dong, MapMarker, MonthlyPrice, Trade } from '../types'
 import { mockBuilding, mockBuildings, mockDongs, mockMonthlyPrices, mockRecentTrades } from './mock'
 
 // 화면은 이 파일의 함수만 호출한다.
@@ -42,4 +42,9 @@ export function fetchMonthlyPrices(id: number): Promise<MonthlyPrice[]> {
 
 export function fetchRecentTrades(id: number, limit = 20): Promise<Trade[]> {
   return USE_MOCK ? delayed(mockRecentTrades(id, limit)) : get(`/buildings/${id}/trades?limit=${limit}`)
+}
+
+/** 지도 마커는 예시 데이터가 없어서 항상 백엔드를 호출한다. */
+export function fetchMapMarkers(): Promise<MapMarker[]> {
+  return get('/map/markers')
 }

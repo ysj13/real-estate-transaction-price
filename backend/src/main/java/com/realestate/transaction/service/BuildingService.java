@@ -1,12 +1,15 @@
 package com.realestate.transaction.service;
 
 import com.realestate.transaction.domain.Building;
+import com.realestate.transaction.domain.BuildingMap;
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.BuildingSummaryResponse;
 import com.realestate.transaction.dto.DongResponse;
+import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.MonthlyPriceResponse;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
+import com.realestate.transaction.repository.BuildingMapRepository;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository.LatestTradeRow;
@@ -29,6 +32,7 @@ public class BuildingService {
 
     private final BuildingRepository buildingRepository;
     private final SaleTransactionRepository saleTransactionRepository;
+    private final BuildingMapRepository buildingMapRepository;
 
     // 일단 지금은 강남구만
     private static final String GANGNAM_SGG_CD = "11680";
@@ -56,6 +60,24 @@ public class BuildingService {
         return buildings.stream()
                 .sorted(Comparator.comparing(Building::getName))
                 .map(building -> BuildingSummaryResponse.of(building, latestByBuilding.get(building.getId())))
+                .toList();
+    }
+
+    /** 지도 마커 목록. 좌표가 있는 단지만 돌려주고, 단지마다 해제되지 않은 최근 거래 1건을 붙인다. */
+    public List<MapMarkerResponse> findMapMarkers() {
+        List<BuildingMap> maps = buildingMapRepository.findBySggCd(GANGNAM_SGG_CD);
+        Map<Long, Building> buildingById = buildingRepository
+                .findAllById(maps.stream().map(BuildingMap::getBuildingId).toList())
+                .stream()
+                .collect(Collectors.toMap(Building::getId, Function.identity()));
+        Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
+                .findLatestTradesBySgg(GANGNAM_SGG_CD)
+                .stream()
+                .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
+
+        return maps.stream()
+                .map(map -> MapMarkerResponse.of(
+                        buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId())))
                 .toList();
     }
 

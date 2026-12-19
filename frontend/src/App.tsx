@@ -1,7 +1,8 @@
-import { Link, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
 import { USE_MOCK } from './api/client'
 import { BuildingDetailPage } from './pages/BuildingDetailPage'
 import { BuildingListPage } from './pages/BuildingListPage'
+import { MapPage } from './pages/MapPage'
 
 export default function App() {
   return (
@@ -10,6 +11,14 @@ export default function App() {
         <Link to="/" className="app-title">
           강남구 아파트 실거래가
         </Link>
+        <nav className="app-nav">
+          <NavLink to="/" end>
+            지도
+          </NavLink>
+          <NavLink to="/buildings" end>
+            단지 목록
+          </NavLink>
+        </nav>
       </header>
 
       {USE_MOCK && (
@@ -20,7 +29,9 @@ export default function App() {
 
       <main className="app-main">
         <Routes>
-          <Route path="/" element={<BuildingListPage />} />
+          <Route path="/" element={<MapPage />} />
+          <Route path="/map" element={<Navigate to="/" replace />} />
+          <Route path="/buildings" element={<BuildingListPage />} />
           <Route path="/buildings/:id" element={<BuildingDetailPage />} />
           <Route path="*" element={<p className="state">페이지를 찾을 수 없습니다.</p>} />
         </Routes>
