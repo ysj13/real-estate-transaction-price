@@ -19,11 +19,11 @@ interface MockBuilding {
 }
 
 const buildings: MockBuilding[] = [
-  { detail: { id: 1, name: '예시마을 1단지', umdNm: '자곡동', jibun: '101', roadAddress: '예시로1길 10', buildYear: 2014, areas: [59.97, 84.98, 101.94] }, basePerArea: 1050, floors: 15 },
-  { detail: { id: 2, name: '예시마을 2단지', umdNm: '자곡동', jibun: '202', roadAddress: '예시로2길 25', buildYear: 2013, areas: [59.86, 84.93] }, basePerArea: 980, floors: 12 },
-  { detail: { id: 3, name: '예시힐스', umdNm: '자곡동', jibun: '303-1', roadAddress: '예시로3길 7', buildYear: 2015, areas: [74.72, 84.99, 114.6] }, basePerArea: 1120, floors: 18 },
-  { detail: { id: 4, name: '예시포레', umdNm: '자곡동', jibun: '404', roadAddress: '예시로4길 31', buildYear: 2014, areas: [49.9, 59.92] }, basePerArea: 930, floors: 10 },
-  { detail: { id: 5, name: '예시파크', umdNm: '자곡동', jibun: '505', roadAddress: null, buildYear: null, areas: [84.87] }, basePerArea: 1010, floors: 20 },
+  { detail: { id: 1, name: '예시마을 1단지', legalDongName: '자곡동', jibun: '101', roadAddress: '예시로1길 10', buildYear: 2014, exclusiveAreas: [59.97, 84.98, 101.94] }, basePerArea: 1050, floors: 15 },
+  { detail: { id: 2, name: '예시마을 2단지', legalDongName: '자곡동', jibun: '202', roadAddress: '예시로2길 25', buildYear: 2013, exclusiveAreas: [59.86, 84.93] }, basePerArea: 980, floors: 12 },
+  { detail: { id: 3, name: '예시힐스', legalDongName: '자곡동', jibun: '303-1', roadAddress: '예시로3길 7', buildYear: 2015, exclusiveAreas: [74.72, 84.99, 114.6] }, basePerArea: 1120, floors: 18 },
+  { detail: { id: 4, name: '예시포레', legalDongName: '자곡동', jibun: '404', roadAddress: '예시로4길 31', buildYear: 2014, exclusiveAreas: [49.9, 59.92] }, basePerArea: 930, floors: 10 },
+  { detail: { id: 5, name: '예시파크', legalDongName: '자곡동', jibun: '505', roadAddress: null, buildYear: null, exclusiveAreas: [84.87] }, basePerArea: 1010, floors: 20 },
 ]
 
 const START_YEAR = 2016
@@ -49,7 +49,7 @@ function buildTrades(): Map<number, Trade[]> {
       for (let month = 1; month <= lastMonth; month++) {
         const nextLevel = yearlyLevel[year + 1] ?? yearlyLevel[year]
         const level = yearlyLevel[year] + ((nextLevel - yearlyLevel[year]) * (month - 1)) / 12
-        for (const area of building.detail.areas) {
+        for (const area of building.detail.exclusiveAreas) {
           // 한 달에 0~3건. 거래가 없는 달도 생긴다.
           const dealCount = Math.floor(random() * 3.4)
           for (let i = 0; i < dealCount; i++) {
@@ -59,7 +59,7 @@ function buildTrades(): Map<number, Trade[]> {
             trades.push({
               id: nextId++,
               dealDate: `${year}-${pad(month)}-${pad(1 + Math.floor(random() * 28))}`,
-              area,
+              exclusiveArea: area,
               floor,
               dealAmount: amount,
               isCanceled: random() < 0.02,
@@ -77,11 +77,11 @@ function buildTrades(): Map<number, Trade[]> {
 const tradesByBuilding = buildTrades()
 
 export function mockDongs(): Dong[] {
-  return [{ umdNm: '자곡동', buildingCount: buildings.length }]
+  return [{ legalDongName: '자곡동', buildingCount: buildings.length }]
 }
 
-export function mockBuildings(umdNm: string): BuildingSummary[] {
-  return buildings.filter(({ detail }) => detail.umdNm === umdNm).map(({ detail }) => {
+export function mockBuildings(legalDongName: string): BuildingSummary[] {
+  return buildings.filter(({ detail }) => detail.legalDongName === legalDongName).map(({ detail }) => {
     const latest = tradesByBuilding.get(detail.id)?.find((trade) => !trade.isCanceled)
     return {
       id: detail.id,
@@ -89,7 +89,7 @@ export function mockBuildings(umdNm: string): BuildingSummary[] {
       buildYear: detail.buildYear,
       latestDealAmount: latest?.dealAmount ?? null,
       latestDealDate: latest?.dealDate ?? null,
-      latestDealArea: latest?.area ?? null,
+      latestDealExclusiveArea: latest?.exclusiveArea ?? null,
     }
   })
 }
@@ -104,8 +104,8 @@ export function mockMonthlyPrices(id: number): MonthlyPrice[] {
   for (const trade of tradesByBuilding.get(id) ?? []) {
     if (trade.isCanceled) continue
     const yearMonth = trade.dealDate.slice(0, 7)
-    const key = `${yearMonth}|${trade.area}`
-    const group = groups.get(key) ?? { yearMonth, area: trade.area, sum: 0, count: 0 }
+    const key = `${yearMonth}|${trade.exclusiveArea}`
+    const group = groups.get(key) ?? { yearMonth, area: trade.exclusiveArea, sum: 0, count: 0 }
     group.sum += trade.dealAmount
     group.count += 1
     groups.set(key, group)
@@ -113,7 +113,7 @@ export function mockMonthlyPrices(id: number): MonthlyPrice[] {
   return [...groups.values()]
     .map((group) => ({
       yearMonth: group.yearMonth,
-      area: group.area,
+      exclusiveArea: group.area,
       avgAmount: Math.round(group.sum / group.count),
       dealCount: group.count,
     }))

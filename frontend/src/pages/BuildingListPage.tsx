@@ -7,7 +7,7 @@ export function BuildingListPage() {
   // 고른 동은 주소(?dong=)에 남겨서, 상세 화면에서 돌아와도 같은 동이 보이게 한다.
   const [searchParams, setSearchParams] = useSearchParams()
   const dongs = useQuery({ queryKey: ['dongs'], queryFn: fetchDongs })
-  const selected = searchParams.get('dong') ?? dongs.data?.[0]?.umdNm ?? null
+  const selected = searchParams.get('dong') ?? dongs.data?.[0]?.legalDongName ?? null
   const buildings = useQuery({
     queryKey: ['buildings', selected],
     queryFn: () => fetchBuildings(selected!),
@@ -29,12 +29,12 @@ export function BuildingListPage() {
       <div className="segmented dong-filter" role="group" aria-label="법정동">
         {dongs.data.map((dong) => (
           <button
-            key={dong.umdNm}
+            key={dong.legalDongName}
             type="button"
-            aria-pressed={dong.umdNm === selected}
-            onClick={() => setSearchParams({ dong: dong.umdNm })}
+            aria-pressed={dong.legalDongName === selected}
+            onClick={() => setSearchParams({ dong: dong.legalDongName })}
           >
-            {dong.umdNm} <span className="muted">{dong.buildingCount}</span>
+            {dong.legalDongName} <span className="muted">{dong.buildingCount}</span>
           </button>
         ))}
       </div>
@@ -58,7 +58,7 @@ export function BuildingListPage() {
                     <>
                       <p className="building-amount">{formatAmount(building.latestDealAmount)}</p>
                       <p className="muted">
-                        {building.latestDealArea != null && `${formatArea(building.latestDealArea)} · `}
+                        {building.latestDealExclusiveArea != null && `${formatArea(building.latestDealExclusiveArea)} · `}
                         {building.latestDealDate && formatDate(building.latestDealDate)}
                       </p>
                     </>

@@ -2,7 +2,7 @@
 // 금액 단위는 만원, 면적 단위는 ㎡, 날짜는 'YYYY-MM-DD', 연월은 'YYYY-MM'.
 
 export interface Dong {
-  umdNm: string
+  legalDongName: string
   buildingCount: number
 }
 
@@ -12,13 +12,13 @@ export interface BuildingSummary {
   buildYear: number | null
   latestDealAmount?: number | null
   latestDealDate?: string | null
-  latestDealArea?: number | null
+  latestDealExclusiveArea?: number | null
 }
 
 export interface BuildingDetail {
   id: number
   name: string
-  umdNm: string
+  legalDongName: string
   jibun: string | null
   roadAddress: string | null
   buildYear: number | null
@@ -31,12 +31,12 @@ export interface BuildingDetail {
   floorAreaRatio?: number | null
   isMixedUse?: boolean
   isLandLeasehold?: boolean
-  areas: number[]
+  exclusiveAreas: number[]
 }
 
 export interface MonthlyPrice {
   yearMonth: string
-  area: number
+  exclusiveArea: number
   avgAmount: number
   dealCount: number
 }
@@ -44,7 +44,7 @@ export interface MonthlyPrice {
 export interface Trade {
   id: number
   dealDate: string
-  area: number
+  exclusiveArea: number
   floor: number | null
   dealAmount: number
   isCanceled: boolean
@@ -52,24 +52,24 @@ export interface Trade {
 
 /** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달의 평균(만원). */
 export interface MarkerArea {
-  area: number
+  exclusiveArea: number
   dealCount: number
   avgAmount: number
 }
 
-/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null 이고 areas 는 빈 목록. */
+/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null 이고 areaPrices 는 빈 목록. */
 export interface MapMarker {
   id: number
   name: string
-  umdNm: string
+  legalDongName: string
   latitude: number
   longitude: number
   latestDealAmount: number | null
   latestDealDate: string | null
-  latestDealArea: number | null
+  latestDealExclusiveArea: number | null
   jibun: string | null
   householdCount: number | null
-  areas: MarkerArea[]
+  areaPrices: MarkerArea[]
 }
 
 /** GeoJSON MultiPolygon. 좌표는 [경도, 위도] 순서 (WGS84) */

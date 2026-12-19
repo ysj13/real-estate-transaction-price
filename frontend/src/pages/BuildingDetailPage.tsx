@@ -32,8 +32,8 @@ export function BuildingDetailPage() {
   if (building.isError) return <p className="state">단지 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
 
   const detail = building.data
-  const area = selectedArea ?? detail.areas[0] ?? null
-  const address = [detail.umdNm, detail.jibun].filter(Boolean).join(' ')
+  const area = selectedArea ?? detail.exclusiveAreas[0] ?? null
+  const address = [detail.legalDongName, detail.jibun].filter(Boolean).join(' ')
   const { householdCount, parkingCount } = detail
   const parkingPerHousehold =
     parkingCount != null && householdCount ? ` (세대당 ${(parkingCount / householdCount).toFixed(2)}대)` : ''
@@ -49,7 +49,7 @@ export function BuildingDetailPage() {
     ['동수', formatCount(detail.dongCount, '개 동')],
     ['주차대수', parkingCount != null ? `${formatCount(parkingCount, '대')}${parkingPerHousehold}` : null],
     ['용적률', detail.floorAreaRatio != null ? `${detail.floorAreaRatio}%` : null],
-    ['전용면적', detail.areas.length > 0 ? detail.areas.map(formatArea).join(', ') : null],
+    ['전용면적', detail.exclusiveAreas.length > 0 ? detail.exclusiveAreas.map(formatArea).join(', ') : null],
     ...(types ? [['구분', types] as [string, string]] : []),
   ]
 
@@ -76,7 +76,7 @@ export function BuildingDetailPage() {
         <h2 className="card-title">월별 평균 실거래가</h2>
         <div className="filters">
           <div className="segmented" role="group" aria-label="전용면적">
-            {detail.areas.map((value) => (
+            {detail.exclusiveAreas.map((value) => (
               <button key={value} type="button" aria-pressed={value === area} onClick={() => setSelectedArea(value)}>
                 {formatArea(value)}
               </button>

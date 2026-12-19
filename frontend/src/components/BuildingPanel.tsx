@@ -58,7 +58,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const barRef = useRef<HTMLDivElement>(null)
 
   const b = building.data
-  const selectedArea = area ?? b?.areas[0] ?? null
+  const selectedArea = area ?? b?.exclusiveAreas[0] ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 면적이 바뀌면 다시 5건부터
   const listKey = `${buildingId}-${selectedArea}`
   const shown = more.key === listKey ? more.shown : 5
@@ -90,7 +90,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     panelRef.current?.scrollTo(0, 0)
   }, [buildingId])
 
-  const trades = (tradesQuery.data ?? []).filter((t) => t.area === selectedArea)
+  const trades = (tradesQuery.data ?? []).filter((t) => t.exclusiveArea === selectedArea)
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
   // 가장 최근에 거래가 있었던 달의 평균 (해제 거래 제외, 100만원 단위 반올림)
@@ -121,7 +121,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               <div>
                 <div className="p-name">{b.name}</div>
                 <div className="p-sub">
-                  서울 강남구 {b.umdNm} {b.jibun ?? ''}
+                  서울 강남구 {b.legalDongName} {b.jibun ?? ''}
                 </div>
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>
@@ -158,7 +158,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               </div>
               {selectedArea != null && (
                 <select aria-label="전용면적" value={selectedArea} onChange={(e) => onAreaChange(Number(e.target.value))}>
-                  {b.areas.map((a) => (
+                  {b.exclusiveAreas.map((a) => (
                     <option key={a} value={a}>
                       {a}㎡
                     </option>
@@ -207,7 +207,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                               {formatDate(t.dealDate)}
                               {t.isCanceled && <span className="tag">해제</span>}
                             </td>
-                            <td>{t.area}㎡</td>
+                            <td>{t.exclusiveArea}㎡</td>
                             <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
                             <td className="v">{formatAmount(t.dealAmount)}</td>
                           </tr>

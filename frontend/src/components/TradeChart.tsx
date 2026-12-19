@@ -21,17 +21,17 @@ const VOLUME_TOP = 162
 const VOLUME_BASE = 196
 const H = 218
 
-const ymOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+const yearMonthOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 
 /** 이번 달까지 거꾸로 count 개월. count 가 0이면 첫 거래 달부터 (적어도 12개월) */
-function monthsFor(count: number, firstYm: string | undefined): string[] {
+function monthsFor(count: number, firstYearMonth: string | undefined): string[] {
   const now = new Date()
   let n = count
   if (!n) {
-    const [y, m] = (firstYm ?? ymOf(now)).split('-').map(Number)
+    const [y, m] = (firstYearMonth ?? yearMonthOf(now)).split('-').map(Number)
     n = Math.max(12, (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - m) + 1)
   }
-  return Array.from({ length: n }, (_, i) => ymOf(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1)))
+  return Array.from({ length: n }, (_, i) => yearMonthOf(new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1)))
 }
 
 /**
@@ -44,8 +44,8 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
 
   const chart = useMemo(() => {
     const valid = trades.filter((t) => !t.isCanceled)
-    const firstYm = valid.length ? valid[valid.length - 1].dealDate.slice(0, 7) : undefined
-    const months = monthsFor(period, firstYm)
+    const firstYearMonth = valid.length ? valid[valid.length - 1].dealDate.slice(0, 7) : undefined
+    const months = monthsFor(period, firstYearMonth)
     const index = new Map(months.map((ym, i) => [ym, i]))
     const ok = valid.filter((t) => index.has(t.dealDate.slice(0, 7)))
     if (!ok.length) return null

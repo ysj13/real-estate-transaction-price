@@ -19,8 +19,8 @@ public class BuildingController {
     private final BuildingService buildingService;
 
     @GetMapping
-    public List<BuildingSummaryResponse> getBuildings(@RequestParam @NotBlank String umdNm) {
-        return buildingService.findBuildings(umdNm);
+    public List<BuildingSummaryResponse> getBuildings(@RequestParam @NotBlank String legalDongName) {
+        return buildingService.findBuildings(legalDongName);
     }
 
     @GetMapping("/{id}")

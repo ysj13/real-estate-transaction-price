@@ -46,7 +46,7 @@ interface Placed {
   members: Member[]
 }
 
-const addressOf = (m: MapMarker) => `서울 ${GU_NAME} ${m.umdNm} ${m.jibun ?? ''}`.trim()
+const addressOf = (m: MapMarker) => `서울 ${GU_NAME} ${m.legalDongName} ${m.jibun ?? ''}`.trim()
 const mean = (values: number[]) => values.reduce((a, v) => a + v, 0) / values.length
 const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
 const latLng = (m: { latitude: number; longitude: number }) => new kakao.maps.LatLng(m.latitude, m.longitude)
@@ -237,7 +237,7 @@ export function MapPage() {
     }
     if (level >= DONG_LEVEL) {
       const byDong = new Map<string, MapMarker[]>()
-      markers.forEach((m) => byDong.set(m.umdNm, [...(byDong.get(m.umdNm) ?? []), m]))
+      markers.forEach((m) => byDong.set(m.legalDongName, [...(byDong.get(m.legalDongName) ?? []), m]))
       byDong.forEach((list, dong) => groupMarker(dong, list, 3, DONG_LEVEL - 1))
       return
     }
@@ -253,7 +253,7 @@ export function MapPage() {
     markers.forEach((m) => {
       if (shownStat(m)) return
       const selected = selectedId === m.id && openBundle == null
-      if (!m.areas.length && (!filtering || selected)) dots.push({ marker: m, selected }) // 거래 없는 단지는 회색 점
+      if (!m.areaPrices.length && (!filtering || selected)) dots.push({ marker: m, selected }) // 거래 없는 단지는 회색 점
       else if (selectedId === m.id) placed.push({ selected, out: true, members: [{ marker: m, stat: null }] })
     })
 
@@ -336,7 +336,7 @@ export function MapPage() {
 
   const hits = useMemo(() => {
     const w = word.trim()
-    return w ? markers.filter((m) => m.name.includes(w) || m.umdNm.includes(w)).slice(0, 8) : []
+    return w ? markers.filter((m) => m.name.includes(w) || m.legalDongName.includes(w)).slice(0, 8) : []
   }, [word, markers])
 
   const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
@@ -390,7 +390,7 @@ export function MapPage() {
                   }}
                 >
                   <span>{m.name}</span>
-                  <small>{m.umdNm}</small>
+                  <small>{m.legalDongName}</small>
                 </button>
               ))}
             </div>

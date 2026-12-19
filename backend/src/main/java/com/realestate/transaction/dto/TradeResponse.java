@@ -9,7 +9,7 @@ import java.time.LocalDate;
 public record TradeResponse(
         Long id,
         LocalDate dealDate,
-        BigDecimal area,
+        BigDecimal exclusiveArea,
         Integer floor,
         Integer dealAmount,
         boolean isCanceled

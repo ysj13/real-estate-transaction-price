@@ -38,25 +38,25 @@ public class BuildingService {
     private final BuildingMapRepository buildingMapRepository;
 
     // 일단 지금은 강남구만
-    private static final String GANGNAM_SGG_CD = "11680";
+    private static final String GANGNAM_SIGUNGU_CODE = "11680";
 
     /** 거래 목록 한 번에 돌려주는 최대 건수 */
     private static final int MAX_TRADE_LIMIT = 1000;
 
     /** 단지가 있는 법정동과 동별 단지 수를 조회한다. 가나다순(유니코드 순서). */
     public List<DongResponse> findDongs() {
-        return buildingRepository.countBySggCdGroupByUmdNm(GANGNAM_SGG_CD)
+        return buildingRepository.countBySigunguCodeGroupByLegalDongName(GANGNAM_SIGUNGU_CODE)
                 .stream()
                 .map(DongResponse::from)
-                .sorted(Comparator.comparing(DongResponse::umdNm))
+                .sorted(Comparator.comparing(DongResponse::legalDongName))
                 .toList();
     }
 
     /** 읍면동 이름으로 단지 목록을 조회한다. 이름 가나다순이고, 단지마다 해제되지 않은 최근 거래 1건을 붙인다. */
-    public List<BuildingSummaryResponse> findBuildings(String umdNm) {
-        List<Building> buildings = buildingRepository.findBySggCdAndUmdNm(GANGNAM_SGG_CD, umdNm);
+    public List<BuildingSummaryResponse> findBuildings(String legalDongName) {
+        List<Building> buildings = buildingRepository.findBySigunguCodeAndLegalDongName(GANGNAM_SIGUNGU_CODE, legalDongName);
         Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
-                .findLatestTradesByDong(GANGNAM_SGG_CD, umdNm)
+                .findLatestTradesByDong(GANGNAM_SIGUNGU_CODE, legalDongName)
                 .stream()
                 .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
 
@@ -68,28 +68,28 @@ public class BuildingService {
 
     /** 지도 마커 목록. 좌표가 있는 단지만 돌려주고, 단지마다 해제되지 않은 최근 거래 1건과 전용면적별 거래 요약을 붙인다. */
     public List<MapMarkerResponse> findMapMarkers() {
-        List<BuildingMap> maps = buildingMapRepository.findBySggCd(GANGNAM_SGG_CD);
+        List<BuildingMap> maps = buildingMapRepository.findBySigunguCode(GANGNAM_SIGUNGU_CODE);
         Map<Long, Building> buildingById = buildingRepository
                 .findAllById(maps.stream().map(BuildingMap::getBuildingId).toList())
                 .stream()
                 .collect(Collectors.toMap(Building::getId, Function.identity()));
         Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
-                .findLatestTradesBySgg(GANGNAM_SGG_CD)
+                .findLatestTradesBySigungu(GANGNAM_SIGUNGU_CODE)
                 .stream()
                 .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
 
-        Map<Long, List<MapMarkerResponse.AreaPrice>> areasByBuilding = saleTransactionRepository
-                .findAreaPricesBySgg(GANGNAM_SGG_CD)
+        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = saleTransactionRepository
+                .findAreaPricesBySigungu(GANGNAM_SIGUNGU_CODE)
                 .stream()
                 .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
                         row -> new MapMarkerResponse.AreaPrice(
-                                row.getArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue())),
+                                row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue())),
                         Collectors.toList())));
 
         return maps.stream()
                 .map(map -> MapMarkerResponse.of(
                         buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId()),
-                        areasByBuilding.get(map.getBuildingId())))
+                        areaPricesByBuilding.get(map.getBuildingId())))
                 .toList();
     }
 
@@ -102,7 +102,7 @@ public class BuildingService {
 
     /** 지도 강조선에 쓸 지역 경계. 지금은 강남구와 그 법정동. */
     public List<RegionBoundaryResponse> findRegionBoundaries() {
-        return buildingMapRepository.findRegionBoundariesBySgg(GANGNAM_SGG_CD)
+        return buildingMapRepository.findRegionBoundariesBySigungu(GANGNAM_SIGUNGU_CODE)
                 .stream()
                 .map(RegionBoundaryResponse::from)
                 .toList();
@@ -112,9 +112,9 @@ public class BuildingService {
     public BuildingDetailResponse findBuildingDetail(Long id) {
         Building building = buildingRepository.findById(id)
                 .orElseThrow(() -> new BuildingNotFoundException(id));
-        List<BigDecimal> areas = saleTransactionRepository.findDistinctAreasByBuildingId(id);
+        List<BigDecimal> exclusiveAreas = saleTransactionRepository.findDistinctAreasByBuildingId(id);
 
-        return BuildingDetailResponse.of(building, areas);
+        return BuildingDetailResponse.of(building, exclusiveAreas);
     }
 
     /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~1000 으로 맞춘다. */

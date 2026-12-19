@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 /**
  * 건물. 화면에 보여 주는 단위로, 아파트는 단지 하나, 오피스텔·빌라·단독은 대개 건물 한 채다.
  * 건물을 찾는 열쇠는 따로 둔다: 실거래가 단지 코드는 {@link TradeSource}, 도로명주소·필지는 {@link BuildingAddress}.
- * 컬럼 이름은 필드 이름을 snake_case 로 바꾼 것과 같다 (sggCd → sgg_cd).
+ * 컬럼 이름은 필드 이름을 snake_case 로 바꾼 것과 같다 (sigunguCode → sigungu_code).
  */
 @Entity
 @Getter
@@ -38,17 +38,17 @@ public class Building {
     /** 준공 연도. 건축물대장이 없어도 실거래가 buildYear 로 채운다. */
     private Integer buildYear;
 
-    /** 법정동 시군구 코드 */
+    /** 법정동 시군구 코드 5자리 (sggCd) */
     @Column(nullable = false, length = 5)
-    private String sggCd;
+    private String sigunguCode;
 
-    /** 법정동 읍면동 코드 */
+    /** 법정동 코드 10자리 중 뒤 5자리 (읍면동, umdCd). 앞 5자리는 sigunguCode */
     @Column(nullable = false, length = 5)
-    private String umdCd;
+    private String legalDongCode;
 
-    /** 법정동 이름 */
+    /** 법정동 이름 (umdNm) */
     @Column(nullable = false, length = 60)
-    private String umdNm;
+    private String legalDongName;
 
     /** 대표 지번 (화면 표시용). 찾는 데는 BuildingAddress.pnu 를 쓴다. */
     @Column(length = 20)

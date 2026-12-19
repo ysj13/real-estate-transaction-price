@@ -12,9 +12,9 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
     @Query("""
             select m from BuildingMap m
             join Building b on b.id = m.buildingId
-            where b.sggCd = :sggCd
+            where b.sigunguCode = :sigunguCode
             """)
-    List<BuildingMap> findBySggCd(@Param("sggCd") String sggCd);
+    List<BuildingMap> findBySigunguCode(@Param("sigunguCode") String sigunguCode);
 
     /** 한 건물의 단지 경계(GeoJSON 문자열). 지도 정보가 없거나 경계가 없으면 null. */
     @Query(nativeQuery = true, value = "select cast(m.boundary as text) from building_map m where m.building_id = :buildingId")
@@ -27,12 +27,12 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
     @Query(nativeQuery = true, value = """
             select r.code as "code", r.level as "level", r.name as "name", cast(r.boundary as text) as "boundary"
             from region_boundary r
-            where r.code like concat(:sggCd, '%')
+            where r.code like concat(:sigunguCode, '%')
             order by r.code
             """)
-    List<RegionBoundaryRow> findRegionBoundariesBySgg(@Param("sggCd") String sggCd);
+    List<RegionBoundaryRow> findRegionBoundariesBySigungu(@Param("sigunguCode") String sigunguCode);
 
-    /** findRegionBoundariesBySgg 의 한 줄. */
+    /** findRegionBoundariesBySigungu 의 한 줄. */
     interface RegionBoundaryRow {
         String getCode();
 

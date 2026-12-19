@@ -23,7 +23,7 @@ export function TradeTable({ trades }: { trades: Trade[] }) {
           {trades.map((trade) => (
             <tr key={trade.id} className={trade.isCanceled ? 'canceled' : undefined}>
               <td>{formatDate(trade.dealDate)}</td>
-              <td>{formatArea(trade.area)}</td>
+              <td>{formatArea(trade.exclusiveArea)}</td>
               <td className="num">{trade.floor ?? '-'}</td>
               <td className="num">
                 <span className="amount">{formatAmount(trade.dealAmount)}</span>

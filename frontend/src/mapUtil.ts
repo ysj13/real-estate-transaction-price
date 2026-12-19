@@ -25,13 +25,13 @@ export interface MarkerStat {
  * 그 면적이 마지막으로 거래된 달의 평균 금액. 범위 안에 거래가 없으면 null.
  */
 export function stat(marker: MapMarker, lo = 0, hi = PY_MAX): MarkerStat | null {
-  let best: MapMarker['areas'][number] | null = null
-  for (const a of marker.areas) {
-    const py = pyOf(a.area)
+  let best: MapMarker['areaPrices'][number] | null = null
+  for (const a of marker.areaPrices) {
+    const py = pyOf(a.exclusiveArea)
     if (py < lo || (hi < PY_MAX && py > hi)) continue
     if (!best || a.dealCount > best.dealCount) best = a
   }
-  return best ? { area: best.area, price: Math.round(best.avgAmount / 100) * 100 } : null
+  return best ? { area: best.exclusiveArea, price: Math.round(best.avgAmount / 100) * 100 } : null
 }
 
 /** '12.5억' 처럼 짧게 */

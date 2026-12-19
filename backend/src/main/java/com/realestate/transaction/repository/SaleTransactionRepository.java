@@ -15,7 +15,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
     List<SaleTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId, Pageable pageable);
 
     /** 월별 전체 교체를 위해 한 시군구의 한 계약월 거래를 모두 지운다. 지운 건수를 돌려준다. */
-    long deleteBySggCdAndDealYm(String sggCd, String dealYm);
+    long deleteBySigunguCodeAndDealYearMonth(String sigunguCode, String dealYearMonth);
 
     /** 한 건물의 거래에 나온 전용면적을 중복 없이 작은 순으로 조회한다. 해제된 거래도 포함한다. */
     @Query("""
@@ -27,15 +27,15 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
 
     /**
      * 한 건물의 월별·전용면적별 평균 거래가. 해제된 거래는 뺀다.
-     * dealYm 은 수집할 때 요청한 계약년월이라 계약일의 연월과 같다.
+     * dealYearMonth 는 수집할 때 요청한 계약년월이라 계약일의 연월과 같다.
      */
     @Query("""
-            select s.dealYm as dealYm, s.exclusiveArea as area,
+            select s.dealYearMonth as dealYearMonth, s.exclusiveArea as exclusiveArea,
                    avg(s.dealAmount) as avgAmount, count(s) as dealCount
             from SaleTransaction s
             where s.building.id = :buildingId and s.canceled = false and s.exclusiveArea is not null
-            group by s.dealYm, s.exclusiveArea
-            order by s.dealYm, s.exclusiveArea
+            group by s.dealYearMonth, s.exclusiveArea
+            order by s.dealYearMonth, s.exclusiveArea
             """)
     List<MonthlyPriceRow> findMonthlyPrices(@Param("buildingId") Long buildingId);
 
@@ -46,25 +46,25 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
     @Query(nativeQuery = true, value = """
             select distinct on (s.building_id)
                    s.building_id as "buildingId", s.deal_amount as "dealAmount",
-                   s.deal_date as "dealDate", s.exclusive_area as "area"
+                   s.deal_date as "dealDate", s.exclusive_area as "exclusiveArea"
             from sale_transaction s
             join building b on b.id = s.building_id
-            where b.sgg_cd = :sggCd and b.umd_nm = :umdNm and not s.is_canceled
+            where b.sigungu_code = :sigunguCode and b.legal_dong_name = :legalDongName and not s.is_canceled
             order by s.building_id, s.deal_date desc, s.id desc
             """)
-    List<LatestTradeRow> findLatestTradesByDong(@Param("sggCd") String sggCd, @Param("umdNm") String umdNm);
+    List<LatestTradeRow> findLatestTradesByDong(@Param("sigunguCode") String sigunguCode, @Param("legalDongName") String legalDongName);
 
     /** 한 시군구 건물들의 가장 최근 거래 1건씩. 조건은 findLatestTradesByDong 과 같고 법정동만 묻지 않는다. */
     @Query(nativeQuery = true, value = """
             select distinct on (s.building_id)
                    s.building_id as "buildingId", s.deal_amount as "dealAmount",
-                   s.deal_date as "dealDate", s.exclusive_area as "area"
+                   s.deal_date as "dealDate", s.exclusive_area as "exclusiveArea"
             from sale_transaction s
             join building b on b.id = s.building_id
-            where b.sgg_cd = :sggCd and not s.is_canceled
+            where b.sigungu_code = :sigunguCode and not s.is_canceled
             order by s.building_id, s.deal_date desc, s.id desc
             """)
-    List<LatestTradeRow> findLatestTradesBySgg(@Param("sggCd") String sggCd);
+    List<LatestTradeRow> findLatestTradesBySigungu(@Param("sigunguCode") String sigunguCode);
 
     /**
      * 한 시군구 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다.
@@ -72,34 +72,34 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
      */
     @Query(nativeQuery = true, value = """
             with a as (
-                select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_ym) as last_ym
+                select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_year_month) as last_year_month
                 from sale_transaction s
                 join building b on b.id = s.building_id
-                where b.sgg_cd = :sggCd and not s.is_canceled and s.exclusive_area is not null
+                where b.sigungu_code = :sigunguCode and not s.is_canceled and s.exclusive_area is not null
                 group by s.building_id, s.exclusive_area
             )
-            select a.building_id as "buildingId", a.exclusive_area as "area",
+            select a.building_id as "buildingId", a.exclusive_area as "exclusiveArea",
                    a.deal_count as "dealCount", avg(s.deal_amount) as "avgAmount"
             from a
             join sale_transaction s on s.building_id = a.building_id and s.exclusive_area = a.exclusive_area
-                                   and s.deal_ym = a.last_ym and not s.is_canceled
+                                   and s.deal_year_month = a.last_year_month and not s.is_canceled
             group by a.building_id, a.exclusive_area, a.deal_count
             order by a.building_id, a.exclusive_area
             """)
-    List<AreaPriceRow> findAreaPricesBySgg(@Param("sggCd") String sggCd);
+    List<AreaPriceRow> findAreaPricesBySigungu(@Param("sigunguCode") String sigunguCode);
 
-    /** findAreaPricesBySgg 의 한 줄. */
+    /** findAreaPricesBySigungu 의 한 줄. */
     interface AreaPriceRow {
         Long getBuildingId();
 
-        BigDecimal getArea();
+        BigDecimal getExclusiveArea();
 
         Long getDealCount();
 
         BigDecimal getAvgAmount();
     }
 
-    /** findLatestTradesByDong, findLatestTradesBySgg 의 한 줄. */
+    /** findLatestTradesByDong, findLatestTradesBySigungu 의 한 줄. */
     interface LatestTradeRow {
         Long getBuildingId();
 
@@ -107,14 +107,14 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
 
         LocalDate getDealDate();
 
-        BigDecimal getArea();
+        BigDecimal getExclusiveArea();
     }
 
     /** findMonthlyPrices 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
     interface MonthlyPriceRow {
-        String getDealYm();
+        String getDealYearMonth();
 
-        BigDecimal getArea();
+        BigDecimal getExclusiveArea();
 
         Double getAvgAmount();
 

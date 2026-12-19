@@ -12,21 +12,21 @@ import org.springframework.data.repository.query.Param;
  */
 public interface BuildingRepository extends JpaRepository<Building, Long> {
 
-    /** 한 법정동의 건물 목록. 예: sggCd=11680, umdNm=자곡동. 정렬은 서비스에서 한다. */
-    List<Building> findBySggCdAndUmdNm(String sggCd, String umdNm);
+    /** 한 법정동의 건물 목록. 예: sigunguCode=11680, legalDongName=자곡동. 정렬은 서비스에서 한다. */
+    List<Building> findBySigunguCodeAndLegalDongName(String sigunguCode, String legalDongName);
 
     /** 한 시군구의 법정동별 건물 수. DB 정렬 규칙(en_US)은 한글 순서와 달라서 정렬은 서비스에서 한다. */
     @Query("""
-            select b.umdNm as umdNm, count(b) as buildingCount
+            select b.legalDongName as legalDongName, count(b) as buildingCount
             from Building b
-            where b.sggCd = :sggCd
-            group by b.umdNm
+            where b.sigunguCode = :sigunguCode
+            group by b.legalDongName
             """)
-    List<DongCountRow> countBySggCdGroupByUmdNm(@Param("sggCd") String sggCd);
+    List<DongCountRow> countBySigunguCodeGroupByLegalDongName(@Param("sigunguCode") String sigunguCode);
 
-    /** countBySggCdGroupByUmdNm 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
+    /** countBySigunguCodeGroupByLegalDongName 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
     interface DongCountRow {
-        String getUmdNm();
+        String getLegalDongName();
 
         Long getBuildingCount();
     }

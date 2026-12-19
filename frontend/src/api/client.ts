@@ -35,8 +35,8 @@ export function fetchDongs(): Promise<Dong[]> {
   return USE_MOCK ? delayed(mockDongs()) : get('/dongs')
 }
 
-export function fetchBuildings(umdNm: string): Promise<BuildingSummary[]> {
-  return USE_MOCK ? delayed(mockBuildings(umdNm)) : get(`/buildings?umdNm=${encodeURIComponent(umdNm)}`)
+export function fetchBuildings(legalDongName: string): Promise<BuildingSummary[]> {
+  return USE_MOCK ? delayed(mockBuildings(legalDongName)) : get(`/buildings?legalDongName=${encodeURIComponent(legalDongName)}`)
 }
 
 export function fetchBuilding(id: number): Promise<BuildingDetail> {

@@ -19,7 +19,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 /**
  * 매매 실거래 1건.
- * API 에 거래 고유 번호가 없어서 (sggCd, dealYm) 단위로 지우고 다시 넣는다.
+ * API 에 거래 고유 번호가 없어서 (sigunguCode, dealYearMonth) 단위로 지우고 다시 넣는다.
  */
 @Entity
 @Getter
@@ -50,11 +50,11 @@ public class SaleTransaction {
 
     /** 법정동 시군구 코드 (sggCd) */
     @Column(nullable = false, length = 5)
-    private String sggCd;
+    private String sigunguCode;
 
     /** 수집할 때 요청한 계약년월 (DEAL_YMD, YYYYMM) */
     @Column(nullable = false, length = 6)
-    private String dealYm;
+    private String dealYearMonth;
 
     /** 계약일 (dealYear, dealMonth, dealDay) */
     @Column(nullable = false)
@@ -99,7 +99,7 @@ public class SaleTransaction {
 
     /** 중개사 소재지, 시군구 단위 (estateAgentSggNm) */
     @Column(columnDefinition = "text")
-    private String agentSggNm;
+    private String agentSigunguName;
 
     /** 수집 시각. 저장할 때 자동으로 채워진다. */
     @CreationTimestamp

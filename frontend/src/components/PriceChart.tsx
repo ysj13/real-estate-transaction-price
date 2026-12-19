@@ -21,7 +21,7 @@ function addMonths(yearMonth: string, diff: number): string {
 
 /** 거래가 없는 달도 가로축에 자리를 차지하도록 빈 달을 채운다. */
 function buildPoints(prices: MonthlyPrice[], area: number, period: Period): Point[] {
-  const rows = prices.filter((price) => price.area === area)
+  const rows = prices.filter((price) => price.exclusiveArea === area)
   if (rows.length === 0) return []
   const byMonth = new Map(rows.map((row) => [row.yearMonth, row]))
   // 면적을 바꿔도 가로축이 흔들리지 않도록, 끝 달은 단지 전체의 가장 최근 거래 월로 맞춘다.

@@ -16,7 +16,7 @@ public record BuildingSummaryResponse(
         Integer buildYear,
         Integer latestDealAmount,
         LocalDate latestDealDate,
-        BigDecimal latestDealArea
+        BigDecimal latestDealExclusiveArea
 ) {
 
     /** latest 가 null 이면 거래 정보 없이 만든다. */
@@ -27,7 +27,7 @@ public record BuildingSummaryResponse(
                 building.getBuildYear(),
                 latest == null ? null : latest.getDealAmount(),
                 latest == null ? null : latest.getDealDate(),
-                latest == null ? null : latest.getArea()
+                latest == null ? null : latest.getExclusiveArea()
         );
     }
 }
