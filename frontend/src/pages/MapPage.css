@@ -16,9 +16,9 @@
 .map-screen .results button:hover { background: var(--bg); }
 .map-screen .results small { color: var(--sub); }
 .map-screen .filters { display: flex; gap: 8px; height: 44px; align-items: center; }
-.map-screen.open .top { gap: 34px; }
+.map-screen.open .top { gap: 30px; } /* 패널 오른쪽 끝에서 10px: 닫혔을 때 검색창과의 간격과 같다 */
 .map-screen .filter { position: relative; }
-.map-screen .chip { height: 40px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
+.map-screen .chip { height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
 .map-screen .chip i { font-style: normal; margin-left: 6px; color: var(--sub); font-size: 11px; }
 .map-screen .chip.on { background: var(--text); color: #fff; }
 .map-screen .chip.on i { color: #fff; }
