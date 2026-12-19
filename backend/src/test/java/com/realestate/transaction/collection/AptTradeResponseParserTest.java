@@ -32,6 +32,14 @@ class AptTradeResponseParserTest {
     }
 
     @Test
+    void 명세에_없던_필드는_따로_담아_둔다() {
+        AptTradeItem item = parser.parse(load("apt-trade-new-field.xml")).getFirst();
+
+        assertThat(item.umdNm()).isNotBlank();
+        assertThat(item.unknownFields()).containsEntry("newField", "새 값");
+    }
+
+    @Test
     void 거래가_없으면_빈_목록이다() {
         assertThat(parser.parse(load("apt-trade-empty.xml"))).isEmpty();
     }
