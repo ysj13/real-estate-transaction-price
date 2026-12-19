@@ -6,33 +6,52 @@ import com.realestate.transaction.repository.SaleTransactionRepository.LatestTra
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 지도 마커 하나. 좌표는 WGS84 위도·경도.
  * latestDeal* 는 해제되지 않은 가장 최근 거래이고, 거래가 없으면 셋 다 null. 금액은 만원, 면적은 ㎡.
+ * areas 는 전용면적별 거래 요약이고, 거래가 없으면 빈 목록. householdCount 는 없으면 null.
  */
 public record MapMarkerResponse(
         Long id,
         String name,
         String umdNm,
+        String jibun,
+        Integer householdCount,
         BigDecimal latitude,
         BigDecimal longitude,
         Integer latestDealAmount,
         LocalDate latestDealDate,
-        BigDecimal latestDealArea
+        BigDecimal latestDealArea,
+        List<AreaPrice> areas
 ) {
 
+    /**
+     * 전용면적 하나의 거래 요약.
+     *
+     * @param area      전용면적 ㎡
+     * @param dealCount 해제되지 않은 전체 거래 수
+     * @param avgAmount 마지막으로 거래된 달의 평균 금액, 만원 (반올림)
+     */
+    public record AreaPrice(BigDecimal area, long dealCount, long avgAmount) {
+    }
+
     /** latest 가 null 이면 거래 정보 없이 만든다. */
-    public static MapMarkerResponse of(Building building, BuildingMap map, LatestTradeRow latest) {
+    public static MapMarkerResponse of(Building building, BuildingMap map, LatestTradeRow latest,
+                                       List<AreaPrice> areas) {
         return new MapMarkerResponse(
                 building.getId(),
                 building.getName(),
                 building.getUmdNm(),
+                building.getJibun(),
+                building.getHouseholdCount(),
                 map.getLatitude(),
                 map.getLongitude(),
                 latest == null ? null : latest.getDealAmount(),
                 latest == null ? null : latest.getDealDate(),
-                latest == null ? null : latest.getArea()
+                latest == null ? null : latest.getArea(),
+                areas == null ? List.of() : areas
         );
     }
 }

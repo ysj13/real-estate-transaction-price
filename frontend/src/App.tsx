@@ -1,10 +1,14 @@
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useMatch } from 'react-router-dom'
 import { USE_MOCK } from './api/client'
 import { BuildingDetailPage } from './pages/BuildingDetailPage'
 import { BuildingListPage } from './pages/BuildingListPage'
 import { MapPage } from './pages/MapPage'
 
 export default function App() {
+  // 지도 메인 화면은 머리말·꼬리말 없이 화면 전체를 쓴다
+  const isMap = useMatch('/') != null
+  if (isMap) return <MapPage />
+
   return (
     <div className="app">
       <header className="app-header">
@@ -29,7 +33,6 @@ export default function App() {
 
       <main className="app-main">
         <Routes>
-          <Route path="/" element={<MapPage />} />
           <Route path="/map" element={<Navigate to="/" replace />} />
           <Route path="/buildings" element={<BuildingListPage />} />
           <Route path="/buildings/:id" element={<BuildingDetailPage />} />

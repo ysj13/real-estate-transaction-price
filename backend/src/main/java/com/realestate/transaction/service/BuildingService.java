@@ -2,16 +2,19 @@ package com.realestate.transaction.service;
 
 import com.realestate.transaction.domain.Building;
 import com.realestate.transaction.domain.BuildingMap;
+import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.BuildingSummaryResponse;
 import com.realestate.transaction.dto.DongResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.MonthlyPriceResponse;
+import com.realestate.transaction.dto.RegionBoundaryResponse;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingMapRepository;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
+import com.realestate.transaction.repository.SaleTransactionRepository.AreaPriceRow;
 import com.realestate.transaction.repository.SaleTransactionRepository.LatestTradeRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -38,7 +41,7 @@ public class BuildingService {
     private static final String GANGNAM_SGG_CD = "11680";
 
     /** 거래 목록 한 번에 돌려주는 최대 건수 */
-    private static final int MAX_TRADE_LIMIT = 100;
+    private static final int MAX_TRADE_LIMIT = 1000;
 
     /** 단지가 있는 법정동과 동별 단지 수를 조회한다. 가나다순(유니코드 순서). */
     public List<DongResponse> findDongs() {
@@ -63,7 +66,7 @@ public class BuildingService {
                 .toList();
     }
 
-    /** 지도 마커 목록. 좌표가 있는 단지만 돌려주고, 단지마다 해제되지 않은 최근 거래 1건을 붙인다. */
+    /** 지도 마커 목록. 좌표가 있는 단지만 돌려주고, 단지마다 해제되지 않은 최근 거래 1건과 전용면적별 거래 요약을 붙인다. */
     public List<MapMarkerResponse> findMapMarkers() {
         List<BuildingMap> maps = buildingMapRepository.findBySggCd(GANGNAM_SGG_CD);
         Map<Long, Building> buildingById = buildingRepository
@@ -75,9 +78,33 @@ public class BuildingService {
                 .stream()
                 .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
 
+        Map<Long, List<MapMarkerResponse.AreaPrice>> areasByBuilding = saleTransactionRepository
+                .findAreaPricesBySgg(GANGNAM_SGG_CD)
+                .stream()
+                .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
+                        row -> new MapMarkerResponse.AreaPrice(
+                                row.getArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue())),
+                        Collectors.toList())));
+
         return maps.stream()
                 .map(map -> MapMarkerResponse.of(
-                        buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId())))
+                        buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId()),
+                        areasByBuilding.get(map.getBuildingId())))
+                .toList();
+    }
+
+    /** 단지 경계를 조회한다. 경계가 없으면 boundary 가 null. */
+    public BuildingBoundaryResponse findBuildingBoundary(Long id) {
+        checkBuildingExists(id);
+
+        return new BuildingBoundaryResponse(id, buildingMapRepository.findBoundaryByBuildingId(id));
+    }
+
+    /** 지도 강조선에 쓸 지역 경계. 지금은 강남구와 그 법정동. */
+    public List<RegionBoundaryResponse> findRegionBoundaries() {
+        return buildingMapRepository.findRegionBoundariesBySgg(GANGNAM_SGG_CD)
+                .stream()
+                .map(RegionBoundaryResponse::from)
                 .toList();
     }
 
@@ -90,7 +117,7 @@ public class BuildingService {
         return BuildingDetailResponse.of(building, areas);
     }
 
-    /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~100 으로 맞춘다. */
+    /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~1000 으로 맞춘다. */
     public List<TradeResponse> findRecentTrades(Long id, int limit) {
         checkBuildingExists(id);
         int size = Math.clamp(limit, 1, MAX_TRADE_LIMIT);

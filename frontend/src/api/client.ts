@@ -1,4 +1,13 @@
-import type { BuildingDetail, BuildingSummary, Dong, MapMarker, MonthlyPrice, Trade } from '../types'
+import type {
+  BuildingBoundary,
+  BuildingDetail,
+  BuildingSummary,
+  Dong,
+  MapMarker,
+  MonthlyPrice,
+  RegionBoundary,
+  Trade,
+} from '../types'
 import { mockBuilding, mockBuildings, mockDongs, mockMonthlyPrices, mockRecentTrades } from './mock'
 
 // 화면은 이 파일의 함수만 호출한다.
@@ -47,4 +56,14 @@ export function fetchRecentTrades(id: number, limit = 20): Promise<Trade[]> {
 /** 지도 마커는 예시 데이터가 없어서 항상 백엔드를 호출한다. */
 export function fetchMapMarkers(): Promise<MapMarker[]> {
   return get('/map/markers')
+}
+
+/** 강남구와 그 법정동의 경계. 지도에서 누른 지역을 선으로 강조할 때 쓴다. */
+export function fetchRegionBoundaries(): Promise<RegionBoundary[]> {
+  return get('/map/regions')
+}
+
+/** 단지 경계. 지도에서 누른 단지를 선으로 강조할 때 쓴다. */
+export function fetchBuildingBoundary(id: number): Promise<BuildingBoundary> {
+  return get(`/map/buildings/${id}/boundary`)
 }

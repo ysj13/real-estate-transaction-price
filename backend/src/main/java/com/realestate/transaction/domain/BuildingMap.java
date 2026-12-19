@@ -11,7 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 건물 지도 정보. 지금은 마커 좌표만 둔다.
+ * 건물 지도 정보. 마커 좌표만 엔티티에 두고, 단지 경계(boundary)는 크기가 커서 필요할 때 저장소 쿼리로 따로 읽는다.
  * 건물 1개에 0~1개이며, 좌표를 찾지 못한 건물은 행이 없다.
  */
 @Entity

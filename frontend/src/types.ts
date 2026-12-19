@@ -50,7 +50,14 @@ export interface Trade {
   isCanceled: boolean
 }
 
-/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null. */
+/** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달의 평균(만원). */
+export interface MarkerArea {
+  area: number
+  dealCount: number
+  avgAmount: number
+}
+
+/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null 이고 areas 는 빈 목록. */
 export interface MapMarker {
   id: number
   name: string
@@ -60,4 +67,27 @@ export interface MapMarker {
   latestDealAmount: number | null
   latestDealDate: string | null
   latestDealArea: number | null
+  jibun: string | null
+  householdCount: number | null
+  areas: MarkerArea[]
+}
+
+/** GeoJSON MultiPolygon. 좌표는 [경도, 위도] 순서 (WGS84) */
+export interface Boundary {
+  type: 'MultiPolygon'
+  coordinates: number[][][][]
+}
+
+/** 지역 경계 하나. level 은 SIGUNGU(구) 또는 DONG(법정동) */
+export interface RegionBoundary {
+  code: string
+  level: string
+  name: string
+  boundary: Boundary
+}
+
+/** 단지 경계. 경계가 없으면 boundary 가 null */
+export interface BuildingBoundary {
+  buildingId: number
+  boundary: Boundary | null
 }

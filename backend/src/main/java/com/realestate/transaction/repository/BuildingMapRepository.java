@@ -15,4 +15,31 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
             where b.sggCd = :sggCd
             """)
     List<BuildingMap> findBySggCd(@Param("sggCd") String sggCd);
+
+    /** 한 건물의 단지 경계(GeoJSON 문자열). 지도 정보가 없거나 경계가 없으면 null. */
+    @Query(nativeQuery = true, value = "select cast(m.boundary as text) from building_map m where m.building_id = :buildingId")
+    String findBoundaryByBuildingId(@Param("buildingId") Long buildingId);
+
+    /**
+     * 한 시군구와 그 안의 법정동 경계. 지역 코드가 시군구 코드로 시작하는 것을 모두 찾는다.
+     * region_boundary 는 엔티티 없이 이 쿼리로만 읽는다.
+     */
+    @Query(nativeQuery = true, value = """
+            select r.code as "code", r.level as "level", r.name as "name", cast(r.boundary as text) as "boundary"
+            from region_boundary r
+            where r.code like concat(:sggCd, '%')
+            order by r.code
+            """)
+    List<RegionBoundaryRow> findRegionBoundariesBySgg(@Param("sggCd") String sggCd);
+
+    /** findRegionBoundariesBySgg 의 한 줄. */
+    interface RegionBoundaryRow {
+        String getCode();
+
+        String getLevel();
+
+        String getName();
+
+        String getBoundary();
+    }
 }
