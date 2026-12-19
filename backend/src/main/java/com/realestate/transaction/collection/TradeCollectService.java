@@ -6,8 +6,8 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 실거래가 수집. 지금은 호출 → 원본 저장까지 한다.
- * 서비스 테이블로 옮기는 변환과 수집 작업 기록(collection_job)은 다음 단계에서 붙인다.
+ * 실거래가 수집의 앞부분: 호출 → 원본 저장.
+ * 서비스 테이블 반영은 {@link TradeApplyService}, 작업 기록과 재시도는 {@link CollectionRunner} 가 한다.
  */
 @Service
 @RequiredArgsConstructor
