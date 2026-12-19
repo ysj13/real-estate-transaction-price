@@ -37,6 +37,15 @@ interface Props {
   onClose: () => void
 }
 
+/** 닫기 버튼의 X. 글자(×)는 글꼴마다 위치가 달라 가운데에 오지 않아서 도형으로 그린다 */
+function CloseIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** 지도 왼쪽의 단지 상세 패널: 건물명 → 기본 정보 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재 */
 export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
@@ -101,7 +110,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               단지 정보를 불러오지 못했습니다.
             </div>
             <button className="close" aria-label="닫기" onClick={onClose}>
-              ×
+              <CloseIcon />
             </button>
           </div>
         )}
@@ -116,7 +125,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </div>
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>
-                ×
+                <CloseIcon />
               </button>
             </div>
 
