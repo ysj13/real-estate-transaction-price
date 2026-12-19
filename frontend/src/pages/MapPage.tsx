@@ -1,23 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionBoundaries } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
+import { loadKakaoMaps } from '../kakaoLoader'
 import { buildBundleLevels, escapeHtml, hull, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, MapMarker } from '../types'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
-const START_CENTER: [number, number] = [37.4975, 127.06]
+const START_CENTER = { lat: 37.4975, lng: 127.06 }
 const GU_NAME = '강남구'
-// 13 이하로 축소하면 동별, 11 이하면 구별 평균을 보여 준다. 임시 값이고 나중에 다시 정한다
-const DONG_ZOOM = 13
-const GU_ZOOM = 11
-/** 지도를 가장 크게 확대한 배율. 묶음은 이 배율에서 시작해 축소하면서 합친다 */
-const MAX_ZOOM = 18
+// 카카오맵 배율(level)은 숫자가 작을수록 확대다 (1 이 가장 확대).
+// 7 이상으로 축소하면 동별, 9 이상이면 구별 평균을 보여 준다. 임시 값이고 나중에 다시 정한다
+const DONG_LEVEL = 7
+const GU_LEVEL = 9
+const START_LEVEL = 6
+/** 가장 크게 확대한 배율. 묶음은 이 배율에서 시작해 축소하면서 합친다 */
+const MIN_LEVEL = 1
+/** 단지를 고르면 적어도 이 배율까지 확대한다 */
+const SELECT_LEVEL = 5
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
 const PANEL_SHIFT = 200
 
@@ -43,16 +46,30 @@ interface Placed {
   members: Member[]
 }
 
-const divIcon = (html: string) => L.divIcon({ className: '', iconAnchor: [0, 0], html })
 const addressOf = (m: MapMarker) => `서울 ${GU_NAME} ${m.umdNm} ${m.jibun ?? ''}`.trim()
 const mean = (values: number[]) => values.reduce((a, v) => a + v, 0) / values.length
-const HIGHLIGHT = { color: '#2563eb', weight: 3, fillColor: '#2563eb', fillOpacity: 0.08, interactive: false }
-/** GeoJSON 경계([경도, 위도])를 Leaflet 도형으로 바꾼다 */
-const toPolygon = (b: Boundary) =>
-  L.polygon(
-    b.coordinates.map((poly) => poly.map((ring) => ring.map(([lng, lat]) => [lat, lng] as [number, number]))),
-    HIGHLIGHT,
+const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
+const latLng = (m: { latitude: number; longitude: number }) => new kakao.maps.LatLng(m.latitude, m.longitude)
+/** GeoJSON 경계([경도, 위도])를 카카오맵 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
+const toPolygons = (b: Boundary) =>
+  b.coordinates.map(
+    (rings) =>
+      new kakao.maps.Polygon({ ...HIGHLIGHT, path: rings.map((ring) => ring.map(([lng, lat]) => new kakao.maps.LatLng(lat, lng))) }),
   )
+const boundsOf = (points: kakao.maps.LatLng[]) => {
+  const bounds = new kakao.maps.LatLngBounds()
+  points.forEach((p) => bounds.extend(p))
+  return bounds
+}
+
+/** 좌표 한 점에 붙는 마커 조각을 만든다. 크기가 없는 틀 안에 내용을 넣어 내용이 스스로 자리를 잡게 한다 */
+function overlayElement(html: string, onClick: () => void): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'ov'
+  el.innerHTML = html
+  el.addEventListener('click', onClick)
+  return el
+}
 
 export function MapPage() {
   const { data, isPending, isError } = useQuery({ queryKey: ['map-markers'], queryFn: fetchMapMarkers })
@@ -73,14 +90,36 @@ export function MapPage() {
   const [showResults, setShowResults] = useState(false)
   const filtering = pyLo > 0 || pyHi < PY_MAX
 
+  /** 지도 준비 상태. 카카오 SDK 를 불러와 지도를 만든 뒤에 ready 가 된다 */
+  const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  /** 지금 배율. 배율이 바뀌면 다시 그린다 */
+  const [level, setLevel] = useState(START_LEVEL)
+  /** 목록이 떠 있는 묶음의 대표 단지 id */
+  const [openBundle, setOpenBundle] = useState<number | null>(null)
+
   const mapEl = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<L.Map | null>(null)
-  const layerRef = useRef<L.LayerGroup | null>(null)
-  const areaLayerRef = useRef<L.LayerGroup | null>(null)
+  const mapRef = useRef<kakao.maps.Map | null>(null)
+  /** 지금 지도에 올라가 있는 마커들 / 강조선들 */
+  const overlaysRef = useRef<kakao.maps.Overlay[]>([])
+  const shapesRef = useRef<kakao.maps.Overlay[]>([])
+
+  const clearShapes = useCallback(() => {
+    shapesRef.current.forEach((s) => s.setMap(null))
+    shapesRef.current = []
+  }, [])
+  const showShapes = useCallback(
+    (shapes: kakao.maps.Overlay[]) => {
+      clearShapes()
+      shapes.forEach((s) => s.setMap(mapRef.current))
+      shapesRef.current = shapes
+    },
+    [clearShapes],
+  )
 
   /** 단지를 연다. 면적은 지정값 → 지금 평수 범위의 대표 면적 → 전체 대표 면적 순으로 고른다. null 이면 닫는다 */
   const select = useCallback(
     (id: number | null, area?: number) => {
+      setOpenBundle(null)
       if (id == null) {
         setParams({}, { replace: true })
         return
@@ -92,10 +131,6 @@ export function MapPage() {
     [byId, pyLo, pyHi, setParams],
   )
 
-  const drawRef = useRef<() => void>(() => {})
-  /** 목록이 떠 있는 묶음의 대표 단지 id */
-  const openBundleRef = useRef<number | null>(null)
-
   // 배율별 묶음. 단지 목록과 평수 필터가 바뀔 때만 다시 계산하고, 지도를 움직이거나 단지를 골라도 그대로다
   const bundleLevels = useMemo(
     () =>
@@ -104,78 +139,112 @@ export function MapPage() {
           const st = stat(marker, pyLo, pyHi)
           return st ? [{ marker, stat: st }] : []
         }),
-        DONG_ZOOM + 1,
-        MAX_ZOOM,
+        MIN_LEVEL,
+        DONG_LEVEL - 1,
       ),
     [markers, pyLo, pyHi],
   )
 
-  /**
-   * 클릭 처리가 끝난 뒤에 다시 그린다. 다른 마커를 누르면 Leaflet 이 열려 있던 목록을 먼저 닫는데,
-   * 그때 바로 다시 그리면 방금 눌린 마커가 지워져서 클릭이 전달되지 않는다.
-   */
-  const redrawSoon = useCallback(() => setTimeout(() => drawRef.current()), [])
+  // 지도 만들기 (한 번)
+  useEffect(() => {
+    let canceled = false
+    const container = mapEl.current!
+    loadKakaoMaps()
+      .then(() => {
+        if (canceled) return
+        const map = new kakao.maps.Map(container, {
+          center: new kakao.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
+          level: START_LEVEL,
+          minLevel: MIN_LEVEL,
+        })
+        map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.BOTTOMRIGHT)
+        kakao.maps.event.addListener(map, 'zoom_start', () => setOpenBundle(null)) // 배율이 바뀌면 묶음 구성이 달라지므로 목록을 닫는다
+        kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
+        kakao.maps.event.addListener(map, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
+        mapRef.current = map
+        setMapState('ready')
+      })
+      .catch(() => {
+        if (!canceled) setMapState('failed')
+      })
+    return () => {
+      canceled = true
+      overlaysRef.current = []
+      shapesRef.current = []
+      mapRef.current = null
+      container.innerHTML = ''
+    }
+  }, [])
 
-  /** 지금 배율과 필터에 맞게 마커를 다시 그린다 */
-  const draw = useCallback(() => {
+  // 지금 배율과 필터에 맞게 마커를 다시 그린다
+  useEffect(() => {
     const map = mapRef.current
-    const layer = layerRef.current
-    const areaLayer = areaLayerRef.current
-    if (!map || !layer || !areaLayer) return
-    layer.clearLayers()
+    if (mapState !== 'ready' || !map) return
+    overlaysRef.current.forEach((o) => o.setMap(null))
+    overlaysRef.current = []
     if (!markers.length) return
-    const zoom = map.getZoom()
     const shownStat = (m: MapMarker) => stat(m, pyLo, pyHi)
 
+    /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다 */
+    const put = (position: kakao.maps.LatLng, html: string, zIndex: number, onClick: () => void) => {
+      const el = overlayElement(html, onClick)
+      const overlay = new kakao.maps.CustomOverlay({ position, content: el, zIndex, clickable: true })
+      el.addEventListener('mouseenter', () => overlay.setZIndex(3000))
+      el.addEventListener('mouseleave', () => overlay.setZIndex(zIndex))
+      overlay.setMap(map)
+      overlaysRef.current.push(overlay)
+      return el
+    }
+
     // 구·동 묶음 마커: 평균은 평수 필터가 없으면 전용 84㎡ 안팎(31~37평), 있으면 그 범위의 대표 면적 기준
-    const groupMarker = (name: string, list: MapMarker[], minZoom: number, maxZoom: number) => {
+    const groupMarker = (name: string, list: MapMarker[], closest: number, farthest: number) => {
       if (!list.some(shownStat)) return
       const prices = list.flatMap((m) => {
         const st = filtering ? shownStat(m) : stat(m, 31, 37)
         return st ? [st.price] : []
       })
-      const center: [number, number] = [mean(list.map((m) => m.latitude)), mean(list.map((m) => m.longitude))]
+      const center = new kakao.maps.LatLng(mean(list.map((m) => m.latitude)), mean(list.map((m) => m.longitude)))
       const html = `<div class="dk"><span>${escapeHtml(name)}</span><b>${prices.length ? wonShort(mean(prices)) : '-'}</b></div>`
-      L.marker(center, { icon: divIcon(html) })
-        .addTo(layer)
-        .on('click', () => {
-          // 구역 강조선을 그리고, 그 구역이 화면에 들어오도록 확대한다 (적어도 다음 단계가 보이는 배율까지).
-          areaLayer.clearLayers()
-          const boundary = regionByName.get(name)
-          let polygon: L.Polygon
-          if (boundary) polygon = toPolygon(boundary)
-          else {
-            // 경계를 못 받았으면 그 안의 단지들을 여유 있게 감싼 선으로 대신한다
-            const pad = 0.0035
-            const around: [number, number][] = []
-            list.forEach((m) => {
-              for (let a = 0; a < 12; a++) {
-                around.push([m.longitude + Math.cos((a * Math.PI) / 6) * pad * 1.26, m.latitude + Math.sin((a * Math.PI) / 6) * pad])
-              }
-            })
-            polygon = L.polygon(hull(around).map(([lng, lat]) => [lat, lng] as [number, number]), HIGHLIGHT)
-          }
-          polygon.addTo(areaLayer)
-          const bounds = polygon.getBounds()
-          map.setView(bounds.getCenter(), Math.min(Math.max(map.getBoundsZoom(bounds), minZoom), maxZoom))
-        })
+      put(center, html, 1000, () => {
+        // 구역 강조선을 그리고, 그 구역이 화면에 들어오도록 확대한다 (적어도 다음 단계가 보이는 배율까지).
+        const boundary = regionByName.get(name)
+        let points: kakao.maps.LatLng[]
+        if (boundary) {
+          showShapes(toPolygons(boundary))
+          points = boundary.coordinates.flatMap((rings) => rings[0].map(([lng, lat]) => new kakao.maps.LatLng(lat, lng)))
+        } else {
+          // 경계를 못 받았으면 그 안의 단지들을 여유 있게 감싼 선으로 대신한다
+          const pad = 0.0035
+          const around: [number, number][] = []
+          list.forEach((m) => {
+            for (let a = 0; a < 12; a++) {
+              around.push([m.longitude + Math.cos((a * Math.PI) / 6) * pad * 1.26, m.latitude + Math.sin((a * Math.PI) / 6) * pad])
+            }
+          })
+          points = hull(around).map(([lng, lat]) => new kakao.maps.LatLng(lat, lng))
+          showShapes([new kakao.maps.Polygon({ ...HIGHLIGHT, path: points })])
+        }
+        // 패널이 열려 있으면 패널에 가려지는 왼쪽만큼 비워 둔다
+        map.setBounds(boundsOf(points), 32, 32, 32, selectedId != null ? PANEL_SHIFT * 2 + 32 : 32)
+        const fitted = Math.min(Math.max(map.getLevel(), closest), farthest)
+        if (fitted !== map.getLevel()) map.setLevel(fitted)
+      })
     }
 
-    if (zoom <= GU_ZOOM) {
-      groupMarker(GU_NAME, markers, GU_ZOOM + 1, DONG_ZOOM)
+    if (level >= GU_LEVEL) {
+      groupMarker(GU_NAME, markers, DONG_LEVEL, GU_LEVEL - 1)
       return
     }
-    if (zoom <= DONG_ZOOM) {
+    if (level >= DONG_LEVEL) {
       const byDong = new Map<string, MapMarker[]>()
       markers.forEach((m) => byDong.set(m.umdNm, [...(byDong.get(m.umdNm) ?? []), m]))
-      byDong.forEach((list, dong) => groupMarker(dong, list, DONG_ZOOM + 1, 17))
+      byDong.forEach((list, dong) => groupMarker(dong, list, 3, DONG_LEVEL - 1))
       return
     }
 
     // 단지 단위: 배율별로 미리 만들어 둔 묶음을 그대로 그린다. 선택한 단지가 있어도 묶음은 바뀌지 않는다
-    const bundles = bundleLevels.get(Math.min(Math.max(Math.round(zoom), DONG_ZOOM + 1), MAX_ZOOM)) ?? []
+    const bundles = bundleLevels.get(Math.max(level, MIN_LEVEL)) ?? []
     // 묶음 목록이 떠 있는 동안에는 그 묶음만 강조하고, 앞서 고른 단지의 강조는 잠시 끈다 (패널은 그대로 둔다)
-    const openBundle = openBundleRef.current
     const placed: Placed[] = bundles.map(({ members }) => ({
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
@@ -189,85 +258,39 @@ export function MapPage() {
     })
 
     const tip = (m: MapMarker, extra?: string) =>
-      `<b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span>${extra ? `<i>${extra}</i>` : ''}`
+      `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span>${extra ? `<i>${extra}</i>` : ''}</div>`
 
     placed.forEach(({ selected, out, members }) => {
       const { marker: m, stat: st } = members[0]
-      const position: [number, number] = [m.latitude, m.longitude]
+      const zIndex = selected ? 2000 : 1000
       if (members.length === 1) {
-        const html = out || !st
-          ? `<div class="mk ${selected ? 'sel' : ''}"><b>조건 밖</b></div>`
-          : `<div class="mk ${selected ? 'sel' : ''}"><b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span></div>`
-        L.marker(position, { icon: divIcon(html), zIndexOffset: selected ? 2000 : 1000 })
-          .addTo(layer)
-          .bindTooltip(tip(m), { direction: 'top', offset: [0, -60], className: 'mk-tip' })
-          .on('click', () => select(m.id))
+        const body = out || !st ? `<b>조건 밖</b>` : `<b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span>`
+        put(latLng(m), `<div class="mk ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, zIndex, () => select(m.id))
         return
       }
       // 묶음 마커: 대표 단지(세대수가 가장 큰 단지)의 가격 + 단지 수. 누르면 묶인 단지 목록이 뜬다
       const html = `<div class="mk bundle ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${members.length}개 단지</span></div>`
-      L.marker(position, { icon: divIcon(html), zIndexOffset: selected ? 2000 : 1000 })
-        .addTo(layer)
-        .on('click', () => {
-          openBundleRef.current = m.id
-          const box = document.createElement('div')
-          box.className = 'bl'
-          box.innerHTML =
-            `<div class="bl-head">${members.length}개 단지</div>` +
-            members
-              .map(({ marker, stat: s }, i) => {
-                const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
-                return `<button data-i="${i}"><span><b>${escapeHtml(marker.name)}</b><small>${s ? `${pyOf(s.area)}평` : ''}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
-              })
-              .join('')
-          box.querySelectorAll('button').forEach((el) => {
-            el.onclick = () => {
-              map.closePopup()
-              select(members[Number(el.dataset.i)].marker.id)
-            }
-          })
-          L.popup({ className: 'bundle-pop', offset: [0, -58], closeButton: false, minWidth: 250, maxWidth: 250 })
-            .setLatLng(position)
-            .setContent(box)
-            // 목록을 닫으면 원래 선택 표시로 되돌린다
-            .on('remove', () => {
-              if (openBundleRef.current !== m.id) return
-              openBundleRef.current = null
-              redrawSoon()
-            })
-            .openOn(map)
-          redrawSoon()
+      put(latLng(m), html, zIndex, () => setOpenBundle(openBundle === m.id ? null : m.id))
+      if (openBundle !== m.id) return
+
+      // 묶인 단지 목록
+      const rows = members
+        .map(({ marker, stat: s }, i) => {
+          const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
+          return `<button data-i="${i}"><span><b>${escapeHtml(marker.name)}</b><small>${s ? `${pyOf(s.area)}평` : ''}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
         })
+        .join('')
+      const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, () => {})
+      list.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => select(members[Number(button.dataset.i)].marker.id))
+      })
+      // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
+      ;['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
     })
     dots.forEach(({ marker: m, selected }) => {
-      L.marker([m.latitude, m.longitude], { icon: divIcon(`<div class="mk-dot ${selected ? 'sel' : ''}"></div>`), zIndexOffset: selected ? 2000 : 0 })
-        .addTo(layer)
-        .bindTooltip(tip(m, '거래 없음'), { direction: 'top', offset: [0, -10], className: 'mk-tip' })
-        .on('click', () => select(m.id))
+      put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
-  }, [markers, bundleLevels, pyLo, pyHi, filtering, selectedId, select, regionByName, redrawSoon])
-
-  // Leaflet 이벤트는 처음 한 번만 걸고, 항상 최신 draw 를 부르게 한다
-  useEffect(() => {
-    drawRef.current = draw
-  }, [draw])
-
-  // 지도 만들기 (한 번)
-  useEffect(() => {
-    const map = L.map(mapEl.current!, { zoomControl: false, maxZoom: MAX_ZOOM }).setView(START_CENTER, 14)
-    L.control.zoom({ position: 'bottomright' }).addTo(map)
-    map.attributionControl.setPrefix(false)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map)
-    mapRef.current = map
-    layerRef.current = L.layerGroup().addTo(map)
-    areaLayerRef.current = L.layerGroup().addTo(map)
-    map.on('zoomstart', () => map.closePopup()) // 배율이 바뀌면 묶음 구성이 달라지므로 목록을 닫는다
-    map.on('zoomend', () => drawRef.current())
-    return () => {
-      map.remove()
-      mapRef.current = null
-    }
-  }, [])
+  }, [mapState, level, markers, bundleLevels, pyLo, pyHi, filtering, selectedId, openBundle, select, regionByName, showShapes])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)
@@ -281,35 +304,27 @@ export function MapPage() {
   const selectedBoundary = boundaryQuery.isError ? null : boundaryQuery.data?.boundary
   useEffect(() => {
     const map = mapRef.current
-    const areaLayer = areaLayerRef.current
-    if (!map || !areaLayer || !markers.length) return
-    if (selectedId == null) {
-      areaLayer.clearLayers()
-      return
-    }
+    if (mapState !== 'ready' || !map || !markers.length) return
+    clearShapes()
     if (!selected) return
-    areaLayer.clearLayers()
-    // 왼쪽 패널에 가려지지 않게 민다. 동별 보기였다면 단지가 보이는 배율로 확대한다
-    const zoom = Math.max(map.getZoom(), DONG_ZOOM + 2)
-    const p = map.project([selected.latitude, selected.longitude], zoom)
-    map.setView(map.unproject([p.x - PANEL_SHIFT, p.y], zoom), zoom)
-  }, [selectedId, selected, markers.length])
+    // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
+    if (map.getLevel() > SELECT_LEVEL) map.setLevel(SELECT_LEVEL)
+    const position = latLng(selected)
+    map.setCenter(position)
+    const projection = map.getProjection()
+    const point = projection.containerPointFromCoords(position)
+    map.setCenter(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
+  }, [mapState, selectedId, selected, markers.length, clearShapes])
 
   // 고른 단지의 경계선. 경계가 없는 단지는 세대수에 비례한 크기의 원으로 대신한다
   useEffect(() => {
-    const areaLayer = areaLayerRef.current
-    if (!areaLayer || !selected || selectedBoundary === undefined) return
-    areaLayer.clearLayers()
-    if (selectedBoundary) toPolygon(selectedBoundary).addTo(areaLayer)
+    if (mapState !== 'ready' || !selected || selectedBoundary === undefined) return
+    if (selectedBoundary) showShapes(toPolygons(selectedBoundary))
     else {
       const radius = 70 + (Math.min(selected.householdCount ?? 0, 3000) / 3000) * 110
-      L.circle([selected.latitude, selected.longitude], { ...HIGHLIGHT, radius }).addTo(areaLayer)
+      showShapes([new kakao.maps.Circle({ ...HIGHLIGHT, center: latLng(selected), radius })])
     }
-  }, [selected, selectedBoundary])
-
-  useEffect(() => {
-    draw()
-  }, [draw])
+  }, [mapState, selected, selectedBoundary, showShapes])
 
   // 필터 창은 바깥을 누르면 닫는다
   useEffect(() => {
@@ -427,8 +442,10 @@ export function MapPage() {
       {selectedId != null && (
         <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />
       )}
-      {(isPending || isError) && (
-        <div className="hint">{isPending ? '단지 위치를 불러오는 중입니다' : '단지 위치를 불러오지 못했습니다'}</div>
+      {mapState === 'failed' ? (
+        <div className="hint">지도를 불러오지 못했습니다</div>
+      ) : (
+        (isPending || isError) && <div className="hint">{isPending ? '단지 위치를 불러오는 중입니다' : '단지 위치를 불러오지 못했습니다'}</div>
       )}
     </div>
   )
