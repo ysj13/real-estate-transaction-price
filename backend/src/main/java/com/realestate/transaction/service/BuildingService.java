@@ -193,7 +193,9 @@ public class BuildingService {
                 .orElseThrow(() -> new BuildingNotFoundException(id));
         List<BigDecimal> exclusiveAreas = saleTransactionRepository.findDistinctAreasByBuildingId(id);
 
-        return BuildingDetailResponse.of(building, exclusiveAreas);
+        String regionName = buildingRepository.findRegionName(building.getSigunguCode()).orElse(null);
+
+        return BuildingDetailResponse.of(building, regionName, exclusiveAreas);
     }
 
     /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~1000 으로 맞춘다. */

@@ -18,6 +18,8 @@ export interface BuildingSummary {
 export interface BuildingDetail {
   id: number
   name: string
+  /** 시도와 시군구 이름 (예: 서울특별시 서초구). 예시 데이터에는 없다 */
+  regionName?: string | null
   legalDongName: string
   jibun: string | null
   roadAddress: string | null

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchRecentTrades } from '../api/client'
 import { formatAmount, formatDate } from '../format'
-import type { Trade } from '../types'
+import { pyOf } from '../mapUtil'
+import type { BuildingDetail, Trade } from '../types'
 import { TradeChart } from './TradeChart'
 
 /** 패널이 한 번에 받아 오는 거래 수. 백엔드 상한과 같다 */
@@ -10,6 +11,29 @@ const TRADE_LIMIT = 1000
 
 const count = (value: number | null | undefined, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
+
+/** 시도 이름을 흔히 쓰는 짧은 이름으로 줄인다 (서울특별시 → 서울, 경기도 → 경기) */
+const shortSido = (name: string) => name.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '')
+
+/** 지번 주소와 도로명 주소. 지번은 시도부터, 도로명은 시군구부터 적는다. 도로명이 없으면 null */
+function addresses(b: BuildingDetail): { jibun: string; road: string | null } {
+  const [sido, ...rest] = (b.regionName ?? '').split(' ').filter(Boolean)
+  const sigungu = rest.join(' ')
+  const jibun = [sido && shortSido(sido), sigungu, b.legalDongName, b.jibun].filter(Boolean).join(' ')
+  return { jibun, road: b.roadAddress ? [sigungu, b.roadAddress].filter(Boolean).join(' ') : null }
+}
+
+/** 이름 아래 한 줄 요약: 유형 · 세대수 · 동수 · 준공. 값이 없는 항목은 뺀다 */
+function summary(b: BuildingDetail): string[] {
+  const year = b.approvedDate ? Number(b.approvedDate.slice(0, 4)) : b.buildYear
+  const built = b.approvedDate ? b.approvedDate.slice(0, 7).replace('-', '.') : b.buildYear != null ? `${b.buildYear}년` : null
+  return [
+    b.isMixedUse ? '주상복합' : '아파트',
+    b.householdCount != null ? `${b.householdCount.toLocaleString('ko-KR')}세대` : null,
+    b.dongCount != null ? `${b.dongCount.toLocaleString('ko-KR')}개동` : null,
+    built && year != null ? `${built} (${new Date().getFullYear() - year + 1}년차)` : null,
+  ].filter((v): v is string => v != null)
+}
 
 /** 가장 최근 달 평균과 12개월 전(없으면 그 앞뒤 2개월 안) 평균을 비교한다. 없으면 null. valid 는 최신순 */
 function yearChange(valid: Trade[]): number | null {
@@ -98,7 +122,14 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     ? Math.round(average(valid.filter((t) => t.dealDate.slice(0, 7) === last.dealDate.slice(0, 7))) / 100) * 100
     : null
   const change = yearChange(valid)
-  const perHousehold = b?.parkingCount != null && b.householdCount ? `${(b.parkingCount / b.householdCount).toFixed(2)}대` : '-'
+  const address = b ? addresses(b) : null
+  // 둘째 줄: 용적률과 세대당 주차. 값이 있는 것만
+  const extras = b
+    ? [
+        b.floorAreaRatio != null ? `용적률 ${b.floorAreaRatio}%` : null,
+        b.parkingCount != null && b.householdCount ? `세대당 주차 ${(b.parkingCount / b.householdCount).toFixed(2)}대` : null,
+      ].filter((v): v is string => v != null)
+    : []
 
   return (
     <>
@@ -120,9 +151,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             <div className="p-head">
               <div>
                 <div className="p-name">{b.name}</div>
-                <div className="p-sub">
-                  {b.legalDongName} {b.jibun ?? ''}
-                </div>
+                <div className="p-sub">{address?.jibun}</div>
+                {address?.road && <div className="p-sub road">{address.road}</div>}
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>
                 <CloseIcon />
@@ -131,22 +161,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
 
             {/* 2. 간단한 기본 정보 */}
             <div className="facts">
-              <div>
-                <small>준공</small>
-                <b>{b.buildYear == null ? '-' : `${b.buildYear}년`}</b>
-              </div>
-              <div>
-                <small>세대수</small>
-                <b>{count(b.householdCount)}</b>
-              </div>
-              <div>
-                <small>동수</small>
-                <b>{count(b.dongCount, '동')}</b>
-              </div>
-              <div>
-                <small>세대당 주차</small>
-                <b>{perHousehold}</b>
-              </div>
+              <div>{summary(b).join(' · ')}</div>
+              {extras.length > 0 && <div className="sub">{extras.join(' · ')}</div>}
             </div>
 
             {/* 3. 평형별 · 거래 유형별 실거래가 추이 */}
@@ -160,7 +176,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 <select aria-label="전용면적" value={selectedArea} onChange={(e) => onAreaChange(Number(e.target.value))}>
                   {b.exclusiveAreas.map((a) => (
                     <option key={a} value={a}>
-                      {a}㎡
+                      {pyOf(a)}평 · 전용 {a}㎡
                     </option>
                   ))}
                 </select>
