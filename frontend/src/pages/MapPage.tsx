@@ -5,7 +5,7 @@ import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries } from '..
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { loadKakaoMaps } from '../kakaoLoader'
-import { type MarkerSize, escapeHtml, layoutMarkers, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
+import { bundleByDistance, escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, MapMarker, RegionUnit } from '../types'
 import './MapPage.css'
@@ -21,6 +21,8 @@ const SIDO_LEVEL = 11
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SIGUNGU: DONG_LEVEL + 1, DONG: DONG_LEVEL - 1 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
+/** 배율별 묶음 기준 거리(m). 중심 단지에서 이 거리 안의 단지를 한 마커로 묶는다 */
+const BUNDLE_METERS: Record<number, number> = { 1: 10, 2: 20, 3: 40 }
 const START_LEVEL = 3
 /** 가장 크게 확대한 배율 */
 const MIN_LEVEL = 1
@@ -49,7 +51,6 @@ interface Placed {
   /** 선택한 단지가 평수 조건 밖일 때 */
   out?: boolean
   /** 다른 가격 마커와 겹쳐서 작은 점으로 그린다 */
-  size?: MarkerSize
   members: Member[]
 }
 
@@ -160,26 +161,20 @@ export function MapPage() {
     [byId, pyLo, pyHi, setParams],
   )
 
-  // 좌표가 완전히 같은 단지끼리만 한 마커로 합친다. 배율과 상관없어서 확대·축소해도 마커 구성이 바뀌지 않는다
+  // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 배율마다 달라서 확대하면 묶음이 풀린다
   const bundles = useMemo(() => {
-    const byPosition = new Map<string, Member[]>()
+    const members: Member[] = []
     markers.forEach((marker) => {
       const st = stat(marker, pyLo, pyHi)
-      if (!st) return
-      const key = `${marker.latitude},${marker.longitude}`
-      const members = byPosition.get(key)
-      if (members) members.push({ marker, stat: st })
-      else byPosition.set(key, [{ marker, stat: st }])
+      if (st) members.push({ marker, stat: st })
     })
-    // 큰 단지가 앞에 온다: 세대수, 세대수를 모르면 거래 건수로 견준다. 대표 단지와 겹칠 때 가격 마커로 남는 순서가 이것으로 정해진다
+    // 큰 단지가 앞에 온다: 세대수, 세대수를 모르면 거래 건수로 견준다. 앞에 온 단지가 묶음의 중심이자 대표가 된다
     const deals = (m: MapMarker) => m.areaPrices.reduce((sum, a) => sum + a.dealCount, 0)
-    const byRank = (a: Member, b: Member) =>
-      (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id
-    byPosition.forEach((members) => members.sort(byRank))
-    return [...byPosition.values()].sort((a, b) => byRank(a[0], b[0]))
-  }, [markers, pyLo, pyHi])
-  // 이 배율에서 마커마다 그릴 크기. 큰 마커와 겹치는 단지는 가격만 적힌 작은 마커로, 그래도 겹치면 점으로 그린다
-  const sizes = useMemo(() => layoutMarkers(bundles, (members) => members[0].marker, level), [bundles, level])
+    members.sort(
+      (a, b) => (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id,
+    )
+    return bundleByDistance(members, (member) => member.marker, BUNDLE_METERS[level] ?? BUNDLE_METERS[DONG_LEVEL - 1])
+  }, [markers, pyLo, pyHi, level])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
@@ -258,12 +253,11 @@ export function MapPage() {
       return
     }
 
-    // 단지 단위: 단지마다 마커 하나. 같은 좌표의 단지만 합쳐져 있다
+    // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
     // 묶음 목록이 떠 있는 동안에는 그 묶음만 강조하고, 앞서 고른 단지의 강조는 잠시 끈다 (패널은 그대로 둔다)
     const placed: Placed[] = bundles.map((members) => ({
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
-      size: sizes.get(members),
     }))
     const dots: { marker: MapMarker; selected: boolean }[] = []
     markers.forEach((m) => {
@@ -276,24 +270,16 @@ export function MapPage() {
     const tip = (m: MapMarker, extra?: string) =>
       `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span>${extra ? `<i>${extra}</i>` : ''}</div>`
 
-    placed.forEach(({ selected, out, size, members }) => {
+    placed.forEach(({ selected, out, members }) => {
       const { marker: m, stat: st } = members[0]
       const zIndex = selected ? 2000 : 1000
-      if (size && size !== 'full' && !selected && st) {
-        const more = members.length > 1 ? ` 외 ${members.length - 1}개 단지` : ''
-        const onClick = members.length === 1 ? () => select(m.id) : () => setOpenBundle(m.id)
-        const extra = `${wonShort(st.price)} · ${pyOf(st.area)}평${more}`
-        if (size === 'compact') put(latLng(m), `<div class="mk-s">${wonShort(st.price)}</div>${tip(m, extra)}`, 700, onClick).classList.add('compact')
-        else put(latLng(m), `<div class="mk-dot price"></div>${tip(m, extra)}`, 500, onClick).classList.add('dot')
-        return
-      }
       if (members.length === 1) {
         const body = out || !st ? `<b>조건 밖</b>` : `<b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span>`
         put(latLng(m), `<div class="mk ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, zIndex, () => select(m.id))
         return
       }
-      // 같은 좌표의 단지들: 대표 단지를 단지 마커와 같은 모양으로 그리고 나머지 수를 덧붙인다. 누르면 목록이 뜬다
-      const html = `<div class="mk ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${st ? `${pyOf(st.area)}평 ` : ''}+${members.length - 1}</span></div>`
+      // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
+      const html = `<div class="mk ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${members.length}개 단지</span></div>`
       put(latLng(m), html, zIndex, () => setOpenBundle(openBundle === m.id ? null : m.id))
       if (openBundle !== m.id) return
 
@@ -314,7 +300,7 @@ export function MapPage() {
     dots.forEach(({ marker: m, selected }) => {
       put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
-  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, sizes, pyLo, pyHi, filtering, selectedId, openBundle, select])
+  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, pyLo, pyHi, filtering, selectedId, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)

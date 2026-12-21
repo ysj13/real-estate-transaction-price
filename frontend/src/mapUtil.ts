@@ -59,38 +59,21 @@ export function hull(points: [number, number][]): [number, number][] {
   return [...half(pts), ...half([...pts].reverse())]
 }
 
-/** 마커가 차지하는 화면 크기(px). 둘 다 좌표 위쪽에 가운데를 맞춰 놓인다 */
-const MARKER_BOX = { width: 70, height: 58 }
-const COMPACT_BOX = { width: 52, height: 30 }
-
-export type MarkerSize = 'full' | 'compact' | 'dot'
-
 /**
- * 마커끼리 겹치지 않게 항목마다 크기를 정한다. 앞에 있는 항목부터 큰 가격 마커(full)로 자리를 잡고,
- * 자리가 없는 항목은 가격만 적힌 작은 마커(compact)로, 그 자리도 없으면 점(dot)으로 그린다.
- * 카카오맵 배율(level)에서 화면 1px 은 0.25 × 2^(level-1) m 다. 겹치는지만 보므로 지도 투영 대신
- * 위도 1도·경도 1도의 거리로 평면에 편다 (수도권 범위에서 오차 1% 미만).
+ * 실제 거리로 가까운 항목끼리 묶는다. 앞에 있는 항목부터 묶음의 중심이 되고, 뒤 항목은 중심에서
+ * meters 안에 있는 첫 묶음에 들어간다. 중심과의 거리만 보므로 묶음이 사슬처럼 이어지지 않는다.
+ * 짧은 거리만 견주므로 위도 1도·경도 1도의 거리로 평면에 펴서 잰다 (수도권 범위에서 오차 1% 미만).
  */
-export function layoutMarkers<T>(items: T[], positionOf: (item: T) => { latitude: number; longitude: number }, level: number): Map<T, MarkerSize> {
-  const scale = 0.25 * 2 ** (level - 1)
+export function bundleByDistance<T>(items: T[], positionOf: (item: T) => { latitude: number; longitude: number }, meters: number): T[][] {
   const lngMeters = 111320 * Math.cos((37.5 * Math.PI) / 180)
-  const points = items.map((item) => {
+  const bundles: { x: number; y: number; members: T[] }[] = []
+  items.forEach((item) => {
     const { latitude, longitude } = positionOf(item)
-    return { item, x: (longitude * lngMeters) / scale, y: (-latitude * 110940) / scale }
+    const x = longitude * lngMeters
+    const y = latitude * 110940
+    const near = bundles.find((b) => Math.hypot(x - b.x, y - b.y) <= meters)
+    if (near) near.members.push(item)
+    else bundles.push({ x, y, members: [item] })
   })
-  const placed: { left: number; right: number; top: number; bottom: number }[] = []
-  const sizes = new Map<T, MarkerSize>()
-  const tryPlace = (x: number, y: number, box: { width: number; height: number }) => {
-    const rect = { left: x - box.width / 2, right: x + box.width / 2, top: y - box.height, bottom: y }
-    if (placed.some((o) => rect.left < o.right && o.left < rect.right && rect.top < o.bottom && o.top < rect.bottom)) return false
-    placed.push(rect)
-    return true
-  }
-  points.forEach(({ item, x, y }) => {
-    if (tryPlace(x, y, MARKER_BOX)) sizes.set(item, 'full')
-  })
-  points.forEach(({ item, x, y }) => {
-    if (!sizes.has(item)) sizes.set(item, tryPlace(x, y, COMPACT_BOX) ? 'compact' : 'dot')
-  })
-  return sizes
+  return bundles.map((b) => b.members)
 }
