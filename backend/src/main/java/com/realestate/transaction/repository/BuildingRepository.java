@@ -29,6 +29,24 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
     @Query(value = "select name from collection_target where sigungu_code = :sigunguCode", nativeQuery = true)
     Optional<String> findRegionName(@Param("sigunguCode") String sigunguCode);
 
+    /** 단지의 평형별 세대수와 공급면적 (건축물대장 기준). 전용면적이 작은 순. 대장에서 못 찾은 단지는 빈 목록. */
+    @Query(nativeQuery = true, value = """
+            select exclusive_area as "exclusiveArea", supply_area as "supplyArea", household_count as "householdCount"
+            from building_area_type
+            where building_id = :buildingId
+            order by exclusive_area
+            """)
+    List<AreaTypeRow> findAreaTypes(@Param("buildingId") Long buildingId);
+
+    /** findAreaTypes 의 한 줄. supplyArea 는 없으면 null. */
+    interface AreaTypeRow {
+        java.math.BigDecimal getExclusiveArea();
+
+        java.math.BigDecimal getSupplyArea();
+
+        Integer getHouseholdCount();
+    }
+
     /** countBySigunguCodeGroupByLegalDongName 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
     interface DongCountRow {
         String getLegalDongName();

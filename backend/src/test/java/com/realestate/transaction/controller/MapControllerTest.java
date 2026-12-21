@@ -89,5 +89,8 @@ class MapControllerTest {
             assertThat(region.longitude()).isBetween(number("124"), number("132"));
         });
         assertThat(sigungus).anySatisfy(region -> assertThat(region.averageAmount()).isPositive());
+        // 가격이 있으면 어느 평형대의 가격인지도 함께 온다
+        assertThat(sigungus).allSatisfy(region ->
+                assertThat(region.representativeArea() == null).isEqualTo(region.averageAmount() == null));
     }
 }

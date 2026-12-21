@@ -39,27 +39,83 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
     List<RegionBoundaryRow> findRegionBoundariesBySigungu(@Param("sigunguCode") String sigunguCode);
 
     /**
-     * 법정동별 단지 수, 좌표 합, 가격 합. 좌표가 있는 단지만 센다. 시군구·시도 요약은 이 결과를 더해서 만든다.
-     * 가격은 전용 84㎡대(84 이상 85 미만)의 since 이후 거래를 단지별로 평균한 값이고, 해제된 거래는 뺀다.
+     * 법정동별 단지 수와 좌표 합. 좌표가 있는 단지만 센다. 시군구·시도 요약은 이 결과를 더해서 만든다.
+     * 가격은 findDongAreaBands 로 따로 구한다.
      */
     @Query(nativeQuery = true, value = """
-            with price as (
-                select s.building_id, avg(s.deal_amount) as amount
-                from sale_transaction s
-                where not s.is_canceled and s.exclusive_area >= 84 and s.exclusive_area < 85 and s.deal_date >= :since
-                group by s.building_id
-            )
             select b.sigungu_code as "sigunguCode", min(t.name) as "sigunguName",
                    b.legal_dong_code as "legalDongCode", min(b.legal_dong_name) as "legalDongName",
-                   count(*) as "buildingCount", sum(m.latitude) as "latitudeSum", sum(m.longitude) as "longitudeSum",
-                   count(p.amount) as "pricedCount", sum(p.amount) as "amountSum"
+                   count(*) as "buildingCount", sum(m.latitude) as "latitudeSum", sum(m.longitude) as "longitudeSum"
             from building b
             join building_map m on m.building_id = b.id
             left join collection_target t on t.sigungu_code = b.sigungu_code
-            left join price p on p.building_id = b.id
             group by b.sigungu_code, b.legal_dong_code
             """)
-    List<DongAggregateRow> findDongAggregates(@Param("since") LocalDate since);
+    List<DongAggregateRow> findDongAggregates();
+
+    /**
+     * 법정동의 평형대(전용면적의 정수 부분, 예: 84)별 세대수와 가격 합. 좌표가 있는 단지만 센다.
+     * 세대수는 건축물대장 기준(building_area_type)인데, 대장과 실거래의 전용면적이 다르게 적힌 단지가 있어서
+     * 대장의 평형을 그 단지 실거래 중 가장 가까운 전용면적(1㎡ 미만 차이)에 맞춘 뒤 센다. 맞는 거래가 없는 평형은 세지 않는다.
+     * 가격은 since 이후 거래를 단지별로 평균한 값이다. 해제된 거래는 뺀다.
+     * 세대수만 있고 거래가 없는 평형대는 pricedCount 가 0, 거래만 있고 대장에 없는 평형대는 households 가 0 이다.
+     */
+    @Query(nativeQuery = true, value = """
+            with households as (
+                select b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int) as band,
+                       sum(t.household_count) as households
+                from building_area_type t
+                join building b on b.id = t.building_id
+                join building_map m on m.building_id = b.id
+                join lateral (
+                    select s.exclusive_area
+                    from sale_transaction s
+                    where s.building_id = t.building_id
+                      and s.exclusive_area > t.exclusive_area - 1 and s.exclusive_area < t.exclusive_area + 1
+                    order by abs(s.exclusive_area - t.exclusive_area)
+                    limit 1
+                ) near on true
+                group by b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int)
+            ),
+            building_price as (
+                select s.building_id, cast(floor(s.exclusive_area) as int) as band, avg(s.deal_amount) as amount
+                from sale_transaction s
+                where not s.is_canceled and s.exclusive_area is not null and s.deal_date >= :since
+                group by s.building_id, cast(floor(s.exclusive_area) as int)
+            ),
+            price as (
+                select b.sigungu_code, b.legal_dong_code, p.band, count(*) as priced_count, sum(p.amount) as amount_sum
+                from building_price p
+                join building b on b.id = p.building_id
+                join building_map m on m.building_id = b.id
+                group by b.sigungu_code, b.legal_dong_code, p.band
+            )
+            select coalesce(h.sigungu_code, p.sigungu_code) as "sigunguCode",
+                   coalesce(h.legal_dong_code, p.legal_dong_code) as "legalDongCode",
+                   coalesce(h.band, p.band) as "band",
+                   coalesce(h.households, 0) as "households",
+                   coalesce(p.priced_count, 0) as "pricedCount",
+                   p.amount_sum as "amountSum"
+            from households h
+            full outer join price p
+              on p.sigungu_code = h.sigungu_code and p.legal_dong_code = h.legal_dong_code and p.band = h.band
+            """)
+    List<DongAreaBandRow> findDongAreaBands(@Param("since") LocalDate since);
+
+    /** findDongAreaBands 의 한 줄. amountSum 은 거래가 없으면 null. */
+    interface DongAreaBandRow {
+        String getSigunguCode();
+
+        String getLegalDongCode();
+
+        Integer getBand();
+
+        Long getHouseholds();
+
+        Long getPricedCount();
+
+        BigDecimal getAmountSum();
+    }
 
     /** findDongAggregates 의 한 줄. sigunguName 은 "서울특별시 강남구" 처럼 시도 이름이 앞에 붙어 있고, 수집 대상에 없으면 null. */
     interface DongAggregateRow {
@@ -76,10 +132,6 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
         BigDecimal getLatitudeSum();
 
         BigDecimal getLongitudeSum();
-
-        Long getPricedCount();
-
-        BigDecimal getAmountSum();
     }
 
     /** findRegionBoundariesBySigungu 의 한 줄. */

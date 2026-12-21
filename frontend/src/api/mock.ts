@@ -19,11 +19,11 @@ interface MockBuilding {
 }
 
 const buildings: MockBuilding[] = [
-  { detail: { id: 1, name: '예시마을 1단지', legalDongName: '자곡동', jibun: '101', roadAddress: '예시로1길 10', buildYear: 2014, exclusiveAreas: [59.97, 84.98, 101.94] }, basePerArea: 1050, floors: 15 },
-  { detail: { id: 2, name: '예시마을 2단지', legalDongName: '자곡동', jibun: '202', roadAddress: '예시로2길 25', buildYear: 2013, exclusiveAreas: [59.86, 84.93] }, basePerArea: 980, floors: 12 },
-  { detail: { id: 3, name: '예시힐스', legalDongName: '자곡동', jibun: '303-1', roadAddress: '예시로3길 7', buildYear: 2015, exclusiveAreas: [74.72, 84.99, 114.6] }, basePerArea: 1120, floors: 18 },
-  { detail: { id: 4, name: '예시포레', legalDongName: '자곡동', jibun: '404', roadAddress: '예시로4길 31', buildYear: 2014, exclusiveAreas: [49.9, 59.92] }, basePerArea: 930, floors: 10 },
-  { detail: { id: 5, name: '예시파크', legalDongName: '자곡동', jibun: '505', roadAddress: null, buildYear: null, exclusiveAreas: [84.87] }, basePerArea: 1010, floors: 20 },
+  { detail: { id: 1, name: '예시마을 1단지', legalDongName: '자곡동', jibun: '101', roadAddress: '예시로1길 10', buildYear: 2014, exclusiveAreas: [59.97, 84.98, 101.94], areaTypes: [] }, basePerArea: 1050, floors: 15 },
+  { detail: { id: 2, name: '예시마을 2단지', legalDongName: '자곡동', jibun: '202', roadAddress: '예시로2길 25', buildYear: 2013, exclusiveAreas: [59.86, 84.93], areaTypes: [] }, basePerArea: 980, floors: 12 },
+  { detail: { id: 3, name: '예시힐스', legalDongName: '자곡동', jibun: '303-1', roadAddress: '예시로3길 7', buildYear: 2015, exclusiveAreas: [74.72, 84.99, 114.6], areaTypes: [] }, basePerArea: 1120, floors: 18 },
+  { detail: { id: 4, name: '예시포레', legalDongName: '자곡동', jibun: '404', roadAddress: '예시로4길 31', buildYear: 2014, exclusiveAreas: [49.9, 59.92], areaTypes: [] }, basePerArea: 930, floors: 10 },
+  { detail: { id: 5, name: '예시파크', legalDongName: '자곡동', jibun: '505', roadAddress: null, buildYear: null, exclusiveAreas: [84.87], areaTypes: [] }, basePerArea: 1010, floors: 20 },
 ]
 
 const START_YEAR = 2016

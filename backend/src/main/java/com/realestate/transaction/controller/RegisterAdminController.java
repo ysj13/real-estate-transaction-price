@@ -1,5 +1,6 @@
 package com.realestate.transaction.controller;
 
+import com.realestate.transaction.register.AreaTypeLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
 import jakarta.validation.constraints.NotBlank;
@@ -23,11 +24,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class RegisterAdminController {
 
     private final BuildingRegisterLoader registerLoader;
+    private final AreaTypeLoader areaTypeLoader;
 
     public record StartResponse(boolean started) {
     }
 
     public record StatusResponse(boolean running, Progress progress) {
+    }
+
+    public record AreaTypeStatusResponse(boolean running, AreaTypeLoader.Progress progress) {
     }
 
     /**
@@ -54,5 +59,29 @@ public class RegisterAdminController {
     @GetMapping("/status")
     public StatusResponse status() {
         return new StatusResponse(registerLoader.isRunning(), registerLoader.progress());
+    }
+
+    /**
+     * 폴더의 전유공용면적(exclusive-area.zip)으로 단지의 평형별 세대수와 공급면적을 채운다.
+     * 파일이 커서 몇 분 걸린다. 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
+     */
+    @PostMapping("/area-types/load")
+    public StartResponse loadAreaTypes(@RequestParam @NotBlank String directory) {
+        try {
+            return new StartResponse(areaTypeLoader.start(Path.of(directory)));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
+    @PostMapping("/area-types/stop")
+    public void stopAreaTypes() {
+        areaTypeLoader.requestStop();
+    }
+
+    @GetMapping("/area-types/status")
+    public AreaTypeStatusResponse areaTypeStatus() {
+        return new AreaTypeStatusResponse(areaTypeLoader.isRunning(), areaTypeLoader.progress());
     }
 }

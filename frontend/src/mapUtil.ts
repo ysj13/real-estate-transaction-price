@@ -1,7 +1,7 @@
 import type { MapMarker } from './types'
 
 /** 1평 = 3.3058㎡ */
-const PY = 3.3058
+export const PY = 3.3058
 /** 평수 필터 눈금의 끝. 이 값은 "60평 이상"을 뜻한다 */
 export const PY_MAX = 60
 

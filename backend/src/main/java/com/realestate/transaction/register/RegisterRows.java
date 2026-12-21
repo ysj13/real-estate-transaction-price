@@ -68,6 +68,60 @@ final class RegisterRows {
     }
 
     /**
+     * 전유공용면적 한 줄. 호 하나의 전유 부분이나 공용 부분 한 조각이다.
+     *
+     * @param pnu       대지의 PNU 19자리
+     * @param dongName  동 이름 (dongNm). 없으면 빈 문자열
+     * @param hoName    호 이름 (hoNm)
+     * @param exclusive 전유면 true, 공용이면 false (exposPubuseGbCd 1 / 2)
+     * @param counted   전유는 주택인지, 공용은 공급면적에 드는 주거공용(계단·복도·벽체 등)인지
+     * @param area      면적 ㎡
+     */
+    record UnitArea(String pnu, String dongName, String hoName, boolean exclusive, boolean counted, double area) {
+
+        private static final int COLUMNS = 39;
+        private static final java.util.regex.Pattern HOUSING =
+                java.util.regex.Pattern.compile("아파트|주택|연립|다세대|도시형");
+        private static final java.util.regex.Pattern NOT_HOUSING =
+                java.util.regex.Pattern.compile("근린|판매|소매|점포|상가|사무|업무|유치원|어린이집");
+        private static final java.util.regex.Pattern RESIDENTIAL_COMMON =
+                java.util.regex.Pattern.compile("계단|복도|벽체|외벽|홀|승강기|엘리베이터|코아|코어|elev|e/v");
+        private static final java.util.regex.Pattern OTHER_COMMON =
+                java.util.regex.Pattern.compile("주차|지하|기계|전기|관리|경비|창고|대피");
+
+        /** 열 수가 모자라거나, 대지 구분·전유공용 구분·면적을 읽을 수 없으면 null. */
+        static UnitArea parse(String[] c) {
+            String pnu = c.length < COLUMNS ? null : pnuOf(c[8], c[9], c[10], c[11], c[12]);
+            if (pnu == null || !(c[26].equals("1") || c[26].equals("2"))) {
+                return null;
+            }
+            double area;
+            try {
+                area = Double.parseDouble(c[37].trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            boolean exclusive = c[26].equals("1");
+            String use = c[35] + " " + c[36];
+            boolean counted = exclusive
+                    ? HOUSING.matcher(use).find() && !NOT_HOUSING.matcher(use).find()
+                    : isResidentialCommon(c[24], c[36]);
+            return new UnitArea(pnu, c[21].trim(), c[22].trim(), exclusive, counted, area);
+        }
+
+        /**
+         * 공급면적에 드는 공용 부분인지. 대장에 주거공용·기타공용 구분이 없어서 층 구분과 용도 글자로 가린다.
+         * 지하에 있거나 주차장·기계실·관리실처럼 단지 전체가 쓰는 곳은 뺀다.
+         */
+        static boolean isResidentialCommon(String floorType, String use) {
+            String text = use.toLowerCase(java.util.Locale.ROOT);
+            return !floorType.contains("지하")
+                    && RESIDENTIAL_COMMON.matcher(text).find()
+                    && !OTHER_COMMON.matcher(text).find();
+        }
+    }
+
+    /**
      * 시군구 코드 5자리, 법정동 코드 5자리, 대지 구분(0 대지, 1 산, 2 블록), 번 4자리, 지 4자리로 PNU 를 만든다.
      * PNU 의 11번째 자리는 대지 구분에 1을 더한 값이다. 모양이 맞지 않으면 null.
      */

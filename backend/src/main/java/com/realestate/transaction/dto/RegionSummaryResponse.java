@@ -11,7 +11,9 @@ import java.math.BigDecimal;
  * @param latitude 그 지역 단지 좌표의 평균 (WGS84)
  * @param longitude 그 지역 단지 좌표의 평균 (WGS84)
  * @param buildingCount 좌표가 있는 단지 수
- * @param averageAmount 전용 84㎡대 최근 1년 거래가의 단지별 평균을 다시 평균한 값, 만원 (반올림). 해당 거래가 없으면 null
+ * @param representativeArea 그 지역에서 세대수가 가장 많은 평형대의 전용면적 ㎡ (정수 부분, 예: 84). 최근 1년 거래가 있는 평형대 중에서 고른다.
+ *                           대장에 세대수가 없는 지역은 거래한 단지가 가장 많은 평형대. 최근 1년 거래가 아예 없으면 null
+ * @param averageAmount 대표 평형대의 최근 1년 거래가를 단지별로 평균하고 다시 평균한 값, 만원 (반올림). 거래가 없으면 null
  */
 public record RegionSummaryResponse(
         RegionUnit unit,
@@ -20,6 +22,7 @@ public record RegionSummaryResponse(
         BigDecimal latitude,
         BigDecimal longitude,
         long buildingCount,
+        Integer representativeArea,
         Long averageAmount
 ) {
 }

@@ -32,6 +32,8 @@ export interface BuildingDetail {
   /** 용적률 % */
   floorAreaRatio?: number | null
   /** 건폐율 % */
+  /** 건축물대장의 평형별 세대수와 공급면적. 대장에서 못 찾은 단지는 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
+  areaTypes: { exclusiveArea: number; supplyArea: number | null; householdCount: number }[]
   buildingCoverageRatio?: number | null
   isMixedUse?: boolean
   isLandLeasehold?: boolean
@@ -81,7 +83,10 @@ export interface MapMarker {
 /** 지역 요약을 묶는 단위: 시도, 시군구, 법정동 */
 export type RegionUnit = 'SIDO' | 'SIGUNGU' | 'DONG'
 
-/** 지역 하나의 요약. averageAmount 는 전용 84㎡대 최근 1년 평균 거래가(만원)이고 거래가 없으면 null */
+/**
+ * 지역 하나의 요약. representativeArea 는 그 지역에서 세대수가 가장 많은 평형대의 전용면적(㎡, 정수)이고,
+ * averageAmount 는 그 평형대의 최근 1년 평균 거래가(만원)다. 최근 1년 거래가 없으면 둘 다 null
+ */
 export interface RegionSummary {
   unit: RegionUnit
   code: string
@@ -89,6 +94,7 @@ export interface RegionSummary {
   latitude: number
   longitude: number
   buildingCount: number
+  representativeArea: number | null
   averageAmount: number | null
 }
 

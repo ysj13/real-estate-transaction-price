@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchRecentTrades } from '../api/client'
 import { formatAmount, formatDate } from '../format'
-import { groupAreas, pyOf } from '../mapUtil'
+import { groupAreas, PY, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, Trade } from '../types'
 import { TradeChart } from './TradeChart'
 
@@ -140,7 +140,26 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const current = choices.find((g) => selectedArea != null && g.includes(selectedArea)) ?? null
   // 묶어 볼 때는 소수점 아래를 버린 값 하나로 적는다 (84.51~84.87 → 84). 묶음끼리는 1㎡ 이상 떨어져 있어 겹치지 않는다
   const areaLabel = (g: number[]) => (grouped ? `${Math.floor(g[0])}㎡` : `${areaText(g[0])}㎡`)
-  const choiceLabel = (g: number[]) => `${pyOf(g[0])}평 · 전용 ${areaLabel(g)}`
+  // 대장의 평형을 실거래 전용면적 중 가장 가까운 것(1㎡ 미만)에 붙인다. 두 자료의 전용면적은 소수점 아래가 조금 다르다
+  const typesByArea = new Map<number, BuildingDetail['areaTypes']>()
+  for (const type of b?.areaTypes ?? []) {
+    let nearest: number | null = null
+    for (const a of b?.exclusiveAreas ?? []) {
+      const gap = Math.abs(a - type.exclusiveArea)
+      if (gap < SIMILAR_AREA && (nearest == null || gap < Math.abs(nearest - type.exclusiveArea))) nearest = a
+    }
+    if (nearest != null) typesByArea.set(nearest, [...(typesByArea.get(nearest) ?? []), type])
+  }
+  const typesOf = (g: number[]) => g.flatMap((a) => typesByArea.get(a) ?? [])
+  const householdsOf = (g: number[]) => typesOf(g).reduce((sum, type) => sum + type.householdCount, 0)
+  // 평수는 세대가 가장 많은 타입의 공급면적으로 내고, 대장에 공급면적이 없으면 전용면적으로 어림한다
+  const pyeongOf = (g: number[]) => {
+    const main = typesOf(g)
+      .filter((type) => type.supplyArea != null)
+      .sort((x, y) => y.householdCount - x.householdCount)[0]
+    return main ? Math.round(main.supplyArea! / PY) : pyOf(g[0])
+  }
+  const choiceLabel = (g: number[]) => `${pyeongOf(g)}평 · 전용 ${areaLabel(g)}`
   const trades = (tradesQuery.data ?? []).filter((t) => current?.includes(t.exclusiveArea))
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
@@ -214,6 +233,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                           }}
                         >
                           {choiceLabel(g)}
+                          {householdsOf(g) > 0 && <small>{householdsOf(g).toLocaleString()}세대</small>}
                         </button>
                       ))}
                     </div>
