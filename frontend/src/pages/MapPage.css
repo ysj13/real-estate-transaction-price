@@ -1,5 +1,5 @@
 /* 지도 메인 화면. 샘플(public/mockup-map.html)의 모양을 옮긴 것이라 선택자를 .map-screen 안으로 가둔다. */
-.map-screen { position: fixed; inset: 0; overflow: hidden; font-family: 'Pretendard Variable','Pretendard','Malgun Gothic',system-ui,sans-serif; color: var(--text); font-size: 14px; line-height: 1.4; color-scheme: light; background: #fff; }
+.map-screen { position: fixed; inset: 0; overflow: hidden; font-family: 'Pretendard Variable','Pretendard','Malgun Gothic',system-ui,sans-serif; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; color-scheme: light; background: #fff; }
 .map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#2563eb; --accent-soft:#e8f0fe; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
 .map-screen button { font: inherit; color: inherit; cursor: pointer; }
@@ -89,7 +89,7 @@
 .map-screen td { padding: 9px 0; border-bottom: 1px solid var(--border); }
 .map-screen td.v { text-align: right; font-weight: 700; }
 .map-screen td.k { color: var(--sub); }
-.map-screen .hist th { font-size: 12px; font-weight: 400; color: var(--sub); text-align: left; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.map-screen .hist th { font-size: 12px; font-weight: 500; color: var(--sub); text-align: left; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .map-screen .hist th:last-child { text-align: right; }
 .map-screen .hist td { font-size: 13px; white-space: nowrap; }
 .map-screen .hist td.v { font-size: 14px; }
@@ -104,7 +104,7 @@
 .map-screen .areas { margin: 12px 0 14px; }
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
-.map-screen .history-title span { color: var(--sub); font-weight: 400; font-size: 13px; }
+.map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
 .map-screen .todo { border: 1px dashed #cfd4da; border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
 .map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 7px 9px; border-radius: 16px; background: var(--accent); color: #fff; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.22); text-align: center; line-height: 1.25; cursor: pointer; }
 /* 지도 위 마커 조각의 틀. 크기가 없고, 안의 내용이 좌표를 기준으로 스스로 자리를 잡는다 */
