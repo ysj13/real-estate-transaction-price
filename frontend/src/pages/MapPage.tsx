@@ -261,9 +261,8 @@ export function MapPage() {
         // 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이다. 최근 1년 거래가 없는 지역은 가격 자리를 비워 흐리게 그린다
         const none = region.averageAmount == null
         const price = none ? '-' : wonShort(region.averageAmount!)
-        const title = none ? ' title="최근 1년 거래 없음"' : ` title="전용 ${region.representativeArea}㎡대 최근 1년 평균"`
-        const py = none ? '' : `<i>${pyOf(region.representativeArea!)}평</i>`
-        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}${py}</b></div>`, none ? 900 : 1000, () => {
+        const title = none ? ' title="최근 1년 거래 없음"' : ` title="${pyOf(region.representativeArea!)}평(전용 ${region.representativeArea}㎡대) 최근 1년 평균"`
+        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => {
           map.setLevel(REGION_ZOOM_TO[region.unit])
           map.setCenter(latLng(region))
         })
