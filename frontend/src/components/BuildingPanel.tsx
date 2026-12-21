@@ -12,6 +12,9 @@ const TRADE_LIMIT = 1000
 const count = (value: number | null | undefined, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
+/** 전용면적을 소수 둘째 자리까지만 적는다 (59.8848 → 59.88, 84.9 → 84.9) */
+const areaText = (area: number) => String(Math.round(area * 100) / 100)
+
 /** 지번 주소와 도로명 주소. 둘 다 시도부터 적는다 (예: 서울특별시 서초구 반포동 10). 도로명이 없으면 null */
 function addresses(b: BuildingDetail): { jibun: string; road: string | null } {
   const region = b.regionName ?? ''
@@ -159,7 +162,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 <select aria-label="전용면적" value={selectedArea} onChange={(e) => onAreaChange(Number(e.target.value))}>
                   {b.exclusiveAreas.map((a) => (
                     <option key={a} value={a}>
-                      {pyOf(a)}평 · 전용 {a}㎡
+                      {pyOf(a)}평 · 전용 {areaText(a)}㎡
                     </option>
                   ))}
                 </select>
@@ -206,7 +209,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                               {formatDate(t.dealDate)}
                               {t.isCanceled && <span className="tag">해제</span>}
                             </td>
-                            <td>{t.exclusiveArea}㎡</td>
+                            <td>{areaText(t.exclusiveArea)}㎡</td>
                             <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
                             <td className="v">{formatAmount(t.dealAmount)}</td>
                           </tr>
@@ -222,7 +225,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </>
               ) : (
                 <div className="empty-box">
-                  {selectedArea == null ? '거래가 없습니다.' : `전용 ${selectedArea}㎡는 거래가 없습니다.`}
+                  {selectedArea == null ? '거래가 없습니다.' : `전용 ${areaText(selectedArea)}㎡는 거래가 없습니다.`}
                 </div>
               ))}
 
