@@ -266,8 +266,10 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                   <td className="v">{count(b.parkingCount, '대')}</td>
                 </tr>
                 <tr>
-                  <td className="k">용적률</td>
-                  <td className="v">{b.floorAreaRatio == null ? '-' : `${b.floorAreaRatio}%`}</td>
+                  <td className="k">용적률 · 건폐율</td>
+                  <td className="v">
+                    {b.floorAreaRatio == null ? '-' : `${b.floorAreaRatio}%`} · {b.buildingCoverageRatio == null ? '-' : `${b.buildingCoverageRatio}%`}
+                  </td>
                 </tr>
               </tbody>
             </table>

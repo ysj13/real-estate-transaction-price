@@ -1,0 +1,58 @@
+package com.realestate.transaction.controller;
+
+import com.realestate.transaction.register.BuildingRegisterLoader;
+import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
+import jakarta.validation.constraints.NotBlank;
+import java.nio.file.Path;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * 건축물대장 파일 적재를 수동으로 실행하는 관리용 API.
+ * 인증이 없다. 지금은 개발 PC 에서만 쓰며, 외부에 열기 전에 반드시 막아야 한다.
+ */
+@RestController
+@RequestMapping("/api/admin/register")
+@RequiredArgsConstructor
+public class RegisterAdminController {
+
+    private final BuildingRegisterLoader registerLoader;
+
+    public record StartResponse(boolean started) {
+    }
+
+    public record StatusResponse(boolean running, Progress progress) {
+    }
+
+    /**
+     * 폴더의 총괄표제부(recap-title.zip)·표제부(title.zip)로 단지 기본정보를 채운다.
+     * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
+     *
+     * @param directory 서버에서 본 폴더 경로. 예: C:/data/building-register/2026-11
+     */
+    @PostMapping("/load")
+    public StartResponse load(@RequestParam @NotBlank String directory) {
+        try {
+            return new StartResponse(registerLoader.start(Path.of(directory)));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
+    @PostMapping("/stop")
+    public void stop() {
+        registerLoader.requestStop();
+    }
+
+    @GetMapping("/status")
+    public StatusResponse status() {
+        return new StatusResponse(registerLoader.isRunning(), registerLoader.progress());
+    }
+}

@@ -31,6 +31,8 @@ export interface BuildingDetail {
   parkingCount?: number | null
   /** 용적률 % */
   floorAreaRatio?: number | null
+  /** 건폐율 % */
+  buildingCoverageRatio?: number | null
   isMixedUse?: boolean
   isLandLeasehold?: boolean
   exclusiveAreas: number[]

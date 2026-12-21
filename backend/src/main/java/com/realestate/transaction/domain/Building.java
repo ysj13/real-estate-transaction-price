@@ -78,6 +78,10 @@ public class Building {
     @Column(precision = 7, scale = 2)
     private BigDecimal floorAreaRatio;
 
+    /** 건폐율, % (건축물대장 bcRat) */
+    @Column(precision = 7, scale = 2)
+    private BigDecimal buildingCoverageRatio;
+
     /** 주상복합 여부 */
     @Column(name = "is_mixed_use", nullable = false)
     private boolean mixedUse;
