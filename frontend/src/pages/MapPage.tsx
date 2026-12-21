@@ -50,7 +50,6 @@ interface Placed {
   selected: boolean
   /** 선택한 단지가 평수 조건 밖일 때 */
   out?: boolean
-  /** 다른 가격 마커와 겹쳐서 작은 점으로 그린다 */
   members: Member[]
 }
 
@@ -166,15 +165,16 @@ export function MapPage() {
     const members: Member[] = []
     markers.forEach((marker) => {
       const st = stat(marker, pyLo, pyHi)
-      if (st) members.push({ marker, stat: st })
+      // 거래가 없는 단지도 묶음에 넣는다. 평수 조건을 걸었을 때는 조건에 맞는 단지만 남긴다
+      if (st || (!marker.areaPrices.length && !filtering)) members.push({ marker, stat: st })
     })
-    // 큰 단지가 앞에 온다: 세대수, 세대수를 모르면 거래 건수로 견준다. 앞에 온 단지가 묶음의 중심이자 대표가 된다
+    // 가격이 있는 단지가 먼저, 그 안에서는 큰 단지가 앞에 온다: 세대수, 세대수를 모르면 거래 건수로 견준다. 앞에 온 단지가 묶음의 중심이자 대표가 된다
     const deals = (m: MapMarker) => m.areaPrices.reduce((sum, a) => sum + a.dealCount, 0)
     members.sort(
-      (a, b) => (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id,
+      (a, b) => Number(b.stat != null) - Number(a.stat != null) || (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id,
     )
     return bundleByDistance(members, (member) => member.marker, BUNDLE_METERS[level] ?? BUNDLE_METERS[DONG_LEVEL - 1])
-  }, [markers, pyLo, pyHi, level])
+  }, [markers, pyLo, pyHi, filtering, level])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
@@ -259,12 +259,11 @@ export function MapPage() {
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
     }))
-    const dots: { marker: MapMarker; selected: boolean }[] = []
+    // 평수 조건에 걸러진 단지는 고른 것만 따로 그린다
     markers.forEach((m) => {
-      if (shownStat(m)) return
-      const selected = selectedId === m.id && openBundle == null
-      if (!m.areaPrices.length && (!filtering || selected)) dots.push({ marker: m, selected }) // 거래 없는 단지는 회색 점
-      else if (selectedId === m.id) placed.push({ selected, out: true, members: [{ marker: m, stat: null }] })
+      if (shownStat(m) || selectedId !== m.id) return
+      if (!m.areaPrices.length && !filtering) return // 거래 없는 단지는 이미 묶음에 들어 있다
+      placed.push({ selected: openBundle == null, out: m.areaPrices.length > 0, members: [{ marker: m, stat: null }] })
     })
 
     const tip = (m: MapMarker, extra?: string) =>
@@ -274,20 +273,20 @@ export function MapPage() {
       const { marker: m, stat: st } = members[0]
       const zIndex = selected ? 2000 : 1000
       if (members.length === 1) {
-        const body = out || !st ? `<b>조건 밖</b>` : `<b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span>`
-        put(latLng(m), `<div class="mk ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, zIndex, () => select(m.id))
+        const body = st ? `<b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
+        put(latLng(m), `<div class="mk ${st || out ? '' : 'none'} ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
         return
       }
       // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
-      const html = `<div class="mk ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${members.length}개 단지</span></div>`
-      put(latLng(m), html, zIndex, () => setOpenBundle(openBundle === m.id ? null : m.id))
+      const html = `<div class="mk ${st ? '' : 'none'} ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '거래 없음'}</b><span>${members.length}개 단지</span></div>`
+      put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
       if (openBundle !== m.id) return
 
       // 묶인 단지 목록
       const rows = members
         .map(({ marker, stat: s }, i) => {
           const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
-          return `<button data-i="${i}"><span><b>${escapeHtml(marker.name)}</b><small>${s ? `${pyOf(s.area)}평` : ''}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
+          return `<button data-i="${i}"><span><b>${escapeHtml(marker.name)}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
         })
         .join('')
       const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, () => {})
@@ -296,9 +295,6 @@ export function MapPage() {
       })
       // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
       ;['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
-    })
-    dots.forEach(({ marker: m, selected }) => {
-      put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
   }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, pyLo, pyHi, filtering, selectedId, openBundle, select])
 
