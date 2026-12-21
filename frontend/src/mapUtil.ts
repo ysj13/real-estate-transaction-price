@@ -58,3 +58,28 @@ export function hull(points: [number, number][]): [number, number][] {
   }
   return [...half(pts), ...half([...pts].reverse())]
 }
+
+/** 가격 마커가 차지하는 화면 크기(px) */
+const MARKER_BOX = { width: 70, height: 58 }
+
+/**
+ * 가격 마커로 그려도 서로 겹치지 않는 항목을 고른다. 앞에 있는 항목이 먼저 자리를 잡고,
+ * 이미 자리 잡은 마커와 겹치는 항목은 빠진다 (빠진 항목은 작은 점으로 그린다).
+ * 카카오맵 배율(level)에서 화면 1px 은 0.25 × 2^(level-1) m 다. 겹치는지만 보므로 지도 투영 대신
+ * 위도 1도·경도 1도의 거리로 평면에 편다 (수도권 범위에서 오차 1% 미만).
+ */
+export function pickNonOverlapping<T>(items: T[], positionOf: (item: T) => { latitude: number; longitude: number }, level: number): Set<T> {
+  const scale = 0.25 * 2 ** (level - 1)
+  const lngMeters = 111320 * Math.cos((37.5 * Math.PI) / 180)
+  const placed: { x: number; y: number }[] = []
+  const picked = new Set<T>()
+  items.forEach((item) => {
+    const { latitude, longitude } = positionOf(item)
+    const x = (longitude * lngMeters) / scale
+    const y = (-latitude * 110940) / scale
+    if (placed.some((o) => Math.abs(x - o.x) < MARKER_BOX.width && Math.abs(y - o.y) < MARKER_BOX.height)) return
+    placed.push({ x, y })
+    picked.add(item)
+  })
+  return picked
+}
