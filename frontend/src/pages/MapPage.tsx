@@ -22,7 +22,7 @@ const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SI
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
 /** 배율별 묶음 기준 거리(m). 중심 단지에서 이 거리 안의 단지를 한 마커로 묶는다 */
-const BUNDLE_METERS: Record<number, number> = { 1: 10, 2: 20, 3: 40 }
+const BUNDLE_METERS: Record<number, number> = { 1: 15, 2: 30, 3: 60 }
 const START_LEVEL = 3
 /** 가장 크게 확대한 배율 */
 const MIN_LEVEL = 1
