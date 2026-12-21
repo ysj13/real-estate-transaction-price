@@ -12,27 +12,22 @@ const TRADE_LIMIT = 1000
 const count = (value: number | null | undefined, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
-/** 시도 이름을 흔히 쓰는 짧은 이름으로 줄인다 (서울특별시 → 서울, 경기도 → 경기) */
-const shortSido = (name: string) => name.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '')
-
-/** 지번 주소와 도로명 주소. 둘 다 시도부터 적는다. 도로명이 없으면 null */
+/** 지번 주소와 도로명 주소. 둘 다 시도부터 적는다 (예: 서울특별시 서초구 반포동 10). 도로명이 없으면 null */
 function addresses(b: BuildingDetail): { jibun: string; road: string | null } {
-  const [sido, ...rest] = (b.regionName ?? '').split(' ').filter(Boolean)
-  const sigungu = rest.join(' ')
-  const region = [sido && shortSido(sido), sigungu].filter(Boolean)
-  const jibun = [...region, b.legalDongName, b.jibun].filter(Boolean).join(' ')
-  return { jibun, road: b.roadAddress ? [...region, b.roadAddress].join(' ') : null }
+  const region = b.regionName ?? ''
+  return {
+    jibun: [region, b.legalDongName, b.jibun].filter(Boolean).join(' '),
+    road: b.roadAddress ? [region, b.roadAddress].filter(Boolean).join(' ') : null,
+  }
 }
 
-/** 이름 아래 한 줄 요약: 유형 · 세대수 · 동수 · 준공. 값이 없는 항목은 뺀다 */
+/** 주소 아래 한 줄 요약: 세대수 | 준공(연차). 값이 없는 항목은 뺀다 */
 function summary(b: BuildingDetail): string[] {
   const year = b.approvedDate ? Number(b.approvedDate.slice(0, 4)) : b.buildYear
-  const built = b.approvedDate ? b.approvedDate.slice(0, 7).replace('-', '.') : b.buildYear != null ? `${b.buildYear}년` : null
+  const built = b.approvedDate ? `${year}년 ${Number(b.approvedDate.slice(5, 7))}월` : b.buildYear != null ? `${b.buildYear}년` : null
   return [
-    b.isMixedUse ? '주상복합' : '아파트',
     b.householdCount != null ? `${b.householdCount.toLocaleString('ko-KR')}세대` : null,
-    b.dongCount != null ? `${b.dongCount.toLocaleString('ko-KR')}개동` : null,
-    built && year != null ? `${built} (${new Date().getFullYear() - year + 1}년차)` : null,
+    built && year != null ? `${built}(${new Date().getFullYear() - year + 1}년차)` : null,
   ].filter((v): v is string => v != null)
 }
 
@@ -71,7 +66,7 @@ function CloseIcon() {
   )
 }
 
-/** 지도 왼쪽의 단지 상세 패널: 건물명 → 기본 정보 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재 */
+/** 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재 */
 export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
   const tradesQuery = useQuery({
@@ -124,13 +119,6 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     : null
   const change = yearChange(valid)
   const address = b ? addresses(b) : null
-  // 둘째 줄: 용적률과 세대당 주차. 값이 있는 것만
-  const extras = b
-    ? [
-        b.floorAreaRatio != null ? `용적률 ${b.floorAreaRatio}%` : null,
-        b.parkingCount != null && b.householdCount ? `세대당 주차 ${(b.parkingCount / b.householdCount).toFixed(2)}대` : null,
-      ].filter((v): v is string => v != null)
-    : []
 
   return (
     <>
@@ -152,18 +140,12 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             <div className="p-head">
               <div>
                 <div className="p-name">{b.name}</div>
-                <div className="p-sub">{address?.jibun}</div>
-                {address?.road && <div className="p-sub road">{address.road}</div>}
+                <div className="p-addr">{address?.jibun}</div>
+                {summary(b).length > 0 && <div className="p-sub">{summary(b).join(' | ')}</div>}
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>
                 <CloseIcon />
               </button>
-            </div>
-
-            {/* 2. 간단한 기본 정보 */}
-            <div className="facts">
-              <div>{summary(b).join(' · ')}</div>
-              {extras.length > 0 && <div className="sub">{extras.join(' · ')}</div>}
             </div>
 
             {/* 3. 평형별 · 거래 유형별 실거래가 추이 */}
@@ -248,6 +230,10 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             <h3>단지 상세 정보</h3>
             <table>
               <tbody>
+                <tr>
+                  <td className="k">도로명 주소</td>
+                  <td className="v">{address?.road ?? '-'}</td>
+                </tr>
                 <tr>
                   <td className="k">사용승인일</td>
                   <td className="v">{b.approvedDate ? formatDate(b.approvedDate) : '-'}</td>
