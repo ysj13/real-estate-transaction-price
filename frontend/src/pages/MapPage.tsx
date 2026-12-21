@@ -5,7 +5,7 @@ import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries } from '..
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { loadKakaoMaps } from '../kakaoLoader'
-import { buildBundleLevels, escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
+import { escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, MapMarker, RegionUnit } from '../types'
 import './MapPage.css'
@@ -13,19 +13,19 @@ import './MapPage.css'
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
 const START_CENTER = { lat: 37.4975, lng: 127.06 }
 // 카카오맵 배율(level)은 숫자가 작을수록 확대다 (1 이 가장 확대).
-// 6 이하는 단지, 7~8 은 법정동, 9~10 은 시군구, 11 이상은 시도 요약을 그린다. 임시 값이고 나중에 다시 정한다
-const DONG_LEVEL = 7
-const SIGUNGU_LEVEL = 9
+// 4 이하는 단지, 5~7 은 법정동, 8~10 은 시군구, 11 이상은 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
+const DONG_LEVEL = 5
+const SIGUNGU_LEVEL = 8
 const SIDO_LEVEL = 11
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SIGUNGU: DONG_LEVEL + 1, DONG: DONG_LEVEL - 1 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
-const START_LEVEL = 6
-/** 가장 크게 확대한 배율. 묶음은 이 배율에서 시작해 축소하면서 합친다 */
+const START_LEVEL = 4
+/** 가장 크게 확대한 배율 */
 const MIN_LEVEL = 1
 /** 단지를 고르면 적어도 이 배율까지 확대한다 */
-const SELECT_LEVEL = 5
+const SELECT_LEVEL = DONG_LEVEL - 1
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
 const PANEL_SHIFT = 200
 
@@ -158,19 +158,21 @@ export function MapPage() {
     [byId, pyLo, pyHi, setParams],
   )
 
-  // 배율별 묶음. 단지 목록과 평수 필터가 바뀔 때만 다시 계산하고, 지도를 움직이거나 단지를 골라도 그대로다
-  const bundleLevels = useMemo(
-    () =>
-      buildBundleLevels(
-        markers.flatMap((marker) => {
-          const st = stat(marker, pyLo, pyHi)
-          return st ? [{ marker, stat: st }] : []
-        }),
-        MIN_LEVEL,
-        DONG_LEVEL - 1,
-      ),
-    [markers, pyLo, pyHi],
-  )
+  // 좌표가 완전히 같은 단지끼리만 한 마커로 합친다. 배율과 상관없어서 확대·축소해도 마커 구성이 바뀌지 않는다
+  const bundles = useMemo(() => {
+    const byPosition = new Map<string, Member[]>()
+    markers.forEach((marker) => {
+      const st = stat(marker, pyLo, pyHi)
+      if (!st) return
+      const key = `${marker.latitude},${marker.longitude}`
+      const members = byPosition.get(key)
+      if (members) members.push({ marker, stat: st })
+      else byPosition.set(key, [{ marker, stat: st }])
+    })
+    // 대표는 세대수가 가장 큰 단지
+    byPosition.forEach((members) => members.sort((a, b) => (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0)))
+    return [...byPosition.values()]
+  }, [markers, pyLo, pyHi])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
@@ -185,7 +187,6 @@ export function MapPage() {
           minLevel: MIN_LEVEL,
         })
         map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.BOTTOMRIGHT)
-        kakao.maps.event.addListener(map, 'zoom_start', () => setOpenBundle(null)) // 배율이 바뀌면 묶음 구성이 달라지므로 목록을 닫는다
         kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
         kakao.maps.event.addListener(map, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
         // 움직임이나 확대·축소가 끝나면 그 화면의 범위로 다시 조회한다. 눈금에 맞춘 값이 같으면 다시 조회하지 않는다
@@ -247,10 +248,9 @@ export function MapPage() {
       return
     }
 
-    // 단지 단위: 배율별로 미리 만들어 둔 묶음을 그대로 그린다. 선택한 단지가 있어도 묶음은 바뀌지 않는다
-    const bundles = bundleLevels.get(Math.max(level, MIN_LEVEL)) ?? []
+    // 단지 단위: 단지마다 마커 하나. 같은 좌표의 단지만 합쳐져 있다
     // 묶음 목록이 떠 있는 동안에는 그 묶음만 강조하고, 앞서 고른 단지의 강조는 잠시 끈다 (패널은 그대로 둔다)
-    const placed: Placed[] = bundles.map(({ members }) => ({
+    const placed: Placed[] = bundles.map((members) => ({
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
     }))
@@ -273,8 +273,8 @@ export function MapPage() {
         put(latLng(m), `<div class="mk ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, zIndex, () => select(m.id))
         return
       }
-      // 묶음 마커: 대표 단지(세대수가 가장 큰 단지)의 가격 + 단지 수. 누르면 묶인 단지 목록이 뜬다
-      const html = `<div class="mk bundle ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${members.length}개 단지</span></div>`
+      // 같은 좌표의 단지들: 대표 단지를 단지 마커와 같은 모양으로 그리고 나머지 수를 덧붙인다. 누르면 목록이 뜬다
+      const html = `<div class="mk ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '-'}</b><span>${st ? `${pyOf(st.area)}평 ` : ''}+${members.length - 1}</span></div>`
       put(latLng(m), html, zIndex, () => setOpenBundle(openBundle === m.id ? null : m.id))
       if (openBundle !== m.id) return
 
@@ -295,7 +295,7 @@ export function MapPage() {
     dots.forEach(({ marker: m, selected }) => {
       put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
-  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundleLevels, pyLo, pyHi, filtering, selectedId, openBundle, select])
+  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, pyLo, pyHi, filtering, selectedId, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)
