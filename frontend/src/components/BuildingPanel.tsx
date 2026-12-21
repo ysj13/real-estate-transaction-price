@@ -121,7 +121,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               <div>
                 <div className="p-name">{b.name}</div>
                 <div className="p-sub">
-                  서울 강남구 {b.legalDongName} {b.jibun ?? ''}
+                  {b.legalDongName} {b.jibun ?? ''}
                 </div>
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>

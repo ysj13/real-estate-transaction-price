@@ -72,6 +72,20 @@ export interface MapMarker {
   areaPrices: MarkerArea[]
 }
 
+/** 지역 요약을 묶는 단위: 시도, 시군구, 법정동 */
+export type RegionUnit = 'SIDO' | 'SIGUNGU' | 'DONG'
+
+/** 지역 하나의 요약. averageAmount 는 전용 84㎡대 최근 1년 평균 거래가(만원)이고 거래가 없으면 null */
+export interface RegionSummary {
+  unit: RegionUnit
+  code: string
+  name: string
+  latitude: number
+  longitude: number
+  buildingCount: number
+  averageAmount: number | null
+}
+
 /** GeoJSON MultiPolygon. 좌표는 [경도, 위도] 순서 (WGS84) */
 export interface Boundary {
   type: 'MultiPolygon'

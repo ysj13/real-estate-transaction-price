@@ -9,9 +9,12 @@ import com.realestate.transaction.dto.DongResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.MonthlyPriceResponse;
 import com.realestate.transaction.dto.RegionBoundaryResponse;
+import com.realestate.transaction.dto.RegionSummaryResponse;
+import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingMapRepository;
+import com.realestate.transaction.repository.BuildingMapRepository.DongAggregateRow;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository.AreaPriceRow;
@@ -22,7 +25,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -66,20 +72,28 @@ public class BuildingService {
                 .toList();
     }
 
-    /** 지도 마커 목록. 좌표가 있는 단지만 돌려주고, 단지마다 해제되지 않은 최근 거래 1건과 전용면적별 거래 요약을 붙인다. */
-    public List<MapMarkerResponse> findMapMarkers() {
-        List<BuildingMap> maps = buildingMapRepository.findBySigunguCode(GANGNAM_SIGUNGU_CODE);
-        Map<Long, Building> buildingById = buildingRepository
-                .findAllById(maps.stream().map(BuildingMap::getBuildingId).toList())
+    /**
+     * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 단지를 돌려주고,
+     * 단지마다 해제되지 않은 최근 거래 1건과 전용면적별 거래 요약을 붙인다. 범위 검증은 부르는 쪽에서 한다.
+     */
+    public List<MapMarkerResponse> findMapMarkers(
+            BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude) {
+        List<BuildingMap> maps = buildingMapRepository.findInBounds(southLatitude, westLongitude, northLatitude, eastLongitude);
+        if (maps.isEmpty()) {
+            return List.of();
+        }
+        List<Long> buildingIds = maps.stream().map(BuildingMap::getBuildingId).toList();
+
+        Map<Long, Building> buildingById = buildingRepository.findAllById(buildingIds)
                 .stream()
                 .collect(Collectors.toMap(Building::getId, Function.identity()));
         Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
-                .findLatestTradesBySigungu(GANGNAM_SIGUNGU_CODE)
+                .findLatestTradesByBuildingIds(buildingIds)
                 .stream()
                 .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
 
         Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = saleTransactionRepository
-                .findAreaPricesBySigungu(GANGNAM_SIGUNGU_CODE)
+                .findAreaPricesByBuildingIds(buildingIds)
                 .stream()
                 .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
                         row -> new MapMarkerResponse.AreaPrice(
@@ -91,6 +105,71 @@ public class BuildingService {
                         buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId()),
                         areaPricesByBuilding.get(map.getBuildingId())))
                 .toList();
+    }
+
+    /**
+     * 지역 요약 목록. 법정동별 집계를 unit 에 맞게 더한다. 가격은 오늘부터 1년 전까지의 거래를 쓴다.
+     * 지역 수가 정해져 있어(시도 3, 시군구 82, 법정동 1,055) 범위 없이 전부 돌려준다.
+     */
+    public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit) {
+        Map<String, RegionSum> sums = new LinkedHashMap<>();
+        for (DongAggregateRow row : buildingMapRepository.findDongAggregates(LocalDate.now().minusYears(1))) {
+            // 시군구 이름은 "서울특별시 강남구", "경기도 수원시 장안구" 모양이라 첫 칸이 시도 이름이다
+            String fullName = row.getSigunguName() == null ? row.getSigunguCode() : row.getSigunguName();
+            int space = fullName.indexOf(' ');
+            String sidoName = space < 0 ? fullName : fullName.substring(0, space);
+            String sigunguName = space < 0 ? fullName : fullName.substring(space + 1);
+            String code = switch (unit) {
+                case SIDO -> row.getSigunguCode().substring(0, 2);
+                case SIGUNGU -> row.getSigunguCode();
+                case DONG -> row.getSigunguCode() + row.getLegalDongCode();
+            };
+            String name = switch (unit) {
+                case SIDO -> sidoName;
+                case SIGUNGU -> sigunguName;
+                case DONG -> row.getLegalDongName();
+            };
+            sums.computeIfAbsent(code, key -> new RegionSum(name)).add(row);
+        }
+
+        return sums.entrySet().stream()
+                .map(entry -> entry.getValue().toResponse(unit, entry.getKey()))
+                .sorted(Comparator.comparing(RegionSummaryResponse::code))
+                .toList();
+    }
+
+    /** 지역 하나로 더해 가는 값. */
+    private static final class RegionSum {
+        private final String name;
+        private long buildingCount;
+        private BigDecimal latitudeSum = BigDecimal.ZERO;
+        private BigDecimal longitudeSum = BigDecimal.ZERO;
+        private long pricedCount;
+        private BigDecimal amountSum = BigDecimal.ZERO;
+
+        private RegionSum(String name) {
+            this.name = name;
+        }
+
+        private void add(DongAggregateRow row) {
+            buildingCount += row.getBuildingCount();
+            latitudeSum = latitudeSum.add(row.getLatitudeSum());
+            longitudeSum = longitudeSum.add(row.getLongitudeSum());
+            pricedCount += row.getPricedCount();
+            if (row.getAmountSum() != null) {
+                amountSum = amountSum.add(row.getAmountSum());
+            }
+        }
+
+        private RegionSummaryResponse toResponse(RegionUnit unit, String code) {
+            BigDecimal count = BigDecimal.valueOf(buildingCount);
+            return new RegionSummaryResponse(
+                    unit, code, name,
+                    latitudeSum.divide(count, 6, RoundingMode.HALF_UP),
+                    longitudeSum.divide(count, 6, RoundingMode.HALF_UP),
+                    buildingCount,
+                    pricedCount == 0 ? null : amountSum.divide(BigDecimal.valueOf(pricedCount), 0, RoundingMode.HALF_UP).longValue());
+        }
     }
 
     /** 단지 경계를 조회한다. 경계가 없으면 boundary 가 null. */

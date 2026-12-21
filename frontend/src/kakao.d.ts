@@ -13,6 +13,8 @@ declare namespace kakao.maps {
   class LatLngBounds {
     constructor()
     extend(latlng: LatLng): void
+    getSouthWest(): LatLng
+    getNorthEast(): LatLng
   }
   class Point {
     constructor(x: number, y: number)
@@ -28,6 +30,8 @@ declare namespace kakao.maps {
     getLevel(): number
     setLevel(level: number, options?: { anchor?: LatLng; animate?: boolean }): void
     getCenter(): LatLng
+    /** 지금 화면에 보이는 범위 */
+    getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
     /** 여백(px)은 위, 오른쪽, 아래, 왼쪽 순서 */
     setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void

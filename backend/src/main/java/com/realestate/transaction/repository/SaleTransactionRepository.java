@@ -54,28 +54,26 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             """)
     List<LatestTradeRow> findLatestTradesByDong(@Param("sigunguCode") String sigunguCode, @Param("legalDongName") String legalDongName);
 
-    /** 한 시군구 건물들의 가장 최근 거래 1건씩. 조건은 findLatestTradesByDong 과 같고 법정동만 묻지 않는다. */
+    /** 주어진 건물들의 가장 최근 거래 1건씩. 해제된 거래는 뺀다. 같은 날이면 나중에 저장된 것. 목록이 비어 있으면 부르지 않는다. */
     @Query(nativeQuery = true, value = """
             select distinct on (s.building_id)
                    s.building_id as "buildingId", s.deal_amount as "dealAmount",
                    s.deal_date as "dealDate", s.exclusive_area as "exclusiveArea"
             from sale_transaction s
-            join building b on b.id = s.building_id
-            where b.sigungu_code = :sigunguCode and not s.is_canceled
+            where s.building_id in (:buildingIds) and not s.is_canceled
             order by s.building_id, s.deal_date desc, s.id desc
             """)
-    List<LatestTradeRow> findLatestTradesBySigungu(@Param("sigunguCode") String sigunguCode);
+    List<LatestTradeRow> findLatestTradesByBuildingIds(@Param("buildingIds") List<Long> buildingIds);
 
     /**
-     * 한 시군구 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다.
+     * 주어진 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다. 목록이 비어 있으면 부르지 않는다.
      * dealCount 는 그 면적의 전체 거래 수, avgAmount 는 그 면적이 마지막으로 거래된 달의 평균 금액이다.
      */
     @Query(nativeQuery = true, value = """
             with a as (
                 select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_year_month) as last_year_month
                 from sale_transaction s
-                join building b on b.id = s.building_id
-                where b.sigungu_code = :sigunguCode and not s.is_canceled and s.exclusive_area is not null
+                where s.building_id in (:buildingIds) and not s.is_canceled and s.exclusive_area is not null
                 group by s.building_id, s.exclusive_area
             )
             select a.building_id as "buildingId", a.exclusive_area as "exclusiveArea",
@@ -86,9 +84,9 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             group by a.building_id, a.exclusive_area, a.deal_count
             order by a.building_id, a.exclusive_area
             """)
-    List<AreaPriceRow> findAreaPricesBySigungu(@Param("sigunguCode") String sigunguCode);
+    List<AreaPriceRow> findAreaPricesByBuildingIds(@Param("buildingIds") List<Long> buildingIds);
 
-    /** findAreaPricesBySigungu 의 한 줄. */
+    /** findAreaPricesByBuildingIds 의 한 줄. */
     interface AreaPriceRow {
         Long getBuildingId();
 
@@ -99,7 +97,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
         BigDecimal getAvgAmount();
     }
 
-    /** findLatestTradesByDong, findLatestTradesBySigungu 의 한 줄. */
+    /** findLatestTradesByDong, findLatestTradesByBuildingIds 의 한 줄. */
     interface LatestTradeRow {
         Long getBuildingId();
 

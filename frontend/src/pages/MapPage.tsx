@@ -1,21 +1,26 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionBoundaries } from '../api/client'
+import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries } from '../api/client'
+import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { loadKakaoMaps } from '../kakaoLoader'
-import { buildBundleLevels, escapeHtml, hull, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
+import { buildBundleLevels, escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
-import type { Boundary, MapMarker } from '../types'
+import type { Boundary, MapMarker, RegionUnit } from '../types'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
 const START_CENTER = { lat: 37.4975, lng: 127.06 }
-const GU_NAME = '강남구'
 // 카카오맵 배율(level)은 숫자가 작을수록 확대다 (1 이 가장 확대).
-// 7 이상으로 축소하면 동별, 9 이상이면 구별 평균을 보여 준다. 임시 값이고 나중에 다시 정한다
+// 6 이하는 단지, 7~8 은 법정동, 9~10 은 시군구, 11 이상은 시도 요약을 그린다. 임시 값이고 나중에 다시 정한다
 const DONG_LEVEL = 7
-const GU_LEVEL = 9
+const SIGUNGU_LEVEL = 9
+const SIDO_LEVEL = 11
+/** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
+const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SIGUNGU: DONG_LEVEL + 1, DONG: DONG_LEVEL - 1 }
+/** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
+const BOUNDS_GRID = 0.02
 const START_LEVEL = 6
 /** 가장 크게 확대한 배율. 묶음은 이 배율에서 시작해 축소하면서 합친다 */
 const MIN_LEVEL = 1
@@ -46,8 +51,16 @@ interface Placed {
   members: Member[]
 }
 
-const addressOf = (m: MapMarker) => `서울 ${GU_NAME} ${m.legalDongName} ${m.jibun ?? ''}`.trim()
-const mean = (values: number[]) => values.reduce((a, v) => a + v, 0) / values.length
+const addressOf = (m: MapMarker) => `${m.legalDongName} ${m.jibun ?? ''}`.trim()
+/** 지금 화면을 눈금에 맞춰 넓힌 조회 범위 */
+function boundsOfMap(map: kakao.maps.Map): MapBounds {
+  const bounds = map.getBounds()
+  const sw = bounds.getSouthWest()
+  const ne = bounds.getNorthEast()
+  const down = (v: number) => (Math.floor(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
+  const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
+  return { swLat: down(sw.getLat()), swLng: down(sw.getLng()), neLat: up(ne.getLat()), neLng: up(ne.getLng()) }
+}
 const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
 const latLng = (m: { latitude: number; longitude: number }) => new kakao.maps.LatLng(m.latitude, m.longitude)
 /** GeoJSON 경계([경도, 위도])를 카카오맵 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
@@ -56,11 +69,6 @@ const toPolygons = (b: Boundary) =>
     (rings) =>
       new kakao.maps.Polygon({ ...HIGHLIGHT, path: rings.map((ring) => ring.map(([lng, lat]) => new kakao.maps.LatLng(lat, lng))) }),
   )
-const boundsOf = (points: kakao.maps.LatLng[]) => {
-  const bounds = new kakao.maps.LatLngBounds()
-  points.forEach((p) => bounds.extend(p))
-  return bounds
-}
 
 /** 좌표 한 점에 붙는 마커 조각을 만든다. 크기가 없는 틀 안에 내용을 넣어 내용이 스스로 자리를 잡게 한다 */
 function overlayElement(html: string, onClick: () => void): HTMLElement {
@@ -72,12 +80,31 @@ function overlayElement(html: string, onClick: () => void): HTMLElement {
 }
 
 export function MapPage() {
-  const { data, isPending, isError } = useQuery({ queryKey: ['map-markers'], queryFn: fetchMapMarkers })
+  /** 지금 배율. 배율이 바뀌면 다시 그린다 */
+  const [level, setLevel] = useState(START_LEVEL)
+  /** 조회 범위. 지도가 멈출 때마다 바뀐다. 지도를 만들기 전에는 null */
+  const [bounds, setBounds] = useState<MapBounds | null>(null)
+  /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
+  const showsBuildings = level < DONG_LEVEL
+  // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
+  const { data, isFetching, isError } = useQuery({
+    queryKey: ['map-markers', bounds],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, signal),
+    enabled: bounds != null && showsBuildings,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  })
   const markers = useMemo(() => data ?? [], [data])
+  // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
+  const regionUnit: RegionUnit | null = showsBuildings ? null : level >= SIDO_LEVEL ? 'SIDO' : level >= SIGUNGU_LEVEL ? 'SIGUNGU' : 'DONG'
+  const regionQuery = useQuery({
+    queryKey: ['region-summaries', regionUnit],
+    queryFn: () => fetchRegionSummaries(regionUnit!),
+    enabled: regionUnit != null,
+    staleTime: Infinity,
+  })
+  const regions = regionQuery.data
   const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
-  // 구·동 경계. 못 받아도 지도는 그대로 쓰고, 강조선만 임시 도형으로 대신한다
-  const regions = useQuery({ queryKey: ['region-boundaries'], queryFn: fetchRegionBoundaries, staleTime: Infinity }).data
-  const regionByName = useMemo(() => new Map((regions ?? []).map((r) => [r.name, r.boundary])), [regions])
 
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('building') ? Number(params.get('building')) : null
@@ -92,8 +119,6 @@ export function MapPage() {
 
   /** 지도 준비 상태. 카카오 SDK 를 불러와 지도를 만든 뒤에 ready 가 된다 */
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading')
-  /** 지금 배율. 배율이 바뀌면 다시 그린다 */
-  const [level, setLevel] = useState(START_LEVEL)
   /** 목록이 떠 있는 묶음의 대표 단지 id */
   const [openBundle, setOpenBundle] = useState<number | null>(null)
 
@@ -102,6 +127,8 @@ export function MapPage() {
   /** 지금 지도에 올라가 있는 마커들 / 강조선들 */
   const overlaysRef = useRef<kakao.maps.Overlay[]>([])
   const shapesRef = useRef<kakao.maps.Overlay[]>([])
+  /** 지도를 이미 옮겨 준 단지 id. 범위를 다시 조회해도 같은 단지로 또 옮기지 않게 한다 */
+  const centeredIdRef = useRef<number | null>(null)
 
   const clearShapes = useCallback(() => {
     shapesRef.current.forEach((s) => s.setMap(null))
@@ -161,6 +188,15 @@ export function MapPage() {
         kakao.maps.event.addListener(map, 'zoom_start', () => setOpenBundle(null)) // 배율이 바뀌면 묶음 구성이 달라지므로 목록을 닫는다
         kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
         kakao.maps.event.addListener(map, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
+        // 움직임이나 확대·축소가 끝나면 그 화면의 범위로 다시 조회한다. 눈금에 맞춘 값이 같으면 다시 조회하지 않는다
+        const syncBounds = () => {
+          const next = boundsOfMap(map)
+          setBounds((prev) =>
+            prev && prev.swLat === next.swLat && prev.swLng === next.swLng && prev.neLat === next.neLat && prev.neLng === next.neLng ? prev : next,
+          )
+        }
+        kakao.maps.event.addListener(map, 'idle', syncBounds)
+        syncBounds()
         mapRef.current = map
         setMapState('ready')
       })
@@ -182,7 +218,6 @@ export function MapPage() {
     if (mapState !== 'ready' || !map) return
     overlaysRef.current.forEach((o) => o.setMap(null))
     overlaysRef.current = []
-    if (!markers.length) return
     const shownStat = (m: MapMarker) => stat(m, pyLo, pyHi)
 
     /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다 */
@@ -196,49 +231,19 @@ export function MapPage() {
       return el
     }
 
-    // 구·동 묶음 마커: 평균은 평수 필터가 없으면 전용 84㎡ 안팎(31~37평), 있으면 그 범위의 대표 면적 기준
-    const groupMarker = (name: string, list: MapMarker[], closest: number, farthest: number) => {
-      if (!list.some(shownStat)) return
-      const prices = list.flatMap((m) => {
-        const st = filtering ? shownStat(m) : stat(m, 31, 37)
-        return st ? [st.price] : []
+    // 넓은 배율: 단지 대신 지역 요약을 그린다. 화면 범위 안에 중심이 있는 지역만 올린다
+    if (!showsBuildings) {
+      if (!regions || !bounds) return
+      regions.forEach((region) => {
+        if (region.unit !== regionUnit) return
+        if (region.latitude < Number(bounds.swLat) || region.latitude > Number(bounds.neLat)) return
+        if (region.longitude < Number(bounds.swLng) || region.longitude > Number(bounds.neLng)) return
+        const price = region.averageAmount == null ? `${region.buildingCount.toLocaleString('ko-KR')}개 단지` : wonShort(region.averageAmount)
+        put(latLng(region), `<div class="dk"><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, 1000, () => {
+          map.setLevel(REGION_ZOOM_TO[region.unit])
+          map.setCenter(latLng(region))
+        })
       })
-      const center = new kakao.maps.LatLng(mean(list.map((m) => m.latitude)), mean(list.map((m) => m.longitude)))
-      const html = `<div class="dk"><span>${escapeHtml(name)}</span><b>${prices.length ? wonShort(mean(prices)) : '-'}</b></div>`
-      put(center, html, 1000, () => {
-        // 구역 강조선을 그리고, 그 구역이 화면에 들어오도록 확대한다 (적어도 다음 단계가 보이는 배율까지).
-        const boundary = regionByName.get(name)
-        let points: kakao.maps.LatLng[]
-        if (boundary) {
-          showShapes(toPolygons(boundary))
-          points = boundary.coordinates.flatMap((rings) => rings[0].map(([lng, lat]) => new kakao.maps.LatLng(lat, lng)))
-        } else {
-          // 경계를 못 받았으면 그 안의 단지들을 여유 있게 감싼 선으로 대신한다
-          const pad = 0.0035
-          const around: [number, number][] = []
-          list.forEach((m) => {
-            for (let a = 0; a < 12; a++) {
-              around.push([m.longitude + Math.cos((a * Math.PI) / 6) * pad * 1.26, m.latitude + Math.sin((a * Math.PI) / 6) * pad])
-            }
-          })
-          points = hull(around).map(([lng, lat]) => new kakao.maps.LatLng(lat, lng))
-          showShapes([new kakao.maps.Polygon({ ...HIGHLIGHT, path: points })])
-        }
-        // 패널이 열려 있으면 패널에 가려지는 왼쪽만큼 비워 둔다
-        map.setBounds(boundsOf(points), 32, 32, 32, selectedId != null ? PANEL_SHIFT * 2 + 32 : 32)
-        const fitted = Math.min(Math.max(map.getLevel(), closest), farthest)
-        if (fitted !== map.getLevel()) map.setLevel(fitted)
-      })
-    }
-
-    if (level >= GU_LEVEL) {
-      groupMarker(GU_NAME, markers, DONG_LEVEL, GU_LEVEL - 1)
-      return
-    }
-    if (level >= DONG_LEVEL) {
-      const byDong = new Map<string, MapMarker[]>()
-      markers.forEach((m) => byDong.set(m.legalDongName, [...(byDong.get(m.legalDongName) ?? []), m]))
-      byDong.forEach((list, dong) => groupMarker(dong, list, 3, DONG_LEVEL - 1))
       return
     }
 
@@ -290,7 +295,7 @@ export function MapPage() {
     dots.forEach(({ marker: m, selected }) => {
       put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
-  }, [mapState, level, markers, bundleLevels, pyLo, pyHi, filtering, selectedId, openBundle, select, regionByName, showShapes])
+  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundleLevels, pyLo, pyHi, filtering, selectedId, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)
@@ -304,9 +309,16 @@ export function MapPage() {
   const selectedBoundary = boundaryQuery.isError ? null : boundaryQuery.data?.boundary
   useEffect(() => {
     const map = mapRef.current
-    if (mapState !== 'ready' || !map || !markers.length) return
+    if (mapState !== 'ready' || !map) return
+    if (selectedId == null) {
+      clearShapes()
+      centeredIdRef.current = null
+      return
+    }
+    // 고른 단지가 받아 둔 목록에 없으면(다른 곳을 보고 있으면) 옮기지 않는다. 같은 단지로는 한 번만 옮긴다
+    if (!selected || centeredIdRef.current === selectedId) return
+    centeredIdRef.current = selectedId
     clearShapes()
-    if (!selected) return
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
     if (map.getLevel() > SELECT_LEVEL) map.setLevel(SELECT_LEVEL)
     const position = latLng(selected)
@@ -314,7 +326,7 @@ export function MapPage() {
     const projection = map.getProjection()
     const point = projection.containerPointFromCoords(position)
     map.setCenter(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
-  }, [mapState, selectedId, selected, markers.length, clearShapes])
+  }, [mapState, selectedId, selected, clearShapes])
 
   // 고른 단지의 경계선. 경계가 없는 단지는 세대수에 비례한 크기의 원으로 대신한다
   useEffect(() => {
@@ -445,7 +457,14 @@ export function MapPage() {
       {mapState === 'failed' ? (
         <div className="hint">지도를 불러오지 못했습니다</div>
       ) : (
-        (isPending || isError) && <div className="hint">{isPending ? '단지 위치를 불러오는 중입니다' : '단지 위치를 불러오지 못했습니다'}</div>
+        mapState === 'ready' &&
+        (!showsBuildings ? (
+          regionQuery.isError && <div className="hint">지역 요약을 불러오지 못했습니다</div>
+        ) : isError ? (
+          <div className="hint">단지 위치를 불러오지 못했습니다</div>
+        ) : (
+          isFetching && !markers.length && <div className="hint">단지 위치를 불러오는 중입니다</div>
+        ))
       )}
     </div>
   )
