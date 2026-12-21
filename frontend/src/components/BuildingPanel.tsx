@@ -138,8 +138,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const similar = groupAreas(b?.exclusiveAreas ?? [], (a) => a)
   const choices = grouped ? similar : (b?.exclusiveAreas ?? []).map((a) => [a])
   const current = choices.find((g) => selectedArea != null && g.includes(selectedArea)) ?? null
-  const areaLabel = (g: number[]) =>
-    g.length > 1 ? `${areaText(g[0])}~${areaText(g[g.length - 1])}㎡` : `${areaText(g[0])}㎡`
+  // 묶어 볼 때는 소수점 아래를 버린 값 하나로 적는다 (84.51~84.87 → 84). 묶음끼리는 1㎡ 이상 떨어져 있어 겹치지 않는다
+  const areaLabel = (g: number[]) => (grouped ? `${Math.floor(g[0])}㎡` : `${areaText(g[0])}㎡`)
   const choiceLabel = (g: number[]) => `${pyOf(g[0])}평 · 전용 ${areaLabel(g)}`
   const trades = (tradesQuery.data ?? []).filter((t) => current?.includes(t.exclusiveArea))
   const valid = trades.filter((t) => !t.isCanceled)
