@@ -67,8 +67,13 @@
 .map-screen .tip b { margin-right: 6px; }
 .map-screen .chart-title { font-size: 12px; color: var(--sub); margin-bottom: 2px; }
 .map-screen .deal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.map-screen .similar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -6px 0 12px; font-size: 13px; color: var(--sub); cursor: pointer; }
-.map-screen .deal-row select { min-width: 0; padding: 8px 10px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.map-screen .area-pick { position: relative; min-width: 0; }
+.map-screen .area-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.map-screen .area-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 100%; max-height: 320px; overflow-y: auto; scrollbar-width: thin; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+.map-screen .area-pop button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; text-align: left; white-space: nowrap; }
+.map-screen .area-pop button:hover { background: var(--bg); }
+.map-screen .area-pop button.on { color: var(--accent); font-weight: 700; }
+.map-screen .similar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--sub); white-space: nowrap; cursor: pointer; }
 .map-screen .answer .label { color: var(--sub); }
 .map-screen .answer .price { font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1.25; }
 .map-screen .answer .meta { color: var(--sub); }

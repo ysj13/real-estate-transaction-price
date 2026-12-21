@@ -79,6 +79,9 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const [more, setMore] = useState({ key: '', shown: 5 })
   // 타입만 다른 같은 평형(84.9 · 84.99 …)을 하나로 본다. 끄면 전용면적마다 따로 본다
   const [grouped, setGrouped] = useState(true)
+  // 면적 선택 목록이 열려 있는지
+  const [picking, setPicking] = useState(false)
+  const pickRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
 
@@ -114,6 +117,22 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   useEffect(() => {
     panelRef.current?.scrollTo(0, 0)
   }, [buildingId])
+  // 면적 선택 목록은 바깥을 누르거나 Esc 를 누르면 닫는다
+  useEffect(() => {
+    if (!picking) return
+    const onDown = (e: MouseEvent) => {
+      if (!pickRef.current?.contains(e.target as Node)) setPicking(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPicking(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [picking])
 
   // 고를 수 있는 평형 목록. 묶어 볼 때는 비슷한 면적 묶음, 아니면 면적 하나씩
   const similar = groupAreas(b?.exclusiveAreas ?? [], (a) => a)
@@ -121,6 +140,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const current = choices.find((g) => selectedArea != null && g.includes(selectedArea)) ?? null
   const areaLabel = (g: number[]) =>
     g.length > 1 ? `${areaText(g[0])}~${areaText(g[g.length - 1])}㎡` : `${areaText(g[0])}㎡`
+  const choiceLabel = (g: number[]) => `${pyOf(g[0])}평 · 전용 ${areaLabel(g)}`
   const trades = (tradesQuery.data ?? []).filter((t) => current?.includes(t.exclusiveArea))
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
@@ -167,21 +187,40 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 <button disabled>전월세</button>
               </div>
               {current && (
-                <select aria-label="전용면적" value={current[0]} onChange={(e) => onAreaChange(Number(e.target.value))}>
-                  {choices.map((g) => (
-                    <option key={g[0]} value={g[0]}>
-                      {pyOf(g[0])}평 · 전용 {areaLabel(g)}
-                    </option>
-                  ))}
-                </select>
+                <div className="area-pick" ref={pickRef}>
+                  <button className="area-btn" aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+                    {choiceLabel(current)}
+                    <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
+                      <path d={picking ? 'M1 5l4-4 4 4' : 'M1 1l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                  {picking && (
+                    <div className="area-pop" role="listbox" aria-label="전용면적">
+                      {similar.some((g) => g.length > 1) && (
+                        <label className="similar">
+                          <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
+                          유사면적 묶기
+                        </label>
+                      )}
+                      {choices.map((g) => (
+                        <button
+                          key={g[0]}
+                          role="option"
+                          aria-selected={g === current}
+                          className={g === current ? 'on' : ''}
+                          onClick={() => {
+                            onAreaChange(g[0])
+                            setPicking(false)
+                          }}
+                        >
+                          {choiceLabel(g)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
-            {similar.some((g) => g.length > 1) && (
-              <label className="similar">
-                <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
-                유사면적 묶기
-              </label>
-            )}
             {tradesQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
             {tradesQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
             {tradesQuery.data &&
