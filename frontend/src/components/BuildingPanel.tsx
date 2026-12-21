@@ -15,12 +15,13 @@ const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0
 /** 시도 이름을 흔히 쓰는 짧은 이름으로 줄인다 (서울특별시 → 서울, 경기도 → 경기) */
 const shortSido = (name: string) => name.replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '')
 
-/** 지번 주소와 도로명 주소. 지번은 시도부터, 도로명은 시군구부터 적는다. 도로명이 없으면 null */
+/** 지번 주소와 도로명 주소. 둘 다 시도부터 적는다. 도로명이 없으면 null */
 function addresses(b: BuildingDetail): { jibun: string; road: string | null } {
   const [sido, ...rest] = (b.regionName ?? '').split(' ').filter(Boolean)
   const sigungu = rest.join(' ')
-  const jibun = [sido && shortSido(sido), sigungu, b.legalDongName, b.jibun].filter(Boolean).join(' ')
-  return { jibun, road: b.roadAddress ? [sigungu, b.roadAddress].filter(Boolean).join(' ') : null }
+  const region = [sido && shortSido(sido), sigungu].filter(Boolean)
+  const jibun = [...region, b.legalDongName, b.jibun].filter(Boolean).join(' ')
+  return { jibun, road: b.roadAddress ? [...region, b.roadAddress].join(' ') : null }
 }
 
 /** 이름 아래 한 줄 요약: 유형 · 세대수 · 동수 · 준공. 값이 없는 항목은 뺀다 */
