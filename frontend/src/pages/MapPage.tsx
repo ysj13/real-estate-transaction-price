@@ -21,8 +21,21 @@ const SIDO_LEVEL = 11
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SIGUNGU: DONG_LEVEL + 1, DONG: DONG_LEVEL - 1 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
-/** 배율별 묶음 기준 거리(m). 중심 단지에서 이 거리 안의 단지를 한 마커로 묶는다 */
-const BUNDLE_METERS: Record<number, number> = { 1: 15, 2: 30, 3: 60 }
+/** 묶음 기준 거리는 마커 폭의 이 비율이다. 중심 단지에서 그 거리 안의 단지를 한 마커로 묶는다 */
+const BUNDLE_RATIO = 0.85
+/** 마커 폭을 재지 못했을 때 쓰는 값(px) */
+const DEFAULT_MARKER_WIDTH = 70
+/** 화면에 그려지는 단지 마커의 폭(px)을 잰다. 마커 모양(CSS)을 바꾸면 묶음 기준 거리가 따라 바뀐다 */
+function measureMarkerWidth(container: HTMLElement): number {
+  const sample = document.createElement('div')
+  sample.className = 'mk'
+  sample.style.visibility = 'hidden'
+  sample.innerHTML = '<b>88.8억</b><span>88개 단지</span>'
+  container.appendChild(sample)
+  const width = sample.offsetWidth
+  sample.remove()
+  return width || DEFAULT_MARKER_WIDTH
+}
 const START_LEVEL = 3
 /** 가장 크게 확대한 배율 */
 const MIN_LEVEL = 1
@@ -84,6 +97,7 @@ function overlayElement(html: string, onClick: () => void): HTMLElement {
 export function MapPage() {
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
   const [level, setLevel] = useState(START_LEVEL)
+  const [markerWidth, setMarkerWidth] = useState(DEFAULT_MARKER_WIDTH)
   /** 조회 범위. 지도가 멈출 때마다 바뀐다. 지도를 만들기 전에는 null */
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
@@ -160,7 +174,7 @@ export function MapPage() {
     [byId, pyLo, pyHi, setParams],
   )
 
-  // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 배율마다 달라서 확대하면 묶음이 풀린다
+  // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 마커 폭이 그 배율에서 덮는 거리에서 나와서 확대하면 묶음이 풀린다
   const bundles = useMemo(() => {
     const members: Member[] = []
     markers.forEach((marker) => {
@@ -173,8 +187,10 @@ export function MapPage() {
     members.sort(
       (a, b) => Number(b.stat != null) - Number(a.stat != null) || (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id,
     )
-    return bundleByDistance(members, (member) => member.marker, BUNDLE_METERS[level] ?? BUNDLE_METERS[DONG_LEVEL - 1])
-  }, [markers, pyLo, pyHi, filtering, level])
+    // 카카오맵 배율(level)에서 화면 1px 은 0.25 × 2^(level-1) m 다
+    const meters = markerWidth * BUNDLE_RATIO * 0.25 * 2 ** (level - 1)
+    return bundleByDistance(members, (member) => member.marker, meters)
+  }, [markers, pyLo, pyHi, filtering, level, markerWidth])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
@@ -201,6 +217,7 @@ export function MapPage() {
         kakao.maps.event.addListener(map, 'idle', syncBounds)
         syncBounds()
         mapRef.current = map
+        setMarkerWidth(measureMarkerWidth(container))
         setMapState('ready')
       })
       .catch(() => {
