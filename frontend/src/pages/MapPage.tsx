@@ -5,7 +5,7 @@ import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries } from '..
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { loadKakaoMaps } from '../kakaoLoader'
-import { escapeHtml, pickNonOverlapping, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
+import { type MarkerSize, escapeHtml, layoutMarkers, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, MapMarker, RegionUnit } from '../types'
 import './MapPage.css'
@@ -49,7 +49,7 @@ interface Placed {
   /** 선택한 단지가 평수 조건 밖일 때 */
   out?: boolean
   /** 다른 가격 마커와 겹쳐서 작은 점으로 그린다 */
-  small?: boolean
+  size?: MarkerSize
   members: Member[]
 }
 
@@ -178,8 +178,8 @@ export function MapPage() {
     byPosition.forEach((members) => members.sort(byRank))
     return [...byPosition.values()].sort((a, b) => byRank(a[0], b[0]))
   }, [markers, pyLo, pyHi])
-  // 이 배율에서 가격 마커로 그릴 것. 겹쳐서 빠진 단지는 작은 점으로 그리고, 확대하면 가격 마커로 바뀐다
-  const priced = useMemo(() => pickNonOverlapping(bundles, (members) => members[0].marker, level), [bundles, level])
+  // 이 배율에서 마커마다 그릴 크기. 큰 마커와 겹치는 단지는 가격만 적힌 작은 마커로, 그래도 겹치면 점으로 그린다
+  const sizes = useMemo(() => layoutMarkers(bundles, (members) => members[0].marker, level), [bundles, level])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
@@ -246,8 +246,11 @@ export function MapPage() {
         if (region.unit !== regionUnit) return
         if (region.latitude < Number(bounds.swLat) || region.latitude > Number(bounds.neLat)) return
         if (region.longitude < Number(bounds.swLng) || region.longitude > Number(bounds.neLng)) return
-        const price = region.averageAmount == null ? `${region.buildingCount.toLocaleString('ko-KR')}개 단지` : wonShort(region.averageAmount)
-        put(latLng(region), `<div class="dk"><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, 1000, () => {
+        // 최근 1년 전용 84㎡대 거래가 없는 지역은 가격 자리를 비워 흐리게 그린다
+        const none = region.averageAmount == null
+        const price = none ? '-' : wonShort(region.averageAmount!)
+        const title = none ? ' title="최근 1년 전용 84㎡대 거래 없음"' : ''
+        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => {
           map.setLevel(REGION_ZOOM_TO[region.unit])
           map.setCenter(latLng(region))
         })
@@ -260,7 +263,7 @@ export function MapPage() {
     const placed: Placed[] = bundles.map((members) => ({
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
-      small: !priced.has(members),
+      size: sizes.get(members),
     }))
     const dots: { marker: MapMarker; selected: boolean }[] = []
     markers.forEach((m) => {
@@ -273,13 +276,15 @@ export function MapPage() {
     const tip = (m: MapMarker, extra?: string) =>
       `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span>${extra ? `<i>${extra}</i>` : ''}</div>`
 
-    placed.forEach(({ selected, out, small, members }) => {
+    placed.forEach(({ selected, out, size, members }) => {
       const { marker: m, stat: st } = members[0]
       const zIndex = selected ? 2000 : 1000
-      if (small && !selected && st) {
+      if (size && size !== 'full' && !selected && st) {
         const more = members.length > 1 ? ` 외 ${members.length - 1}개 단지` : ''
         const onClick = members.length === 1 ? () => select(m.id) : () => setOpenBundle(m.id)
-        put(latLng(m), `<div class="mk-dot price"></div>${tip(m, `${wonShort(st.price)} · ${pyOf(st.area)}평${more}`)}`, 500, onClick).classList.add('dot')
+        const extra = `${wonShort(st.price)} · ${pyOf(st.area)}평${more}`
+        if (size === 'compact') put(latLng(m), `<div class="mk-s">${wonShort(st.price)}</div>${tip(m, extra)}`, 700, onClick).classList.add('compact')
+        else put(latLng(m), `<div class="mk-dot price"></div>${tip(m, extra)}`, 500, onClick).classList.add('dot')
         return
       }
       if (members.length === 1) {
@@ -309,7 +314,7 @@ export function MapPage() {
     dots.forEach(({ marker: m, selected }) => {
       put(latLng(m), `<div class="mk-dot ${selected ? 'sel' : ''}"></div>${tip(m, '거래 없음')}`, selected ? 2000 : 0, () => select(m.id)).classList.add('dot')
     })
-  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, priced, pyLo, pyHi, filtering, selectedId, openBundle, select])
+  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, sizes, pyLo, pyHi, filtering, selectedId, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)
