@@ -20,18 +20,49 @@ export interface MarkerStat {
   price: number
 }
 
+/** 비슷한 면적으로 보는 폭(㎡). 묶음에서 가장 작은 면적과의 차이가 이 값보다 작으면 같은 평형이다 */
+export const SIMILAR_AREA = 1
+
 /**
- * 마커에 보여 줄 값: 평수 범위 안에서 거래가 가장 많은 전용면적(대표 평형)과
- * 그 면적이 마지막으로 거래된 달의 평균 금액. 범위 안에 거래가 없으면 null.
+ * 전용면적이 비슷한 것끼리 묶는다 (84.9 · 84.93 · 84.99 → 한 묶음). 타입만 다른 같은 평형을 합치기 위한 것이다.
+ * 작은 순으로 보면서 묶음의 가장 작은 면적과 1㎡ 미만으로 차이 나면 같은 묶음에 넣는다.
+ * 가장 작은 면적만 기준으로 삼으므로 묶음이 사슬처럼 길어지지 않는다.
+ */
+export function groupAreas<T>(items: T[], areaOf: (item: T) => number): T[][] {
+  const groups: T[][] = []
+  let base = -Infinity
+  ;[...items]
+    .sort((a, b) => areaOf(a) - areaOf(b))
+    .forEach((item) => {
+      if (areaOf(item) - base < SIMILAR_AREA) groups[groups.length - 1].push(item)
+      else {
+        base = areaOf(item)
+        groups.push([item])
+      }
+    })
+  return groups
+}
+
+/**
+ * 마커에 보여 줄 값: 평수 범위 안에서 거래가 가장 많은 평형(비슷한 면적을 묶은 것)과
+ * 그 평형이 마지막으로 거래된 달의 평균 금액. 대표 면적은 묶음에서 거래가 가장 많은 면적이다.
+ * 범위 안에 거래가 없으면 null.
  */
 export function stat(marker: MapMarker, lo = 0, hi = PY_MAX): MarkerStat | null {
-  let best: MapMarker['areaPrices'][number] | null = null
-  for (const a of marker.areaPrices) {
-    const py = pyOf(a.exclusiveArea)
+  let best: { area: number; deals: number; price: number } | null = null
+  for (const group of groupAreas(marker.areaPrices, (a) => a.exclusiveArea)) {
+    const main = group.reduce((x, y) => (y.dealCount > x.dealCount ? y : x))
+    const py = pyOf(main.exclusiveArea)
     if (py < lo || (hi < PY_MAX && py > hi)) continue
-    if (!best || a.dealCount > best.dealCount) best = a
+    const deals = group.reduce((sum, a) => sum + a.dealCount, 0)
+    if (best && deals <= best.deals) continue
+    // 묶음에서 가장 최근 달에 거래된 면적들만 모아 거래 수로 가중 평균한다
+    const month = group.reduce((m, a) => (a.lastYearMonth > m ? a.lastYearMonth : m), '')
+    const last = group.filter((a) => a.lastYearMonth === month)
+    const count = last.reduce((sum, a) => sum + a.lastDealCount, 0)
+    best = { area: main.exclusiveArea, deals, price: last.reduce((sum, a) => sum + a.avgAmount * a.lastDealCount, 0) / count }
   }
-  return best ? { area: best.exclusiveArea, price: Math.round(best.avgAmount / 100) * 100 } : null
+  return best ? { area: best.area, price: Math.round(best.price / 100) * 100 } : null
 }
 
 /** '12.5억' 처럼 짧게 */

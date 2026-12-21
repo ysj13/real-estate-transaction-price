@@ -33,8 +33,11 @@ public record MapMarkerResponse(
      * @param exclusiveArea 전용면적 ㎡
      * @param dealCount 해제되지 않은 전체 거래 수
      * @param avgAmount 마지막으로 거래된 달의 평균 금액, 만원 (반올림)
+     * @param lastYearMonth 마지막으로 거래된 달 (YYYYMM)
+     * @param lastDealCount 그 달의 거래 수
      */
-    public record AreaPrice(BigDecimal exclusiveArea, long dealCount, long avgAmount) {
+    public record AreaPrice(BigDecimal exclusiveArea, long dealCount, long avgAmount,
+                            String lastYearMonth, long lastDealCount) {
     }
 
     /** latest 가 null 이면 거래 정보 없이 만든다. */

@@ -52,11 +52,13 @@ export interface Trade {
   isCanceled: boolean
 }
 
-/** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달의 평균(만원). */
+/** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달(lastYearMonth, YYYYMM)의 평균(만원), lastDealCount 는 그 달의 거래 수. */
 export interface MarkerArea {
   exclusiveArea: number
   dealCount: number
   avgAmount: number
+  lastYearMonth: string
+  lastDealCount: number
 }
 
 /** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null 이고 areaPrices 는 빈 목록. */

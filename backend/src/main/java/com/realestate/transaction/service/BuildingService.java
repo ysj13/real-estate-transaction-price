@@ -97,7 +97,8 @@ public class BuildingService {
                 .stream()
                 .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
                         row -> new MapMarkerResponse.AreaPrice(
-                                row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue())),
+                                row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue()),
+                                row.getLastYearMonth(), row.getLastDealCount()),
                         Collectors.toList())));
 
         return maps.stream()

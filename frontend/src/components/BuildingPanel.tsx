@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchRecentTrades } from '../api/client'
 import { formatAmount, formatDate } from '../format'
-import { pyOf } from '../mapUtil'
+import { groupAreas, pyOf } from '../mapUtil'
 import type { BuildingDetail, Trade } from '../types'
 import { TradeChart } from './TradeChart'
 
@@ -77,13 +77,15 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     queryFn: () => fetchRecentTrades(buildingId, TRADE_LIMIT),
   })
   const [more, setMore] = useState({ key: '', shown: 5 })
+  // 타입만 다른 같은 평형(84.9 · 84.99 …)을 하나로 본다. 끄면 전용면적마다 따로 본다
+  const [grouped, setGrouped] = useState(true)
   const panelRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
 
   const b = building.data
   const selectedArea = area ?? b?.exclusiveAreas[0] ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 면적이 바뀌면 다시 5건부터
-  const listKey = `${buildingId}-${selectedArea}`
+  const listKey = `${buildingId}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
 
   // 오른쪽의 얇은 스크롤 막대: 위치와 길이를 스크롤 상태에 맞춘다
@@ -113,7 +115,13 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     panelRef.current?.scrollTo(0, 0)
   }, [buildingId])
 
-  const trades = (tradesQuery.data ?? []).filter((t) => t.exclusiveArea === selectedArea)
+  // 고를 수 있는 평형 목록. 묶어 볼 때는 비슷한 면적 묶음, 아니면 면적 하나씩
+  const similar = groupAreas(b?.exclusiveAreas ?? [], (a) => a)
+  const choices = grouped ? similar : (b?.exclusiveAreas ?? []).map((a) => [a])
+  const current = choices.find((g) => selectedArea != null && g.includes(selectedArea)) ?? null
+  const areaLabel = (g: number[]) =>
+    g.length > 1 ? `${areaText(g[0])}~${areaText(g[g.length - 1])}㎡` : `${areaText(g[0])}㎡`
+  const trades = (tradesQuery.data ?? []).filter((t) => current?.includes(t.exclusiveArea))
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
   // 가장 최근에 거래가 있었던 달의 평균 (해제 거래 제외, 100만원 단위 반올림)
@@ -158,16 +166,22 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 <button className="on">매매</button>
                 <button disabled>전월세</button>
               </div>
-              {selectedArea != null && (
-                <select aria-label="전용면적" value={selectedArea} onChange={(e) => onAreaChange(Number(e.target.value))}>
-                  {b.exclusiveAreas.map((a) => (
-                    <option key={a} value={a}>
-                      {pyOf(a)}평 · 전용 {areaText(a)}㎡
+              {current && (
+                <select aria-label="전용면적" value={current[0]} onChange={(e) => onAreaChange(Number(e.target.value))}>
+                  {choices.map((g) => (
+                    <option key={g[0]} value={g[0]}>
+                      {pyOf(g[0])}평 · 전용 {areaLabel(g)}
                     </option>
                   ))}
                 </select>
               )}
             </div>
+            {similar.some((g) => g.length > 1) && (
+              <label className="similar">
+                <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
+                유사면적 묶기
+              </label>
+            )}
             {tradesQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
             {tradesQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
             {tradesQuery.data &&
@@ -187,7 +201,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                     )}
                   </div>
                   <div style={{ marginTop: 14 }}>
-                    <TradeChart key={`${buildingId}-${selectedArea}`} trades={trades} />
+                    <TradeChart key={listKey} trades={trades} />
                   </div>
                   <div className="history">
                     <div className="history-title">
@@ -225,7 +239,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </>
               ) : (
                 <div className="empty-box">
-                  {selectedArea == null ? '거래가 없습니다.' : `전용 ${areaText(selectedArea)}㎡는 거래가 없습니다.`}
+                  {current == null ? '거래가 없습니다.' : `전용 ${areaLabel(current)}는 거래가 없습니다.`}
                 </div>
               ))}
 

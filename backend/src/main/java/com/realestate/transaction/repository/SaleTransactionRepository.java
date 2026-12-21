@@ -68,6 +68,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
     /**
      * 주어진 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다. 목록이 비어 있으면 부르지 않는다.
      * dealCount 는 그 면적의 전체 거래 수, avgAmount 는 그 면적이 마지막으로 거래된 달의 평균 금액이다.
+     * lastYearMonth 는 그 달(YYYYMM), lastDealCount 는 그 달의 거래 수다. 비슷한 면적끼리 합쳐 평균을 낼 때 쓴다.
      */
     @Query(nativeQuery = true, value = """
             with a as (
@@ -77,11 +78,12 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
                 group by s.building_id, s.exclusive_area
             )
             select a.building_id as "buildingId", a.exclusive_area as "exclusiveArea",
-                   a.deal_count as "dealCount", avg(s.deal_amount) as "avgAmount"
+                   a.deal_count as "dealCount", avg(s.deal_amount) as "avgAmount",
+                   a.last_year_month as "lastYearMonth", count(*) as "lastDealCount"
             from a
             join sale_transaction s on s.building_id = a.building_id and s.exclusive_area = a.exclusive_area
                                    and s.deal_year_month = a.last_year_month and not s.is_canceled
-            group by a.building_id, a.exclusive_area, a.deal_count
+            group by a.building_id, a.exclusive_area, a.deal_count, a.last_year_month
             order by a.building_id, a.exclusive_area
             """)
     List<AreaPriceRow> findAreaPricesByBuildingIds(@Param("buildingIds") List<Long> buildingIds);
@@ -95,6 +97,10 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
         Long getDealCount();
 
         BigDecimal getAvgAmount();
+
+        String getLastYearMonth();
+
+        Long getLastDealCount();
     }
 
     /** findLatestTradesByDong, findLatestTradesByBuildingIds 의 한 줄. */
