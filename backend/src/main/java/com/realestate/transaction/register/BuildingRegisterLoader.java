@@ -178,15 +178,23 @@ public class BuildingRegisterLoader {
         if (batch.isEmpty()) {
             return;
         }
+        // 대장에 값이 있는 항목만 바꾸고, 바꾼 항목은 출처를 REGISTER 로 적는다.
         jdbcTemplate.batchUpdate("""
-                update building
-                set household_count = coalesce(?, household_count),
-                    dong_count = coalesce(?, dong_count),
-                    parking_count = coalesce(?, parking_count),
-                    building_coverage_ratio = coalesce(?, building_coverage_ratio),
-                    floor_area_ratio = coalesce(?, floor_area_ratio),
-                    approved_date = coalesce(?, approved_date)
-                where id = ?
+                update building b
+                set household_count = coalesce(v.households, b.household_count),
+                    household_count_source = case when v.households is null then b.household_count_source else 'REGISTER' end,
+                    dong_count = coalesce(v.dongs, b.dong_count),
+                    dong_count_source = case when v.dongs is null then b.dong_count_source else 'REGISTER' end,
+                    parking_count = coalesce(v.parking, b.parking_count),
+                    parking_count_source = case when v.parking is null then b.parking_count_source else 'REGISTER' end,
+                    building_coverage_ratio = coalesce(v.coverage, b.building_coverage_ratio),
+                    floor_area_ratio = coalesce(v.floor_area, b.floor_area_ratio),
+                    approved_date = coalesce(v.approved, b.approved_date),
+                    approved_date_source = case when v.approved is null then b.approved_date_source else 'REGISTER' end
+                from (values (cast(? as integer), cast(? as integer), cast(? as integer), cast(? as numeric),
+                              cast(? as numeric), cast(? as date), cast(? as bigint)))
+                     as v(households, dongs, parking, coverage, floor_area, approved, id)
+                where b.id = v.id
                 """, batch);
         batch.clear();
     }

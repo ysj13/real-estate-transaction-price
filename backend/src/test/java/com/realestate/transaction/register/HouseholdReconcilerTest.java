@@ -29,11 +29,12 @@ class HouseholdReconcilerTest {
 
         householdReconciler.reconcile();
 
-        assertThat(row(empty)).containsEntry("household_count", 160).containsEntry("parking_count", 300);
+        assertThat(row(empty)).containsEntry("household_count", 160).containsEntry("parking_count", 300)
+                .containsEntry("household_count_source", "AREA_TYPE");
         // 2세대 → 160세대, 세대당 5대를 넘는 주차대수는 비운다
         assertThat(row(tiny)).containsEntry("household_count", 160).containsEntry("parking_count", null);
         // 1.6배 차이는 그대로 둔다
-        assertThat(row(close)).containsEntry("household_count", 100);
+        assertThat(row(close)).containsEntry("household_count", 100).containsEntry("household_count_source", null);
         assertThat(row(noTypes)).containsEntry("household_count", null).containsEntry("parking_count", 50);
     }
 
@@ -52,6 +53,6 @@ class HouseholdReconcilerTest {
     }
 
     private Map<String, Object> row(long id) {
-        return jdbcTemplate.queryForMap("select household_count, parking_count from building where id = ?", id);
+        return jdbcTemplate.queryForMap("select household_count, household_count_source, parking_count from building where id = ?", id);
     }
 }
