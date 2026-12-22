@@ -23,21 +23,6 @@ public class AptTradeResponseParser {
     }
 
     /**
-     * 한 번에 다 받은 응답을 읽는다. 전체 건수와 받은 건수가 다르면 오류다.
-     *
-     * @throws MolitDailyLimitExceededException 하루 호출 한도를 넘었을 때
-     * @throws MolitApiException 그 밖의 오류, 읽을 수 없는 응답, 한 번에 다 받지 못한 응답
-     */
-    public List<AptTradeItem> parse(byte[] xml) {
-        Page page = parsePage(xml);
-        if (page.totalCount() != page.items().size()) {
-            throw new MolitApiException(null,
-                    "전체 " + page.totalCount() + "건 중 " + page.items().size() + "건만 받았습니다");
-        }
-        return page.items();
-    }
-
-    /**
      * 응답 한 쪽을 읽는다. 전체를 다 받았는지는 부르는 쪽이 totalCount 로 확인한다.
      *
      * @throws MolitDailyLimitExceededException 하루 호출 한도를 넘었을 때

@@ -11,8 +11,6 @@ declare namespace kakao.maps {
     getLng(): number
   }
   class LatLngBounds {
-    constructor()
-    extend(latlng: LatLng): void
     getSouthWest(): LatLng
     getNorthEast(): LatLng
   }
@@ -29,17 +27,13 @@ declare namespace kakao.maps {
     constructor(container: HTMLElement, options: { center: LatLng; level: number; minLevel?: number; maxLevel?: number })
     getLevel(): number
     setLevel(level: number, options?: { anchor?: LatLng; animate?: boolean }): void
-    getCenter(): LatLng
     /** 지금 화면에 보이는 범위 */
     getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
     /** 부드럽게 옮긴다. 화면 크기보다 멀면 움직임 없이 바로 옮긴다 */
     panTo(latlng: LatLng): void
-    /** 여백(px)은 위, 오른쪽, 아래, 왼쪽 순서 */
-    setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void
     getProjection(): MapProjection
     addControl(control: ZoomControl, position: number): void
-    relayout(): void
   }
   class ZoomControl {}
   const ControlPosition: { BOTTOMRIGHT: number }
@@ -71,6 +65,6 @@ declare namespace kakao.maps {
   }
 
   namespace event {
-    function addListener(target: Map, type: 'zoom_start' | 'zoom_changed' | 'click' | 'idle', handler: () => void): void
+    function addListener(target: Map, type: 'zoom_changed' | 'click' | 'idle', handler: () => void): void
   }
 }

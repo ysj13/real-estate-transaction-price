@@ -18,11 +18,9 @@ export interface BuildingDetail {
   /** 용적률 % */
   floorAreaRatio?: number | null
   /** 건폐율 % */
+  buildingCoverageRatio?: number | null
   /** 건축물대장의 평형별 세대수와 공급면적. 대장에서 못 찾은 단지는 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
   areaTypes: { exclusiveArea: number; supplyArea: number | null; householdCount: number }[]
-  buildingCoverageRatio?: number | null
-  isMixedUse?: boolean
-  isLandLeasehold?: boolean
   exclusiveAreas: number[]
   /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 단지에는 없다 */
   latitude?: number | null
@@ -47,16 +45,13 @@ export interface MarkerArea {
   lastDealCount: number
 }
 
-/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 latestDeal* 가 null 이고 areaPrices 는 빈 목록. */
+/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 areaPrices 는 빈 목록. */
 export interface MapMarker {
   id: number
   name: string
   legalDongName: string
   latitude: number
   longitude: number
-  latestDealAmount: number | null
-  latestDealDate: string | null
-  latestDealExclusiveArea: number | null
   jibun: string | null
   householdCount: number | null
   areaPrices: MarkerArea[]

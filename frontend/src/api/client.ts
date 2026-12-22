@@ -4,11 +4,8 @@ import type { BuildingBoundary, BuildingDetail, MapMarker, RegionSummary, Region
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
-export class NotFoundError extends Error {}
-
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, { signal })
-  if (response.status === 404) throw new NotFoundError('찾을 수 없습니다.')
   if (!response.ok) throw new Error(`요청에 실패했습니다. (${response.status})`)
   return response.json() as Promise<T>
 }

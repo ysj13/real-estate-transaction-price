@@ -41,7 +41,7 @@ class MapControllerTest {
             assertThat(marker.name()).isNotBlank();
         });
         assertThat(markers).extracting(MapMarkerResponse::id).doesNotHaveDuplicates();
-        assertThat(markers).anySatisfy(marker -> assertThat(marker.latestDealAmount()).isNotNull());
+        assertThat(markers).anySatisfy(marker -> assertThat(marker.areaPrices()).isNotEmpty());
     }
 
     @Test

@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 개발 DB 에 실제로 넣어 보고, 테스트가 끝나면 되돌린다 (@Transactional). */
 @SpringBootTest
 @Transactional
-class PostgresRawStoreTest {
+class RawStoreTest {
 
     private static final String SOURCE = "TEST_RAW_STORE";
 

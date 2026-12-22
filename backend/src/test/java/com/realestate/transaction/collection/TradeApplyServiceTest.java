@@ -98,7 +98,7 @@ class TradeApplyServiceTest {
     @SuppressWarnings("unchecked")
     private List<AptTradeItem> testItems() {
         try (InputStream in = getClass().getResourceAsStream("/molit/apt-trade-two-items.xml")) {
-            return new AptTradeResponseParser().parse(in.readAllBytes()).stream()
+            return new AptTradeResponseParser().parsePage(in.readAllBytes()).items().stream()
                     .map(item -> {
                         Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
                         fields.put("aptSeq", item.aptSeq().replace("11680-", "00000-"));

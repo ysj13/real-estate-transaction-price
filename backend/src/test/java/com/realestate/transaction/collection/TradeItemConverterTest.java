@@ -103,7 +103,7 @@ class TradeItemConverterTest {
 
     private AptTradeItem firstItem() {
         try (InputStream in = getClass().getResourceAsStream("/molit/apt-trade-two-items.xml")) {
-            List<AptTradeItem> items = new AptTradeResponseParser().parse(in.readAllBytes());
+            List<AptTradeItem> items = new AptTradeResponseParser().parsePage(in.readAllBytes()).items();
             return items.get(0);
         } catch (IOException e) {
             throw new IllegalStateException(e);

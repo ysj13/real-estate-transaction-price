@@ -81,8 +81,4 @@ public class Building {
     /** 건폐율, % */
     @Column(precision = 7, scale = 2)
     private BigDecimal buildingCoverageRatio;
-
-    /** 주상복합 여부 */
-    @Column(name = "is_mixed_use", nullable = false)
-    private boolean mixedUse;
 }

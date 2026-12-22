@@ -7,21 +7,17 @@
 .map-screen .top { position: absolute; top: 24px; left: 24px; z-index: 1002; display: flex; gap: 10px; align-items: flex-start; }
 .map-screen .card { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); }
 .map-screen .search { width: 368px; }
-.map-screen.open .top { left: 30px; }
-.map-screen.open .search { width: 356px; }
-.map-screen.open .search { box-shadow: none; background: var(--bg); }
+.map-screen.open .top { left: 30px; gap: 30px; } /* 간격: 패널 오른쪽 끝에서 10px. 닫혔을 때 검색창과의 간격과 같다 */
+.map-screen.open .search { width: 356px; box-shadow: none; background: var(--bg); }
 .map-screen .search input { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 16px; font-size: 15px; outline: none; background: transparent; }
-.map-screen .results { border-top: 1px solid var(--border); padding: 4px 0; }
-.map-screen .results button { display: flex; justify-content: space-between; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
+.map-screen .results { border-top: 1px solid var(--border); padding: 4px 0; max-height: 60vh; overflow-y: auto; }
+.map-screen .results button { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
 .map-screen .results button:hover { background: var(--bg); }
-.map-screen .results { max-height: 60vh; overflow-y: auto; }
-.map-screen .results button { gap: 12px; align-items: baseline; }
 .map-screen .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-screen .results small { color: var(--sub); flex: none; }
 .map-screen .results i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--sub); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-right: 6px; }
 .map-screen .results.empty { padding: 14px; color: var(--sub); font-size: 14px; }
 .map-screen .filters { display: flex; gap: 8px; height: 44px; align-items: center; }
-.map-screen.open .top { gap: 30px; } /* 패널 오른쪽 끝에서 10px: 닫혔을 때 검색창과의 간격과 같다 */
 .map-screen .filter { position: relative; }
 .map-screen .chip { height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
 .map-screen .chip i { font-style: normal; margin-left: 6px; color: var(--sub); font-size: 11px; }
@@ -52,7 +48,6 @@
 .map-screen .mp-panel { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 396px; z-index: 1001; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; padding: 0 20px 32px; }
 .map-screen .mp-panel::before { content: ''; display: block; position: sticky; top: 0; z-index: 2; height: 66px; margin: 0 -20px 8px; background: var(--surface); }
 .map-screen .mp-panel::-webkit-scrollbar { display: none; }
-.map-screen .mp-panel[hidden] { display: none; }
 .map-screen .mp-sb { position: absolute; left: 397px; width: 5px; border-radius: 999px; background: #c4c9d1; z-index: 1003; pointer-events: none; opacity: 0; transition: opacity .2s; }
 .map-screen .mp-sb[hidden] { display: none; }
 .map-screen .mp-panel:hover + .mp-sb { opacity: 1; }
@@ -60,17 +55,12 @@
 .map-screen .p-name { font-size: 26px; letter-spacing: -.5px; font-weight: 800; line-height: 1.3; }
 .map-screen .p-sub { color: var(--sub); margin-top: 2px; }
 .map-screen .close { display: grid; place-items: center; padding: 0; border: 0; background: var(--bg); width: 32px; height: 32px; border-radius: 50%; flex: none; }
-.map-screen .areas { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 14px; }
 .map-screen .periods { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; margin-bottom: 12px; }
 .map-screen .periods button { flex: 1; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--sub); font-size: 13px; }
 .map-screen .periods button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .map-screen .chart-wrap { position: relative; }
 .map-screen .tip { position: absolute; top: -10px; transform: translateX(-50%); z-index: 1; background: #191919; color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; }
-.map-screen .vline { position: absolute; width: 1px; background: #9aa1ab; pointer-events: none; }
-.map-screen .vline[hidden] { display: none; }
-.map-screen .tip[hidden] { display: none; }
 .map-screen .tip b { margin-right: 6px; }
-.map-screen .chart-title { font-size: 12px; color: var(--sub); margin-bottom: 2px; }
 .map-screen .deal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .map-screen .area-pick { position: relative; min-width: 0; }
 .map-screen .area-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
@@ -87,10 +77,6 @@
 .map-screen .down { color: var(--down); font-weight: 700; }
 .map-screen .empty-box { background: var(--bg); border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
 .map-screen h3 { font-size: 17px; margin: 28px -20px 0; padding: 24px 20px 14px; border-top: 10px solid var(--bg); }
-.map-screen .legend { display: flex; gap: 14px; color: var(--sub); font-size: 12px; margin-top: 4px; }
-.map-screen .legend i { display: inline-block; vertical-align: middle; margin-right: 5px; }
-.map-screen .legend .ln { width: 16px; height: 3px; background: var(--accent); border-radius: 2px; }
-.map-screen .legend .dt { width: 7px; height: 7px; border-radius: 50%; background: #9db8f5; }
 .map-screen table { width: 100%; border-collapse: collapse; }
 .map-screen td { padding: 9px 0; border-bottom: 1px solid var(--border); }
 .map-screen td.v { text-align: right; font-weight: 700; }
@@ -107,7 +93,6 @@
 .map-screen .types button { padding: 6px 16px; border: 0; border-radius: 10px; background: none; color: var(--sub); }
 .map-screen .types button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .map-screen .types button:disabled { color: #b6bbc3; cursor: default; }
-.map-screen .areas { margin: 12px 0 14px; }
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
@@ -123,20 +108,15 @@
 .map-screen .bl b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
 .map-screen .bl small { color: var(--sub); font-size: 12px; }
 .map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--accent); white-space: nowrap; }
-.map-screen .mk-dot { position: absolute; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; background: #9aa1ab; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: pointer; }
-.map-screen .mk-dot.sel { background: #191919; width: 16px; height: 16px; }
-.map-screen .mk-dot.price { background: var(--accent); cursor: pointer; }
 .map-screen .dk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 7px 9px; border-radius: 16px; background: var(--accent); color: #fff; white-space: nowrap; text-align: center; line-height: 1.25; box-shadow: 0 3px 10px rgba(0,0,0,.22); cursor: pointer; }
 .map-screen .dk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: var(--accent); }
 .map-screen .dk span { display: block; font-size: 12px; opacity: .9; }
 .map-screen .dk b { display: block; font-size: 15px; font-weight: 800; }
 .map-screen .mk-tip { display: none; position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); background: #191919; color: #fff; border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); text-align: left; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .map-screen .ov:hover .mk-tip { display: block; }
-.map-screen .ov.dot .mk-tip { bottom: 16px; }
 .map-screen .mk-tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: #191919; }
 .map-screen .mk-tip b { display: block; font-size: 16px; font-weight: 800; }
 .map-screen .mk-tip span { opacity: .8; }
-.map-screen .mk-tip i { font-style: normal; font-weight: 700; margin-left: 6px; }
 .map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
 .map-screen .mk span { font-size: 12px; opacity: .9; }
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: var(--accent); }

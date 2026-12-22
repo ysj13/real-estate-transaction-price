@@ -74,22 +74,6 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
-/** 점들을 감싸는 볼록 껍질 (Andrew monotone chain). 점은 [x, y] */
-export function hull(points: [number, number][]): [number, number][] {
-  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
-  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-  const half = (list: [number, number][]) => {
-    const h: [number, number][] = []
-    list.forEach((p) => {
-      while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop()
-      h.push(p)
-    })
-    h.pop()
-    return h
-  }
-  return [...half(pts), ...half([...pts].reverse())]
-}
-
 /**
  * 실제 거리로 가까운 항목끼리 묶는다. 앞에 있는 항목부터 묶음의 중심이 되고, 뒤 항목은 중심에서
  * meters 안에 있는 첫 묶음에 들어간다. 중심과의 거리만 보므로 묶음이 사슬처럼 이어지지 않는다.

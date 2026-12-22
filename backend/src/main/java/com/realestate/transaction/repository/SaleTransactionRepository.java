@@ -2,7 +2,6 @@ package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.SaleTransaction;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,9 +13,6 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
     /** 한 건물의 거래를 최근 계약일 순으로 조회한다. 같은 날이면 나중에 저장된 것부터. 건수는 Pageable 로 제한한다. */
     List<SaleTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId, Pageable pageable);
 
-    /** 월별 전체 교체를 위해 한 시군구의 한 계약월 거래를 모두 지운다. 지운 건수를 돌려준다. */
-    long deleteBySigunguCodeAndDealYearMonth(String sigunguCode, String dealYearMonth);
-
     /** 한 건물의 거래에 나온 전용면적을 중복 없이 작은 순으로 조회한다. 해제된 거래도 포함한다. */
     @Query("""
             select distinct s.exclusiveArea from SaleTransaction s
@@ -24,17 +20,6 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             order by s.exclusiveArea
             """)
     List<BigDecimal> findDistinctAreasByBuildingId(@Param("buildingId") Long buildingId);
-
-    /** 주어진 건물들의 가장 최근 거래 1건씩. 해제된 거래는 뺀다. 같은 날이면 나중에 저장된 것. 목록이 비어 있으면 부르지 않는다. */
-    @Query(nativeQuery = true, value = """
-            select distinct on (s.building_id)
-                   s.building_id as "buildingId", s.deal_amount as "dealAmount",
-                   s.deal_date as "dealDate", s.exclusive_area as "exclusiveArea"
-            from sale_transaction s
-            where s.building_id in (:buildingIds) and not s.is_canceled
-            order by s.building_id, s.deal_date desc, s.id desc
-            """)
-    List<LatestTradeRow> findLatestTradesByBuildingIds(@Param("buildingIds") List<Long> buildingIds);
 
     /**
      * 주어진 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다. 목록이 비어 있으면 부르지 않는다.
@@ -72,16 +57,5 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
         String getLastYearMonth();
 
         Long getLastDealCount();
-    }
-
-    /** findLatestTradesByBuildingIds 의 한 줄. */
-    interface LatestTradeRow {
-        Long getBuildingId();
-
-        Integer getDealAmount();
-
-        LocalDate getDealDate();
-
-        BigDecimal getExclusiveArea();
     }
 }

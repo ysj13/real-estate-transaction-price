@@ -15,7 +15,6 @@ import com.realestate.transaction.repository.BuildingMapRepository.DongAreaBandR
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository.AreaPriceRow;
-import com.realestate.transaction.repository.SaleTransactionRepository.LatestTradeRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -46,7 +45,7 @@ public class BuildingService {
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 단지를 돌려주고,
-     * 단지마다 해제되지 않은 최근 거래 1건과 전용면적별 거래 요약을 붙인다. 범위 검증은 부르는 쪽에서 한다.
+     * 단지마다 전용면적별 거래 요약을 붙인다. 범위 검증은 부르는 쪽에서 한다.
      */
     public List<MapMarkerResponse> findMapMarkers(
             BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude) {
@@ -59,11 +58,6 @@ public class BuildingService {
         Map<Long, Building> buildingById = buildingRepository.findAllById(buildingIds)
                 .stream()
                 .collect(Collectors.toMap(Building::getId, Function.identity()));
-        Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
-                .findLatestTradesByBuildingIds(buildingIds)
-                .stream()
-                .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
-
         Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = saleTransactionRepository
                 .findAreaPricesByBuildingIds(buildingIds)
                 .stream()
@@ -75,8 +69,7 @@ public class BuildingService {
 
         return maps.stream()
                 .map(map -> MapMarkerResponse.of(
-                        buildingById.get(map.getBuildingId()), map, latestByBuilding.get(map.getBuildingId()),
-                        areaPricesByBuilding.get(map.getBuildingId())))
+                        buildingById.get(map.getBuildingId()), map, areaPricesByBuilding.get(map.getBuildingId())))
                 .toList();
     }
 

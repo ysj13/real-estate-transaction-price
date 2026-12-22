@@ -296,8 +296,7 @@ export function MapPage() {
       placed.push({ selected: openBundle == null, out: m.areaPrices.length > 0, members: [{ marker: m, stat: null }] })
     })
 
-    const tip = (m: MapMarker, extra?: string) =>
-      `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span>${extra ? `<i>${extra}</i>` : ''}</div>`
+    const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span></div>`
 
     placed.forEach(({ selected, out, members }) => {
       const { marker: m, stat: st } = members[0]

@@ -82,7 +82,7 @@ class TradeCollectServiceTest {
 
     private List<AptTradeItem> items(String name) {
         try (InputStream in = getClass().getResourceAsStream("/molit/" + name)) {
-            return new AptTradeResponseParser().parse(in.readAllBytes());
+            return new AptTradeResponseParser().parsePage(in.readAllBytes()).items();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

@@ -15,7 +15,7 @@ class AptTradeResponseParserTest {
 
     @Test
     void 항목을_받은_문자열_그대로_읽는다() {
-        List<AptTradeItem> items = parser.parse(load("apt-trade-two-items.xml"));
+        List<AptTradeItem> items = parser.parsePage(load("apt-trade-two-items.xml")).items();
 
         assertThat(items).hasSize(2);
         AptTradeItem first = items.getFirst();
@@ -28,12 +28,12 @@ class AptTradeResponseParserTest {
 
     @Test
     void 항목이_하나여도_목록으로_읽는다() {
-        assertThat(parser.parse(load("apt-trade-one-item.xml"))).hasSize(1);
+        assertThat(parser.parsePage(load("apt-trade-one-item.xml")).items()).hasSize(1);
     }
 
     @Test
     void 명세에_없던_필드는_따로_담아_둔다() {
-        AptTradeItem item = parser.parse(load("apt-trade-new-field.xml")).getFirst();
+        AptTradeItem item = parser.parsePage(load("apt-trade-new-field.xml")).items().getFirst();
 
         assertThat(item.umdNm()).isNotBlank();
         assertThat(item.unknownFields()).containsEntry("newField", "새 값");
@@ -41,19 +41,20 @@ class AptTradeResponseParserTest {
 
     @Test
     void 거래가_없으면_빈_목록이다() {
-        assertThat(parser.parse(load("apt-trade-empty.xml"))).isEmpty();
+        assertThat(parser.parsePage(load("apt-trade-empty.xml")).items()).isEmpty();
     }
 
     @Test
-    void 한_번에_다_받지_못하면_예외를_던진다() {
-        assertThatThrownBy(() -> parser.parse(load("apt-trade-partial.xml")))
-                .isInstanceOf(MolitApiException.class)
-                .hasMessageContaining("180건 중 2건");
+    void 한_쪽만_온_응답은_전체_건수를_따로_알려_준다() {
+        AptTradeResponseParser.Page page = parser.parsePage(load("apt-trade-partial.xml"));
+
+        assertThat(page.items()).hasSize(2);
+        assertThat(page.totalCount()).isEqualTo(180);
     }
 
     @Test
     void 관문_오류는_결과_코드와_함께_예외로_바꾼다() {
-        assertThatThrownBy(() -> parser.parse(load("gateway-key-not-registered.xml")))
+        assertThatThrownBy(() -> parser.parsePage(load("gateway-key-not-registered.xml")))
                 .isInstanceOfSatisfying(MolitApiException.class,
                         e -> assertThat(e.getResultCode()).isEqualTo("30"))
                 .isNotInstanceOf(MolitDailyLimitExceededException.class);
@@ -61,13 +62,13 @@ class AptTradeResponseParserTest {
 
     @Test
     void 하루_호출_한도_초과는_따로_구분한다() {
-        assertThatThrownBy(() -> parser.parse(load("gateway-daily-limit.xml")))
+        assertThatThrownBy(() -> parser.parsePage(load("gateway-daily-limit.xml")))
                 .isInstanceOf(MolitDailyLimitExceededException.class);
     }
 
     @Test
     void XML_이_아니면_예외를_던진다() {
-        assertThatThrownBy(() -> parser.parse("<html>점검 중</html".getBytes()))
+        assertThatThrownBy(() -> parser.parsePage("<html>점검 중</html".getBytes()))
                 .isInstanceOf(MolitApiException.class);
     }
 
