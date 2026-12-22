@@ -54,6 +54,21 @@ public final class SingleRun {
         return running.get();
     }
 
+    /**
+     * 호출 사이에 쉰다.
+     *
+     * @return 다 쉬었으면 true, 서버가 꺼지는 중이라 깨어났으면 false
+     */
+    public static boolean sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     /** 서버가 꺼질 때 부른다. */
     public void shutdown() {
         stopRequested = true;

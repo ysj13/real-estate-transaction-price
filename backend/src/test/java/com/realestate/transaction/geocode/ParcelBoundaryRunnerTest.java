@@ -44,10 +44,13 @@ class ParcelBoundaryRunnerTest {
                 """, Long.class);
         jdbcTemplate.update("insert into building_address (building_id, pnu, is_main) values (?, ?, true)", buildingId, MAIN);
         jdbcTemplate.update("""
-                insert into building_map (building_id, latitude, longitude, source, boundary, boundary_source)
-                values (?, 37.0005, 127.0005, 'VWORLD', cast(? as jsonb), 'VWORLD_PARCEL')
-                """, buildingId, ParcelUnionTest.square(127.0, 37.0));
-        for (String pnu : new String[] {MAIN, NEXT, GONE, FAR}) {
+                insert into building_map (building_id, latitude, longitude, source)
+                values (?, 37.0005, 127.0005, 'VWORLD')
+                """, buildingId);
+        // 대표 지번 필지는 받아 둔 것으로 하고, 부속지번 필지 세 개는 아직 찾아보지 않았다
+        jdbcTemplate.update("insert into building_parcel (building_id, pnu, boundary, checked) values (?, ?, cast(? as jsonb), true)",
+                buildingId, MAIN, ParcelUnionTest.square(127.0, 37.0));
+        for (String pnu : new String[] {NEXT, GONE, FAR}) {
             jdbcTemplate.update("insert into building_parcel (building_id, pnu) values (?, ?)", buildingId, pnu);
         }
     }
@@ -70,9 +73,6 @@ class ParcelBoundaryRunnerTest {
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from building_parcel where building_id = ? and checked", Integer.class, buildingId))
                 .isEqualTo(4);
-        assertThat(jdbcTemplate.queryForObject(
-                "select boundary_source from building_map where building_id = ?", String.class, buildingId))
-                .isEqualTo("VWORLD_PARCELS");
         // 맞닿은 두 필지는 하나로 합쳐지고, 먼 필지는 빠진다
         assertThat(jdbcTemplate.queryForObject(
                 "select jsonb_array_length(boundary -> 'coordinates') from building_map where building_id = ?",
@@ -80,15 +80,33 @@ class ParcelBoundaryRunnerTest {
     }
 
     @Test
-    void 경계가_있는_필지가_하나뿐이면_단지_경계를_그대로_둔다() {
+    void 경계가_있는_필지가_하나뿐이면_대표_지번_필지가_단지_경계다() {
         given(parcelClient.fetchBoundary(NEXT)).willReturn(Optional.empty());
         given(parcelClient.fetchBoundary(GONE)).willReturn(Optional.empty());
         given(parcelClient.fetchBoundary(FAR)).willReturn(Optional.empty());
 
         parcelRunner.run();
 
+        assertThat(jdbcTemplate.queryForObject("""
+                select m.boundary = p.boundary from building_map m join building_parcel p on p.building_id = m.building_id
+                where m.building_id = ? and p.pnu = ?
+                """, Boolean.class, buildingId, MAIN)).isTrue();
+    }
+
+    @Test
+    void 대표_지번_필지가_없는_단지는_필지를_넣고_받아_단지_경계로_쓴다() {
+        long other = jdbcTemplate.queryForObject("""
+                insert into building (housing_type, name, sigungu_code, legal_dong_code, legal_dong_name)
+                values ('APT', '새단지', '00000', '00000', '테스트동') returning id
+                """, Long.class);
+        jdbcTemplate.update("insert into building_address (building_id, pnu, is_main) values (?, '0000000000100010009', true)", other);
+        jdbcTemplate.update("insert into building_map (building_id, latitude, longitude, source) values (?, 37.0005, 127.0005, 'VWORLD')", other);
+        given(parcelClient.fetchBoundary(org.mockito.ArgumentMatchers.anyString())).willReturn(Optional.empty());
+        given(parcelClient.fetchBoundary("0000000000100010009")).willReturn(Optional.of(ParcelUnionTest.square(127.0, 37.0)));
+
+        parcelRunner.run();
+
         assertThat(jdbcTemplate.queryForObject(
-                "select boundary_source from building_map where building_id = ?", String.class, buildingId))
-                .isEqualTo("VWORLD_PARCEL");
+                "select boundary is not null from building_map where building_id = ?", Boolean.class, other)).isTrue();
     }
 }

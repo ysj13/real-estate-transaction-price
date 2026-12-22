@@ -27,18 +27,6 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
     String findBoundaryByBuildingId(@Param("buildingId") Long buildingId);
 
     /**
-     * 한 시군구와 그 안의 법정동 경계. 지역 코드가 시군구 코드로 시작하는 것을 모두 찾는다.
-     * region_boundary 는 엔티티 없이 이 쿼리로만 읽는다.
-     */
-    @Query(nativeQuery = true, value = """
-            select r.code as "code", r.level as "level", r.name as "name", cast(r.boundary as text) as "boundary"
-            from region_boundary r
-            where r.code like concat(:sigunguCode, '%')
-            order by r.code
-            """)
-    List<RegionBoundaryRow> findRegionBoundariesBySigungu(@Param("sigunguCode") String sigunguCode);
-
-    /**
      * 법정동별 단지 수와 좌표 합. 좌표가 있는 단지만 센다. 시군구·시도 요약은 이 결과를 더해서 만든다.
      * 가격은 findDongAreaBands 로 따로 구한다.
      */
@@ -132,16 +120,5 @@ public interface BuildingMapRepository extends JpaRepository<BuildingMap, Long> 
         BigDecimal getLatitudeSum();
 
         BigDecimal getLongitudeSum();
-    }
-
-    /** findRegionBoundariesBySigungu 의 한 줄. */
-    interface RegionBoundaryRow {
-        String getCode();
-
-        String getLevel();
-
-        String getName();
-
-        String getBoundary();
     }
 }

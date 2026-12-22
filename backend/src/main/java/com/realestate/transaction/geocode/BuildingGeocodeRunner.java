@@ -131,7 +131,7 @@ public class BuildingGeocodeRunner {
             if (processed % 500 == 0) {
                 log.info("좌표 수집 {} / {}", processed, targets.size());
             }
-            if (!sleep(INTERVAL_MILLIS)) {
+            if (!SingleRun.sleep(INTERVAL_MILLIS)) {
                 stopReason = "실행 스레드가 중단되어 멈춤";
                 break;
             }
@@ -173,7 +173,7 @@ public class BuildingGeocodeRunner {
                 throw e;
             } catch (VworldApiException e) {
                 last = e;
-                if (attempt < MAX_ATTEMPTS && !sleep(RETRY_WAIT_MILLIS * attempt)) {
+                if (attempt < MAX_ATTEMPTS && !SingleRun.sleep(RETRY_WAIT_MILLIS * attempt)) {
                     break;
                 }
             }
@@ -193,16 +193,6 @@ public class BuildingGeocodeRunner {
         Progress current = progress;
         return new Progress(current.total(), current.processed(), current.foundParcel(), current.foundRoad(),
                 current.notFound(), current.failed(), stopReason);
-    }
-
-    private static boolean sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @PreDestroy

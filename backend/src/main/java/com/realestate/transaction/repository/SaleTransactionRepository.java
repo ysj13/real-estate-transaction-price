@@ -25,35 +25,6 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             """)
     List<BigDecimal> findDistinctAreasByBuildingId(@Param("buildingId") Long buildingId);
 
-    /**
-     * 한 건물의 월별·전용면적별 평균 거래가. 해제된 거래는 뺀다.
-     * dealYearMonth 는 수집할 때 요청한 계약년월이라 계약일의 연월과 같다.
-     */
-    @Query("""
-            select s.dealYearMonth as dealYearMonth, s.exclusiveArea as exclusiveArea,
-                   avg(s.dealAmount) as avgAmount, count(s) as dealCount
-            from SaleTransaction s
-            where s.building.id = :buildingId and s.canceled = false and s.exclusiveArea is not null
-            group by s.dealYearMonth, s.exclusiveArea
-            order by s.dealYearMonth, s.exclusiveArea
-            """)
-    List<MonthlyPriceRow> findMonthlyPrices(@Param("buildingId") Long buildingId);
-
-    /**
-     * 한 법정동 건물들의 가장 최근 거래 1건씩. 해제된 거래는 뺀다. 같은 날이면 나중에 저장된 것.
-     * DISTINCT ON 을 쓰는 PostgreSQL 전용 쿼리다.
-     */
-    @Query(nativeQuery = true, value = """
-            select distinct on (s.building_id)
-                   s.building_id as "buildingId", s.deal_amount as "dealAmount",
-                   s.deal_date as "dealDate", s.exclusive_area as "exclusiveArea"
-            from sale_transaction s
-            join building b on b.id = s.building_id
-            where b.sigungu_code = :sigunguCode and b.legal_dong_name = :legalDongName and not s.is_canceled
-            order by s.building_id, s.deal_date desc, s.id desc
-            """)
-    List<LatestTradeRow> findLatestTradesByDong(@Param("sigunguCode") String sigunguCode, @Param("legalDongName") String legalDongName);
-
     /** 주어진 건물들의 가장 최근 거래 1건씩. 해제된 거래는 뺀다. 같은 날이면 나중에 저장된 것. 목록이 비어 있으면 부르지 않는다. */
     @Query(nativeQuery = true, value = """
             select distinct on (s.building_id)
@@ -103,7 +74,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
         Long getLastDealCount();
     }
 
-    /** findLatestTradesByDong, findLatestTradesByBuildingIds 의 한 줄. */
+    /** findLatestTradesByBuildingIds 의 한 줄. */
     interface LatestTradeRow {
         Long getBuildingId();
 
@@ -112,16 +83,5 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
         LocalDate getDealDate();
 
         BigDecimal getExclusiveArea();
-    }
-
-    /** findMonthlyPrices 의 한 줄. 별칭 이름과 getter 이름이 맞아야 한다. */
-    interface MonthlyPriceRow {
-        String getDealYearMonth();
-
-        BigDecimal getExclusiveArea();
-
-        Double getAvgAmount();
-
-        Long getDealCount();
     }
 }

@@ -100,7 +100,7 @@ public class KaptRunner {
                     log.warn("K-apt 단지 목록 받기 실패 (시군구 {}, {}번째 바퀴): {}", sigunguCode, round, e.getMessage());
                 }
                 progress = new Progress(total, processed, total - processed, null);
-                if (!sleep(INTERVAL_MILLIS)) {
+                if (!SingleRun.sleep(INTERVAL_MILLIS)) {
                     stopReason = "실행 스레드가 중단되어 멈춤";
                     break rounds;
                 }
@@ -127,22 +127,12 @@ public class KaptRunner {
                 throw e;
             } catch (KaptApiException e) {
                 last = e;
-                if (attempt < MAX_ATTEMPTS && !sleep(RETRY_WAIT_MILLIS)) {
+                if (attempt < MAX_ATTEMPTS && !SingleRun.sleep(RETRY_WAIT_MILLIS)) {
                     break;
                 }
             }
         }
         throw last;
-    }
-
-    private static boolean sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @PreDestroy

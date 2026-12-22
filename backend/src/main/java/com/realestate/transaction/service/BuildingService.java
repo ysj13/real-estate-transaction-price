@@ -4,11 +4,7 @@ import com.realestate.transaction.domain.Building;
 import com.realestate.transaction.domain.BuildingMap;
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
-import com.realestate.transaction.dto.BuildingSummaryResponse;
-import com.realestate.transaction.dto.DongResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
-import com.realestate.transaction.dto.MonthlyPriceResponse;
-import com.realestate.transaction.dto.RegionBoundaryResponse;
 import com.realestate.transaction.dto.RegionSummaryResponse;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.dto.TradeResponse;
@@ -45,34 +41,8 @@ public class BuildingService {
     private final SaleTransactionRepository saleTransactionRepository;
     private final BuildingMapRepository buildingMapRepository;
 
-    // 일단 지금은 강남구만
-    private static final String GANGNAM_SIGUNGU_CODE = "11680";
-
     /** 거래 목록 한 번에 돌려주는 최대 건수 */
     private static final int MAX_TRADE_LIMIT = 1000;
-
-    /** 단지가 있는 법정동과 동별 단지 수를 조회한다. 가나다순(유니코드 순서). */
-    public List<DongResponse> findDongs() {
-        return buildingRepository.countBySigunguCodeGroupByLegalDongName(GANGNAM_SIGUNGU_CODE)
-                .stream()
-                .map(DongResponse::from)
-                .sorted(Comparator.comparing(DongResponse::legalDongName))
-                .toList();
-    }
-
-    /** 읍면동 이름으로 단지 목록을 조회한다. 이름 가나다순이고, 단지마다 해제되지 않은 최근 거래 1건을 붙인다. */
-    public List<BuildingSummaryResponse> findBuildings(String legalDongName) {
-        List<Building> buildings = buildingRepository.findBySigunguCodeAndLegalDongName(GANGNAM_SIGUNGU_CODE, legalDongName);
-        Map<Long, LatestTradeRow> latestByBuilding = saleTransactionRepository
-                .findLatestTradesByDong(GANGNAM_SIGUNGU_CODE, legalDongName)
-                .stream()
-                .collect(Collectors.toMap(LatestTradeRow::getBuildingId, Function.identity()));
-
-        return buildings.stream()
-                .sorted(Comparator.comparing(Building::getName))
-                .map(building -> BuildingSummaryResponse.of(building, latestByBuilding.get(building.getId())))
-                .toList();
-    }
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 단지를 돌려주고,
@@ -223,14 +193,6 @@ public class BuildingService {
         return new BuildingBoundaryResponse(id, buildingMapRepository.findBoundaryByBuildingId(id));
     }
 
-    /** 지도 강조선에 쓸 지역 경계. 지금은 강남구와 그 법정동. */
-    public List<RegionBoundaryResponse> findRegionBoundaries() {
-        return buildingMapRepository.findRegionBoundariesBySigungu(GANGNAM_SIGUNGU_CODE)
-                .stream()
-                .map(RegionBoundaryResponse::from)
-                .toList();
-    }
-
     /** 단지 상세정보를 조회한다. 전용면적 목록은 실거래에서 모은다. */
     public BuildingDetailResponse findBuildingDetail(Long id) {
         Building building = buildingRepository.findById(id)
@@ -257,16 +219,6 @@ public class BuildingService {
         return saleTransactionRepository.findByBuildingIdOrderByDealDateDescIdDesc(id, PageRequest.of(0, size))
                 .stream()
                 .map(TradeResponse::from)
-                .toList();
-    }
-
-    /** 단지의 월별·전용면적별 평균 거래가를 조회한다. 해제된 거래는 뺀다. */
-    public List<MonthlyPriceResponse> findMonthlyPrices(Long id) {
-        checkBuildingExists(id);
-
-        return saleTransactionRepository.findMonthlyPrices(id)
-                .stream()
-                .map(MonthlyPriceResponse::from)
                 .toList();
     }
 

@@ -11,13 +11,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * 부속지번이 있는 단지의 경계를 필지 여러 개로 다시 만든다. building_parcel 은 부속지번 적재가 채워 둔다.
+ * 단지의 필지 경계를 받아 단지 경계(building_map.boundary)를 만든다. 단지 경계를 고치는 곳은 여기 하나뿐이다.
  * <ol>
- *   <li>대표 지번 필지는 이미 받아 둔 단지 경계(building_map.boundary, 출처 VWORLD_PARCEL)를 옮겨 쓴다.</li>
+ *   <li>단지의 대표 지번 필지를 building_parcel 에 넣는다 (부속지번은 부속지번 적재가 넣어 둔다).</li>
  *   <li>아직 찾아보지 않은 필지를 연속지적도에서 받는다. 없는 필지는 찾아봤다고만 적어 다시 부르지 않는다.</li>
- *   <li>단지마다 필지 경계를 합쳐 building_map.boundary 에 넣는다 (출처 VWORLD_PARCELS).
- *       마커에서 1km 넘게 떨어진 필지는 뺀다. 경계가 있는 필지가 하나뿐인 단지는 그대로 둔다.</li>
+ *   <li>단지마다 필지 경계를 합쳐 단지 경계로 넣는다. 마커에서 1km 넘게 떨어진 필지는 뺀다.
+ *       합칠 필지가 둘이 안 되면 대표 지번 필지의 경계를 그대로 쓴다.</li>
  * </ol>
+ * 좌표가 없는 단지(building_map 행이 없는 단지)는 경계를 넣을 곳이 없어 필지만 받아 둔다.
  * 한 번에 하나만 돈다. 하루 호출 한도에 걸리면 받은 것까지만 합치고 멈추며, 다시 시작하면 남은 필지부터 이어서 한다.
  */
 @Slf4j
@@ -25,7 +26,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ParcelBoundaryRunner {
 
-    static final String SOURCE = "VWORLD_PARCELS";
     /** 마커에서 이보다 먼 필지는 단지 경계에 넣지 않는다 (m) */
     static final double MAX_DISTANCE_METERS = 1_000;
     private static final int MAX_ATTEMPTS = 3;
@@ -38,10 +38,6 @@ public class ParcelBoundaryRunner {
 
     private final SingleRun job = new SingleRun("parcel-boundary-runner");
     private volatile Progress progress = new Progress(null, 0, 0, 0, 0, 0, 0, null);
-
-    /** 경계를 받을 필지 하나. */
-    record Target(long id, String pnu) {
-    }
 
     /**
      * 마지막(또는 지금) 실행의 진행 상황.
@@ -91,9 +87,10 @@ public class ParcelBoundaryRunner {
     }
 
     void run() {
-        copyMainParcels();
-        List<Target> targets = jdbcTemplate.query("select id, pnu from building_parcel where not checked order by id",
-                (rs, rowNum) -> new Target(rs.getLong("id"), rs.getString("pnu")));
+        addMainParcels();
+        // 한 필지를 여러 단지가 같이 쓰기도 해서 PNU 로 한 번만 받는다
+        List<String> targets = jdbcTemplate.queryForList(
+                "select distinct pnu from building_parcel where not checked order by pnu", String.class);
         int processed = 0;
         int found = 0;
         int notFound = 0;
@@ -101,13 +98,13 @@ public class ParcelBoundaryRunner {
         String stopReason = "끝까지 처리함";
         progress = new Progress("필지 경계 받는 중", targets.size(), 0, 0, 0, 0, 0, null);
 
-        for (Target target : targets) {
+        for (String pnu : targets) {
             if (job.stopRequested()) {
                 stopReason = "중지 요청으로 멈춤";
                 break;
             }
             try {
-                if (collect(target)) {
+                if (collect(pnu)) {
                     found++;
                 } else {
                     notFound++;
@@ -118,14 +115,14 @@ public class ParcelBoundaryRunner {
                 break;
             } catch (RuntimeException e) {
                 failed++;
-                log.warn("필지 경계 받기 실패 (PNU {}): {}", target.pnu(), e.getMessage());
+                log.warn("필지 경계 받기 실패 (PNU {}): {}", pnu, e.getMessage());
             }
             processed++;
             progress = new Progress("필지 경계 받는 중", targets.size(), processed, found, notFound, failed, 0, null);
             if (processed % 1000 == 0) {
                 log.info("필지 경계 수집 {} / {}", processed, targets.size());
             }
-            if (!sleep(INTERVAL_MILLIS)) {
+            if (!SingleRun.sleep(INTERVAL_MILLIS)) {
                 stopReason = "실행 스레드가 중단되어 멈춤";
                 break;
             }
@@ -134,19 +131,16 @@ public class ParcelBoundaryRunner {
         progress = new Progress("단지 경계로 합치는 중", targets.size(), processed, found, notFound, failed, 0, null);
         int merged = mergeAll();
         progress = new Progress(null, targets.size(), processed, found, notFound, failed, merged, stopReason);
-        log.info("필지 경계 수집 끝: 받은 필지 {}, 없는 필지 {}, 실패 {}, 다시 만든 단지 경계 {}", found, notFound, failed, merged);
+        log.info("필지 경계 수집 끝: 받은 필지 {}, 없는 필지 {}, 실패 {}, 바뀐 단지 경계 {}", found, notFound, failed, merged);
     }
 
-    /** 대표 지번 필지는 새로 받지 않고, 단지 경계로 받아 둔 것을 옮긴다. */
-    void copyMainParcels() {
+    /** 단지의 대표 지번 필지가 building_parcel 에 없으면 넣는다. */
+    void addMainParcels() {
         jdbcTemplate.update("""
-                update building_parcel p set boundary = m.boundary, checked = true
-                from building_map m, building_address a
-                where m.building_id = p.building_id and a.building_id = p.building_id
-                  and a.is_main and a.pnu = p.pnu
-                  and m.boundary is not null and m.boundary_source = ?
-                  and p.boundary is null
-                """, BuildingBoundaryRunner.SOURCE);
+                insert into building_parcel (building_id, pnu)
+                select building_id, pnu from building_address where is_main and pnu is not null
+                on conflict (building_id, pnu) do nothing
+                """);
     }
 
     /**
@@ -154,15 +148,25 @@ public class ParcelBoundaryRunner {
      *
      * @return 받아서 저장했으면 true, 연속지적도에 없으면 false
      */
-    boolean collect(Target target) {
-        Optional<String> boundary = fetchWithRetry(target.pnu());
-        jdbcTemplate.update("update building_parcel set boundary = cast(? as jsonb), checked = true where id = ?",
-                boundary.orElse(null), target.id());
+    boolean collect(String pnu) {
+        Optional<String> boundary = fetchWithRetry(pnu);
+        jdbcTemplate.update("update building_parcel set boundary = cast(? as jsonb), checked = true where pnu = ? and not checked",
+                boundary.orElse(null), pnu);
         return boundary.isPresent();
     }
 
-    /** @return 경계를 다시 만든 단지 수 */
+    /** @return 경계가 바뀐 단지 수 */
     int mergeAll() {
+        // 경계가 있는 필지가 둘이 안 되는 단지는 대표 지번 필지의 경계가 곧 단지 경계다
+        int changed = jdbcTemplate.update("""
+                update building_map m set boundary = p.boundary
+                from building_address a
+                join building_parcel p on p.building_id = a.building_id and p.pnu = a.pnu
+                where a.building_id = m.building_id and a.is_main
+                  and p.boundary is not null and m.boundary is distinct from p.boundary
+                  and (select count(*) from building_parcel x
+                       where x.building_id = m.building_id and x.boundary is not null) < 2
+                """);
         List<Long> buildingIds = jdbcTemplate.queryForList("""
                 select p.building_id
                 from building_parcel p
@@ -172,23 +176,22 @@ public class ParcelBoundaryRunner {
                 having count(*) > 1
                 order by p.building_id
                 """, Long.class);
-        int merged = 0;
         for (Long buildingId : buildingIds) {
             try {
                 if (merge(buildingId)) {
-                    merged++;
+                    changed++;
                 }
             } catch (RuntimeException e) {
                 log.warn("단지 경계 합치기 실패 (건물 {}): {}", buildingId, e.getMessage());
             }
         }
-        return merged;
+        return changed;
     }
 
     /**
      * 단지 하나의 필지 경계를 합쳐 단지 경계로 넣는다.
      *
-     * @return 넣었으면 true, 합칠 필지가 둘 미만이면 false
+     * @return 단지 경계가 바뀌었으면 true
      */
     boolean merge(long buildingId) {
         double[] marker = jdbcTemplate.queryForObject("select latitude, longitude from building_map where building_id = ?",
@@ -202,16 +205,22 @@ public class ParcelBoundaryRunner {
                 near.add(boundary);
             }
         }
-        if (near.size() < 2) {
-            return false;
-        }
-        String union = ParcelUnion.union(near);
+        String union = near.size() < 2 ? null : ParcelUnion.union(near);
         if (union == null) {
-            return false;
+            // 합칠 것이 없으면 대표 지번 필지의 경계를 쓴다. 대표 지번 경계도 없으면 그대로 둔다
+            union = jdbcTemplate.query("""
+                    select p.boundary::text from building_address a
+                    join building_parcel p on p.building_id = a.building_id and p.pnu = a.pnu
+                    where a.building_id = ? and a.is_main and p.boundary is not null
+                    """, rs -> rs.next() ? rs.getString(1) : null, buildingId);
+            if (union == null) {
+                return false;
+            }
         }
-        jdbcTemplate.update("update building_map set boundary = cast(? as jsonb), boundary_source = ? where building_id = ?",
-                union, SOURCE, buildingId);
-        return true;
+        return jdbcTemplate.update("""
+                update building_map set boundary = cast(? as jsonb)
+                where building_id = ? and boundary is distinct from cast(? as jsonb)
+                """, union, buildingId, union) > 0;
     }
 
     private Optional<String> fetchWithRetry(String pnu) {
@@ -223,22 +232,12 @@ public class ParcelBoundaryRunner {
                 throw e;
             } catch (VworldApiException e) {
                 last = e;
-                if (attempt < MAX_ATTEMPTS && !sleep(RETRY_WAIT_MILLIS * attempt)) {
+                if (attempt < MAX_ATTEMPTS && !SingleRun.sleep(RETRY_WAIT_MILLIS * attempt)) {
                     break;
                 }
             }
         }
         throw last;
-    }
-
-    private static boolean sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @PreDestroy

@@ -146,10 +146,5 @@
 .map-screen .mk.sel { background: var(--text); }
 .map-screen .mk.sel::after { border-top-color: var(--text); }
 .map-screen .mk.sel b { font-size: 16px; }
-/* index.css 의 같은 이름 규칙(.card, .filters)이 섞이지 않게 되돌린다 */
-.map-screen .card { padding: 0; border: 0; margin: 0; }
-.map-screen .filters { margin: 0; flex-wrap: nowrap; justify-content: flex-start; }
-.map-screen .pop.card { padding: 6px; }
-.map-screen .pop.card.slider-pop { padding: 16px 18px 14px; }
 .map-screen .dk.none { background: #8b929c; }
 .map-screen .dk.none::after { border-top-color: #8b929c; }

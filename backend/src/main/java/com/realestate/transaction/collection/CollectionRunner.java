@@ -123,7 +123,7 @@ public class CollectionRunner {
             if (done % 100 == 0) {
                 log.info("수집 작업 {}개 처리 (방금: {} {})", done, job.sigunguCode(), job.dealYearMonth());
             }
-            if (!sleep(JOB_INTERVAL_MILLIS)) {
+            if (!SingleRun.sleep(JOB_INTERVAL_MILLIS)) {
                 return "실행 스레드가 중단되어 멈춤 (이번 실행에서 " + done + "개 처리)";
             }
         }
@@ -139,7 +139,7 @@ public class CollectionRunner {
                 throw e; // 다시 해도 소용없다
             } catch (RuntimeException e) {
                 last = e;
-                if (attempt < MAX_ATTEMPTS && !sleep(RETRY_WAIT_MILLIS * (1L << (attempt - 1)))) {
+                if (attempt < MAX_ATTEMPTS && !SingleRun.sleep(RETRY_WAIT_MILLIS * (1L << (attempt - 1)))) {
                     break;
                 }
             }
@@ -150,17 +150,6 @@ public class CollectionRunner {
     private static String messageOf(RuntimeException e) {
         String message = e.getClass().getSimpleName() + ": " + e.getMessage();
         return message.length() > ERROR_MESSAGE_MAX_LENGTH ? message.substring(0, ERROR_MESSAGE_MAX_LENGTH) : message;
-    }
-
-    /** @return 끝까지 쉬었으면 true, 중간에 스레드가 중단되면 false */
-    private static boolean sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-            return true;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
     }
 
     @PreDestroy

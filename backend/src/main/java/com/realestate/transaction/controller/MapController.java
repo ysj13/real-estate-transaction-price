@@ -2,7 +2,6 @@ package com.realestate.transaction.controller;
 
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
-import com.realestate.transaction.dto.RegionBoundaryResponse;
 import com.realestate.transaction.dto.RegionSummaryResponse;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.service.BuildingService;
@@ -52,12 +51,6 @@ public class MapController {
     @GetMapping("/region-summaries")
     public List<RegionSummaryResponse> getRegionSummaries(@RequestParam("unit") RegionUnit unit) {
         return buildingService.findRegionSummaries(unit);
-    }
-
-    /** 누른 지역을 선으로 강조할 때 쓰는 경계. 지금은 강남구와 그 법정동. */
-    @GetMapping("/regions")
-    public List<RegionBoundaryResponse> getRegionBoundaries() {
-        return buildingService.findRegionBoundaries();
     }
 
     /** 누른 단지를 선으로 강조할 때 쓰는 경계. 경계가 없으면 boundary 가 null. */
