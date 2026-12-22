@@ -19,7 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 원본(raw.api_response)을 읽어 서비스 테이블에 반영한다. 수집의 세 번째 단계다.
  * <ul>
  *   <li>처음 보는 단지 코드(aptSeq)면 건물, 단지 코드, 주소를 한 벌 만든다. 초기 적재에서는 단지 코드 1개가 건물 1개다.</li>
- *   <li>이미 있는 단지 코드면 건물은 건드리지 않는다 (건축물대장 등으로 채운 값을 덮어쓰지 않으려고).</li>
+ *   <li>이미 있는 단지 코드면 건물은 건드리지 않는다 (건축물대장 등으로 채운 값을 덮어쓰지 않으려고).
+ *       다만 건물의 시군구가 거래가 더 많은 시군구와 다르면 그쪽으로 옮긴다.</li>
  *   <li>거래는 고유 번호가 없어서 시군구 + 계약월 단위로 지우고 다시 넣는다.</li>
  * </ul>
  * 거래가 많아 JPA 대신 JdbcTemplate 묶음 저장을 쓴다.
@@ -74,7 +75,58 @@ public class TradeApplyService {
                 "delete from sale_transaction where sigungu_code = ? and deal_year_month = ? and housing_type = ?",
                 sigunguCode, dealYearMonth, HOUSING_TYPE);
         insertSales(sigunguCode, dealYearMonth, sales, sources);
+        moveToMajorityRegion(sigunguCode, seeds);
         return sales.size();
+    }
+
+    /**
+     * 원본에는 한 단지의 거래가 옆 시군구 코드로 몇 건 섞여 오는 일이 있다 (서울에서 5개 단지).
+     * 그런 거래를 먼저 받으면 건물이 틀린 시군구로 만들어지므로, 이 시군구의 거래가 건물에 적힌 시군구의 거래보다
+     * 많아지면 건물의 지역·지번·주소를 이 시군구의 값으로 바꾼다.
+     * 필지 번호가 바뀌면 옛 필지로 찾은 좌표·필지·대장·평형·K-apt 연결은 남의 땅 것이므로 지운다.
+     * 좌표와 경계는 다음 수집 때, 대장과 K-apt 값은 다음 파일 적재 때 다시 채워진다.
+     */
+    private void moveToMajorityRegion(String sigunguCode, Map<String, BuildingSeed> seeds) {
+        if (seeds.isEmpty()) {
+            return;
+        }
+        Map<String, Long> moved = new HashMap<>();
+        jdbcTemplate.query("""
+                select t.source_seq, b.id
+                from trade_source t
+                join building b on b.id = t.building_id
+                where t.housing_type = ? and t.source_seq = any(?) and b.sigungu_code <> ?
+                  and (select count(*) from sale_transaction s where s.building_id = b.id and s.sigungu_code = ?)
+                    > (select count(*) from sale_transaction s where s.building_id = b.id and s.sigungu_code = b.sigungu_code)
+                """,
+                ps -> {
+                    ps.setString(1, HOUSING_TYPE);
+                    ps.setArray(2, ps.getConnection().createArrayOf("varchar", seeds.keySet().toArray()));
+                    ps.setString(3, sigunguCode);
+                    ps.setString(4, sigunguCode);
+                },
+                rs -> {
+                    moved.put(rs.getString("source_seq"), rs.getLong("id"));
+                });
+        moved.forEach((sourceSeq, buildingId) -> {
+            BuildingSeed seed = seeds.get(sourceSeq);
+            jdbcTemplate.update("""
+                    update building set sigungu_code = ?, legal_dong_code = ?, legal_dong_name = ?, jibun = ?, road_address = ?
+                    where id = ?
+                    """, seed.sigunguCode(), seed.legalDongCode(), seed.legalDongName(), seed.jibun(), seed.roadAddress(),
+                    buildingId);
+            int addressChanged = jdbcTemplate.update("""
+                    update building_address set road_key = ?, road_name = ?, pnu = ?
+                    where building_id = ? and is_main and pnu is distinct from ?
+                    """, seed.roadKey(), seed.roadName(), seed.pnu(), buildingId, seed.pnu());
+            if (addressChanged > 0) {
+                jdbcTemplate.update("delete from building_map where building_id = ?", buildingId);
+                jdbcTemplate.update("delete from building_parcel where building_id = ?", buildingId);
+                jdbcTemplate.update("delete from building_register where building_id = ?", buildingId);
+                jdbcTemplate.update("delete from building_area_type where building_id = ?", buildingId);
+                jdbcTemplate.update("update kapt_complex set building_id = null where building_id = ?", buildingId);
+            }
+        });
     }
 
     private Map<String, SourceRef> findSources(List<String> sourceSeqs) {

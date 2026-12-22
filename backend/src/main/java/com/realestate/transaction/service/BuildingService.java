@@ -197,11 +197,34 @@ public class BuildingService {
         List<BuildingDetailResponse.AreaType> areaTypes = buildingRepository.findAreaTypes(id).stream()
                 .map(row -> new BuildingDetailResponse.AreaType(row.getExclusiveArea(), row.getSupplyArea(), row.getHouseholdCount()))
                 .toList();
+        if (!matchesTrades(areaTypes, exclusiveAreas, building.getHouseholdCount())) {
+            areaTypes = List.of();
+        }
 
         BuildingMap map = buildingMapRepository.findById(id).orElse(null);
 
         return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes,
                 map == null ? null : map.getLatitude(), map == null ? null : map.getLongitude());
+    }
+
+    /**
+     * 대장의 평형을 실거래 전용면적에 붙여 보여 줄 만한지.
+     * 오래된 단지는 대장의 전용면적이 실거래와 전혀 다르게 적혀 있어서 (은마는 실거래 76·84㎡, 대장 92~108㎡),
+     * 1㎡ 안에서 맞는 평형이 몇 세대뿐인 자투리 줄만 남는다. 그대로 보여 주면 4,424세대 단지의 76㎡ 가 14세대로 나온다.
+     * 실거래 면적에 맞는 평형의 세대수 합이 단지 세대수의 절반이 안 되면 맞지 않는 것으로 본다.
+     * 단지 세대수를 모르면 견줄 수 없으므로 그대로 둔다.
+     */
+    static boolean matchesTrades(List<BuildingDetailResponse.AreaType> areaTypes, List<BigDecimal> exclusiveAreas,
+                                 Integer householdCount) {
+        if (householdCount == null || areaTypes.isEmpty()) {
+            return true;
+        }
+        long matched = areaTypes.stream()
+                .filter(type -> exclusiveAreas.stream().anyMatch(
+                        area -> area.subtract(type.exclusiveArea()).abs().compareTo(BigDecimal.ONE) < 0))
+                .mapToLong(BuildingDetailResponse.AreaType::householdCount)
+                .sum();
+        return matched * 2 >= householdCount;
     }
 
     /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~1000 으로 맞춘다. */

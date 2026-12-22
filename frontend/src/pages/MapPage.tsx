@@ -123,8 +123,9 @@ export function MapPage() {
   const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
 
   const [params, setParams] = useSearchParams()
-  const selectedId = params.get('building') ? Number(params.get('building')) : null
-  const selectedArea = params.get('area') ? Number(params.get('area')) : null
+  // 주소에 숫자가 아닌 값이 들어오면 고르지 않은 것으로 본다
+  const selectedId = /^\d+$/.test(params.get('building') ?? '') ? Number(params.get('building')) : null
+  const selectedArea = Number(params.get('area')) > 0 ? Number(params.get('area')) : null
 
   const [pyLo, setPyLo] = useState(0)
   const [pyHi, setPyHi] = useState(PY_MAX)

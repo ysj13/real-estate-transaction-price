@@ -124,10 +124,11 @@ final class RegisterRows {
     /**
      * 시군구 코드 5자리, 법정동 코드 5자리, 대지 구분(0 대지, 1 산, 2 블록), 번 4자리, 지 4자리로 PNU 를 만든다.
      * PNU 의 11번째 자리는 대지 구분에 1을 더한 값이다. 모양이 맞지 않으면 null.
+     * 대지 구분이 9 인 줄은 1을 더하면 숫자가 아니게 되므로 버린다.
      */
     static String pnuOf(String sigunguCode, String legalDongCode, String landType, String bun, String ji) {
         if (sigunguCode.length() != 5 || legalDongCode.length() != 5 || landType.length() != 1
-                || !Character.isDigit(landType.charAt(0)) || bun.length() != 4 || ji.length() != 4) {
+                || landType.charAt(0) < '0' || landType.charAt(0) > '8' || bun.length() != 4 || ji.length() != 4) {
             return null;
         }
         return sigunguCode + legalDongCode + (char) (landType.charAt(0) + 1) + bun + ji;

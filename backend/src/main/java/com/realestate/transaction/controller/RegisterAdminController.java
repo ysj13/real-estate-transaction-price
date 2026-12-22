@@ -92,7 +92,7 @@ public class RegisterAdminController {
 
     /**
      * 폴더의 부속지번(attached-jibun.zip)으로 단지의 나머지 필지를 building_parcel 에 넣는다.
-     * 필지 경계를 받아 단지 경계로 합치는 일은 /api/admin/boundary/parcels/run 이 한다.
+     * 필지 경계를 받아 단지 경계로 합치는 일은 /api/admin/boundary/run 이 한다.
      * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
      */
     @PostMapping("/attached-jibun/load")

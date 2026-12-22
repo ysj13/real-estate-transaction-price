@@ -60,6 +60,11 @@ class RegisterRowsTest {
     }
 
     @Test
+    void 대지_구분이_9인_줄은_PNU를_만들지_않는다() {
+        assertThat(RegisterRows.pnuOf("11215", "10400", "9", "0119", "0000")).isNull();
+    }
+
+    @Test
     void 없는_날짜와_자리수를_넘는_비율은_비운다() {
         assertThat(RegisterRows.date("19930000")).isNull();
         assertThat(RegisterRows.date(" ")).isNull();

@@ -29,6 +29,11 @@ class AreaTypeSummaryTest {
     }
 
     @Test
+    void 주택_한_호로_볼_수_없는_전용면적은_세지_않는다() {
+        assertThat(AreaTypeSummary.of(List.of(new double[] {0.06, 0}, new double[] {84978, 0}))).isEmpty();
+    }
+
+    @Test
     void 주거공용을_가려내지_못했으면_공급면적을_비운다() {
         List<AreaType> types = AreaTypeSummary.of(List.of(
                 new double[] {84.0, 0},

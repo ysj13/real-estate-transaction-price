@@ -89,6 +89,42 @@ class TradeApplyServiceTest {
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isZero();
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void 옆_시군구_코드로_먼저_만들어진_건물은_거래가_더_많은_시군구로_옮긴다() {
+        // 옆 시군구(00001) 응답에 한 건이 섞여 와서 건물이 그쪽으로 만들어진 상황
+        List<AptTradeItem> strayed = testItems().subList(0, 1).stream()
+                .map(item -> {
+                    Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
+                    fields.put("sggCd", "00001");
+                    return jsonMapper.convertValue(fields, AptTradeItem.class);
+                })
+                .toList();
+        rawStore.replace(TradeCollectService.SOURCE, "00001-202609",
+                strayed.stream().map(jsonMapper::writeValueAsString).toList());
+        tradeApplyService.apply("00001", "202609");
+        String sourceSeq = strayed.getFirst().aptSeq();
+        Long buildingId = jdbcTemplate.queryForObject(
+                "select building_id from trade_source where source_seq = ?", Long.class, sourceSeq);
+        jdbcTemplate.update("insert into building_map (building_id, latitude, longitude, source) values (?, 37.5, 127.0, 'VWORLD_PARCEL')",
+                buildingId);
+        assertThat(sigunguOf(buildingId)).isEqualTo("00001");
+
+        // 제 시군구에서 같은 단지 거래가 두 건 온다
+        AptTradeItem own = testItems().getFirst();
+        saveRaw(List.of(own, own));
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(sigunguOf(buildingId)).isEqualTo(own.sggCd());
+        assertThat(jdbcTemplate.queryForObject("select pnu from building_address where building_id = ?", String.class, buildingId))
+                .startsWith(own.sggCd());
+        assertThat(countOf("building_map where building_id = " + buildingId)).isZero();
+    }
+
+    private String sigunguOf(Long buildingId) {
+        return jdbcTemplate.queryForObject("select sigungu_code from building where id = ?", String.class, buildingId);
+    }
+
     private void saveRaw(List<AptTradeItem> items) {
         rawStore.replace(TradeCollectService.SOURCE, REQUEST_KEY,
                 items.stream().map(jsonMapper::writeValueAsString).toList());
