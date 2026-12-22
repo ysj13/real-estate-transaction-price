@@ -22,11 +22,8 @@ class SearchControllerTest {
         SearchResponse response = searchController.search("은마");
 
         assertThat(response.buildings()).isNotEmpty().hasSizeLessThanOrEqualTo(10);
-        assertThat(response.buildings()).allSatisfy(building -> {
-            assertThat(building.name().replace(" ", "")).contains("은마");
-            assertThat(building.latitude()).isNotNull();
-            assertThat(building.longitude()).isNotNull();
-        });
+        assertThat(response.buildings()).allSatisfy(building ->
+                assertThat(building.name().replace(" ", "")).contains("은마"));
         assertThat(response.buildings().getFirst().name()).startsWith("은마");
     }
 

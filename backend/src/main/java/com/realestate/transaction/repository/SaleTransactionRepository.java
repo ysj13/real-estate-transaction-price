@@ -16,7 +16,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
     /** 한 건물의 거래에 나온 전용면적을 중복 없이 작은 순으로 조회한다. 해제된 거래도 포함한다. */
     @Query("""
             select distinct s.exclusiveArea from SaleTransaction s
-            where s.building.id = :buildingId and s.exclusiveArea is not null
+            where s.buildingId = :buildingId and s.exclusiveArea is not null
             order by s.exclusiveArea
             """)
     List<BigDecimal> findDistinctAreasByBuildingId(@Param("buildingId") Long buildingId);

@@ -110,9 +110,10 @@ public class BuildingService {
             }
         }
 
+        // 지역 코드 순서로 돌려준다
         return sums.entrySet().stream()
-                .map(entry -> entry.getValue().toResponse(unit, entry.getKey()))
-                .sorted(Comparator.comparing(RegionSummaryResponse::code))
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getValue().toResponse(unit))
                 .toList();
     }
 
@@ -154,14 +155,13 @@ public class BuildingService {
                     .orElse(null);
         }
 
-        private RegionSummaryResponse toResponse(RegionUnit unit, String code) {
+        private RegionSummaryResponse toResponse(RegionUnit unit) {
             BigDecimal count = BigDecimal.valueOf(buildingCount);
             Band band = representative();
             return new RegionSummaryResponse(
-                    unit, code, name,
+                    unit, name,
                     latitudeSum.divide(count, 6, RoundingMode.HALF_UP),
                     longitudeSum.divide(count, 6, RoundingMode.HALF_UP),
-                    buildingCount,
                     band == null ? null : band.area,
                     band == null ? null : band.amountSum.divide(BigDecimal.valueOf(band.pricedCount), 0, RoundingMode.HALF_UP).longValue());
         }
@@ -183,7 +183,7 @@ public class BuildingService {
     public BuildingBoundaryResponse findBuildingBoundary(Long id) {
         checkBuildingExists(id);
 
-        return new BuildingBoundaryResponse(id, buildingMapRepository.findBoundaryByBuildingId(id));
+        return new BuildingBoundaryResponse(buildingMapRepository.findBoundaryByBuildingId(id));
     }
 
     /** 단지 상세정보를 조회한다. 전용면적 목록은 실거래에서 모은다. */

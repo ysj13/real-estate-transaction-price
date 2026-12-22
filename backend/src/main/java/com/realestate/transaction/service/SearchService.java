@@ -68,7 +68,7 @@ public class SearchService {
                 contains, startsWith, "% " + startsWith, MAX_REGIONS);
 
         List<SearchResponse.Building> buildings = jdbcTemplate.query("""
-                select b.id, b.name, t.name as region_name, b.legal_dong_name, m.latitude, m.longitude, b.household_count
+                select b.id, b.name, t.name as region_name, b.legal_dong_name
                 from building b
                 join building_map m on m.building_id = b.id
                 left join collection_target t on t.sigungu_code = b.sigungu_code
@@ -77,8 +77,7 @@ public class SearchService {
                 limit ?
                 """,
                 (rs, rowNum) -> new SearchResponse.Building(rs.getLong("id"), rs.getString("name"), rs.getString("region_name"),
-                        rs.getString("legal_dong_name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"),
-                        (Integer) rs.getObject("household_count")),
+                        rs.getString("legal_dong_name")),
                 contains, startsWith, MAX_BUILDINGS);
 
         return new SearchResponse(regions, buildings);

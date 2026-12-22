@@ -14,7 +14,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * 건물. 화면에 보여 주는 단위로, 아파트는 단지 하나, 오피스텔·빌라·단독은 대개 건물 한 채다.
- * 건물을 찾는 열쇠는 따로 둔다: 실거래가 단지 코드는 {@link TradeSource}, 도로명주소·필지는 {@link BuildingAddress}.
+ * 조회 API 가 읽는 칸만 적는다. 테이블에는 수집이 SQL 로 채우는 칸이 더 있다 (housing_type, legal_dong_code, is_land_leasehold 와 값의 출처 칸들).
+ * 건물을 찾는 열쇠는 trade_source(실거래가 단지 코드), building_address(필지 번호·도로명 키) 테이블에 따로 있고 수집·적재 코드가 SQL 로 쓴다.
  * 컬럼 이름은 필드 이름을 snake_case 로 바꾼 것과 같다 (sigunguCode → sigungu_code).
  */
 @Entity
@@ -27,10 +28,6 @@ public class Building {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 대표 주택 유형. APT 아파트, OFFI 오피스텔, ROW 연립·다세대, DET 단독·다가구 */
-    @Column(nullable = false, length = 20)
-    private String housingType;
-
     /** 건물명. 건축물대장, 없으면 실거래가 단지명 */
     @Column(nullable = false, length = 100)
     private String name;
@@ -42,25 +39,17 @@ public class Building {
     @Column(nullable = false, length = 5)
     private String sigunguCode;
 
-    /** 법정동 코드 10자리 중 뒤 5자리 (읍면동, umdCd). 앞 5자리는 sigunguCode */
-    @Column(nullable = false, length = 5)
-    private String legalDongCode;
-
     /** 법정동 이름 (umdNm) */
     @Column(nullable = false, length = 60)
     private String legalDongName;
 
-    /** 대표 지번 (화면 표시용). 찾는 데는 BuildingAddress.pnu 를 쓴다. */
+    /** 대표 지번 (화면 표시용). 찾는 데는 building_address.pnu 를 쓴다. */
     @Column(length = 20)
     private String jibun;
 
     /** 대표 도로명 주소 (화면 표시용). 예: 통일로18길 34 */
     @Column(length = 100)
     private String roadAddress;
-
-    /** 토지임대부 아파트 여부 (실거래가 landLeaseholdGbn) */
-    @Column(name = "is_land_leasehold", nullable = false)
-    private boolean landLeasehold;
 
     /** 사용승인일. 이 값부터 건폐율까지 여섯 항목은 BuildingInfoResolver 만 고친다. */
     private LocalDate approvedDate;

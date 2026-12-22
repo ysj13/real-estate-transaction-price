@@ -25,7 +25,6 @@ public record SearchResponse(List<Region> regions, List<Building> buildings) {
     /**
      * @param regionName 시도와 시군구 이름 (예: 서울특별시 서초구). 수집 대상에 없는 시군구면 null
      */
-    public record Building(Long id, String name, String regionName, String legalDongName, BigDecimal latitude,
-                           BigDecimal longitude, Integer householdCount) {
+    public record Building(Long id, String name, String regionName, String legalDongName) {
     }
 }

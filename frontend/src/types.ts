@@ -66,11 +66,9 @@ export type RegionUnit = 'SIDO' | 'SIGUNGU' | 'DONG'
  */
 export interface RegionSummary {
   unit: RegionUnit
-  code: string
   name: string
   latitude: number
   longitude: number
-  buildingCount: number
   representativeArea: number | null
   averageAmount: number | null
 }
@@ -83,7 +81,6 @@ export interface Boundary {
 
 /** 단지 경계. 경계가 없으면 boundary 가 null */
 export interface BuildingBoundary {
-  buildingId: number
   boundary: Boundary | null
 }
 
@@ -103,8 +100,5 @@ export interface SearchResult {
     name: string
     regionName: string | null
     legalDongName: string
-    latitude: number
-    longitude: number
-    householdCount: number | null
   }[]
 }

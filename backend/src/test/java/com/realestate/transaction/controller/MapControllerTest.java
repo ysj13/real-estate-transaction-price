@@ -70,7 +70,7 @@ class MapControllerTest {
     }
 
     @Test
-    void 지역_요약은_단위가_커질수록_지역_수가_줄고_단지_수_합은_같다() {
+    void 지역_요약은_단위가_커질수록_지역_수가_준다() {
         List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO);
         List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU);
         List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG);
@@ -78,11 +78,7 @@ class MapControllerTest {
         assertThat(sidos).isNotEmpty();
         assertThat(sigungus).hasSizeGreaterThan(sidos.size());
         assertThat(dongs).hasSizeGreaterThan(sigungus.size());
-        long total = sidos.stream().mapToLong(RegionSummaryResponse::buildingCount).sum();
-        assertThat(sigungus.stream().mapToLong(RegionSummaryResponse::buildingCount).sum()).isEqualTo(total);
-        assertThat(dongs.stream().mapToLong(RegionSummaryResponse::buildingCount).sum()).isEqualTo(total);
-        assertThat(sigungus).extracting(RegionSummaryResponse::code).doesNotHaveDuplicates();
-        assertThat(dongs).extracting(RegionSummaryResponse::code).doesNotHaveDuplicates();
+        assertThat(sidos).extracting(RegionSummaryResponse::name).doesNotHaveDuplicates();
         assertThat(sigungus).allSatisfy(region -> {
             assertThat(region.name()).isNotBlank();
             assertThat(region.latitude()).isBetween(number("33"), number("39"));
