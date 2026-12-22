@@ -4,6 +4,7 @@ import com.realestate.transaction.register.AreaTypeLoader;
 import com.realestate.transaction.register.AttachedJibunLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
+import com.realestate.transaction.register.DongHouseholdFiller;
 import com.realestate.transaction.register.HouseholdReconciler;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.file.Path;
@@ -29,6 +30,7 @@ public class RegisterAdminController {
     private final AreaTypeLoader areaTypeLoader;
     private final AttachedJibunLoader attachedJibunLoader;
     private final HouseholdReconciler householdReconciler;
+    private final DongHouseholdFiller dongHouseholdFiller;
 
     public record StartResponse(boolean started) {
     }
@@ -123,5 +125,18 @@ public class RegisterAdminController {
     @PostMapping("/households/reconcile")
     public HouseholdReconciler.Result reconcileHouseholds() {
         return householdReconciler.reconcile();
+    }
+
+    /**
+     * 한 필지를 여러 단지가 같이 쓸 때, 폴더의 표제부(title.zip) 동별 세대수를 단지별로 나눠 세대수를 채운다.
+     * 정확히 나눠지는 필지만 채운다. 파일을 다 읽을 때까지(1~2분) 응답하지 않는다. 폴더에 파일이 없으면 400.
+     */
+    @PostMapping("/households/fill-by-dong")
+    public DongHouseholdFiller.Result fillHouseholdsByDong(@RequestParam @NotBlank String directory) {
+        try {
+            return dongHouseholdFiller.fill(Path.of(directory));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 }
