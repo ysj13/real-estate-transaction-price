@@ -1,13 +1,11 @@
 package com.realestate.transaction.collection;
 
 import com.realestate.transaction.collection.CollectionJobStore.Job;
+import com.realestate.transaction.job.SingleRun;
 import jakarta.annotation.PreDestroy;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -39,13 +37,7 @@ public class CollectionRunner {
     private final TradeCollectService tradeCollectService;
     private final TradeApplyService tradeApplyService;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "collection-runner");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("collection-runner");
     /** 마지막으로 멈춘 이유. 상태 조회에서 보여 준다. */
     private volatile String lastStopReason;
 
@@ -71,31 +63,24 @@ public class CollectionRunner {
      * @return 새로 시작했으면 true, 이미 돌고 있으면 false
      */
     public boolean start() {
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
         lastStopReason = null;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 lastStopReason = runPendingJobs();
             } catch (RuntimeException e) {
                 log.error("수집 실행기가 예상하지 못한 오류로 멈췄습니다", e);
                 lastStopReason = "예상하지 못한 오류: " + e.getClass().getSimpleName();
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     /** 지금 하는 작업까지만 하고 멈추게 한다. */
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public String lastStopReason() {
@@ -114,7 +99,7 @@ public class CollectionRunner {
         }
         int done = 0;
         while (true) {
-            if (stopRequested) {
+            if (job.stopRequested()) {
                 return "중지 요청으로 멈춤 (이번 실행에서 " + done + "개 처리)";
             }
             Optional<Job> next = jobStore.findNextPending(SOURCE);
@@ -180,7 +165,6 @@ public class CollectionRunner {
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

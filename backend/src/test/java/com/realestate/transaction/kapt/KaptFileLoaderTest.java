@@ -73,4 +73,14 @@ class KaptFileLoaderTest {
         }
         return row.append("</row>").toString();
     }
+
+    @Test
+    void 주소에서_지번을_뽑는다() {
+        assertThat(KaptFileLoader.jibunOf("서울특별시 강남구 개포동 660-4 디에이치퍼스티어아이파크")).isEqualTo("660-4");
+        assertThat(KaptFileLoader.jibunOf("서울특별시 구로구 구로동 1279- 우민늘푸른아파트")).isEqualTo("1279");
+        assertThat(KaptFileLoader.jibunOf("경기도 화성효행구 봉담읍 와우리 237 봉담신일해피트리2차")).isEqualTo("237");
+        assertThat(KaptFileLoader.jibunOf("경기도 양평군 강상면 병산리 산12-3 어느아파트")).isEqualTo("산12-3");
+        assertThat(KaptFileLoader.jibunOf("서울특별시 도봉구 창동 창동삼성")).isNull();
+        assertThat(KaptFileLoader.jibunOf(null)).isNull();
+    }
 }

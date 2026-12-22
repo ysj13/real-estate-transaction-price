@@ -1,12 +1,10 @@
 package com.realestate.transaction.geocode;
 
+import com.realestate.transaction.job.SingleRun;
 import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,13 +36,7 @@ public class ParcelBoundaryRunner {
     private final VworldParcelClient parcelClient;
     private final JdbcTemplate jdbcTemplate;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "parcel-boundary-runner");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("parcel-boundary-runner");
     private volatile Progress progress = new Progress(null, 0, 0, 0, 0, 0, 0, null);
 
     /** 경계를 받을 필지 하나. */
@@ -69,11 +61,7 @@ public class ParcelBoundaryRunner {
 
     /** @return 새로 시작했으면 true, 이미 돌고 있으면 false */
     public boolean start() {
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 run();
             } catch (RuntimeException e) {
@@ -81,19 +69,16 @@ public class ParcelBoundaryRunner {
                 Progress p = progress;
                 progress = new Progress(null, p.total(), p.processed(), p.found(), p.notFound(), p.failed(), p.merged(),
                         "예상하지 못한 오류: " + e.getClass().getSimpleName());
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public Progress progress() {
@@ -117,7 +102,7 @@ public class ParcelBoundaryRunner {
         progress = new Progress("필지 경계 받는 중", targets.size(), 0, 0, 0, 0, 0, null);
 
         for (Target target : targets) {
-            if (stopRequested) {
+            if (job.stopRequested()) {
                 stopReason = "중지 요청으로 멈춤";
                 break;
             }
@@ -258,7 +243,6 @@ public class ParcelBoundaryRunner {
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

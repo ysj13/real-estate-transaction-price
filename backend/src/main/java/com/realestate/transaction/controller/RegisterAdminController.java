@@ -4,8 +4,6 @@ import com.realestate.transaction.register.AreaTypeLoader;
 import com.realestate.transaction.register.AttachedJibunLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
-import com.realestate.transaction.register.DongHouseholdFiller;
-import com.realestate.transaction.register.HouseholdReconciler;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +27,6 @@ public class RegisterAdminController {
     private final BuildingRegisterLoader registerLoader;
     private final AreaTypeLoader areaTypeLoader;
     private final AttachedJibunLoader attachedJibunLoader;
-    private final HouseholdReconciler householdReconciler;
-    private final DongHouseholdFiller dongHouseholdFiller;
 
     public record StartResponse(boolean started) {
     }
@@ -45,7 +41,7 @@ public class RegisterAdminController {
     }
 
     /**
-     * 폴더의 총괄표제부(recap-title.zip)·표제부(title.zip)로 단지 기본정보를 채운다.
+     * 폴더의 총괄표제부(recap-title.zip)·표제부(title.zip)로 대장 값을 다시 넣고 건물 기본정보를 다시 계산한다.
      * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
      *
      * @param directory 서버에서 본 폴더 경로. 예: C:/data/building-register/2026-11
@@ -117,26 +113,5 @@ public class RegisterAdminController {
     @GetMapping("/attached-jibun/status")
     public AttachedJibunStatusResponse attachedJibunStatus() {
         return new AttachedJibunStatusResponse(attachedJibunLoader.isRunning(), attachedJibunLoader.progress());
-    }
-
-    /**
-     * 단지 세대수를 평형별 세대수 합과 맞춘다. 표제부·전유공용면적 적재가 끝날 때 저절로 돌지만 따로 돌릴 수도 있다.
-     */
-    @PostMapping("/households/reconcile")
-    public HouseholdReconciler.Result reconcileHouseholds() {
-        return householdReconciler.reconcile();
-    }
-
-    /**
-     * 한 필지를 여러 단지가 같이 쓸 때, 폴더의 표제부(title.zip) 동별 세대수를 단지별로 나눠 세대수를 채운다.
-     * 정확히 나눠지는 필지만 채운다. 파일을 다 읽을 때까지(1~2분) 응답하지 않는다. 폴더에 파일이 없으면 400.
-     */
-    @PostMapping("/households/fill-by-dong")
-    public DongHouseholdFiller.Result fillHouseholdsByDong(@RequestParam @NotBlank String directory) {
-        try {
-            return dongHouseholdFiller.fill(Path.of(directory));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
     }
 }

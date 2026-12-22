@@ -1,7 +1,9 @@
 package com.realestate.transaction.register;
 
+import com.realestate.transaction.job.SingleRun;
 import com.realestate.transaction.register.AreaTypeSummary.AreaType;
 import com.realestate.transaction.register.RegisterRows.UnitArea;
+import com.realestate.transaction.service.BuildingInfoResolver;
 import jakarta.annotation.PreDestroy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,9 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,7 +24,7 @@ import org.springframework.stereotype.Component;
  *   <li>파일이 대지 순서로 정렬되어 있지 않아, 대상 단지의 호별 면적을 메모리에 모두 모은 뒤 한꺼번에 넣는다
  *       (수도권 약 540만 호에 수백 MB).</li>
  *   <li>대장에서 찾은 단지는 원래 있던 평형 줄을 지우고 새로 넣는다. 여러 번 돌려도 결과가 같다.</li>
- *   <li>끝나면 단지 세대수를 평형별 세대수 합과 맞춘다 ({@link HouseholdReconciler}).</li>
+ *   <li>끝나면 건물 기본정보를 다시 계산한다 ({@link BuildingInfoResolver}).</li>
  * </ul>
  */
 @Slf4j
@@ -38,15 +37,9 @@ public class AreaTypeLoader {
     private static final long LOG_EVERY_LINES = 10_000_000;
 
     private final JdbcTemplate jdbcTemplate;
-    private final HouseholdReconciler householdReconciler;
+    private final BuildingInfoResolver buildingInfoResolver;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "area-type-loader");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("area-type-loader");
     private volatile Progress progress = new Progress(null, 0, 0, 0, 0, null);
 
     /**
@@ -71,11 +64,7 @@ public class AreaTypeLoader {
         if (!Files.isRegularFile(directory.resolve(FILE))) {
             throw new IllegalArgumentException("파일이 없습니다: " + directory.resolve(FILE));
         }
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 run(directory);
             } catch (RuntimeException | OutOfMemoryError e) {
@@ -83,19 +72,16 @@ public class AreaTypeLoader {
                 Progress current = progress;
                 progress = new Progress(null, current.linesRead(), current.targets(), current.loaded(), current.types(),
                         "예상하지 못한 오류: " + e.getClass().getSimpleName());
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public Progress progress() {
@@ -103,13 +89,7 @@ public class AreaTypeLoader {
     }
 
     void run(Path directory) {
-        Map<String, Long> buildingByPnu = new HashMap<>();
-        Map<String, Integer> usage = new HashMap<>();
-        jdbcTemplate.query("select building_id, pnu from building_address where is_main and pnu is not null", rs -> {
-            buildingByPnu.put(rs.getString("pnu"), rs.getLong("building_id"));
-            usage.merge(rs.getString("pnu"), 1, Integer::sum);
-        });
-        buildingByPnu.keySet().removeIf(pnu -> usage.get(pnu) > 1);
+        Map<String, Long> buildingByPnu = MainParcels.unsharedBuildingByPnu(jdbcTemplate);
         int targets = buildingByPnu.size();
 
         // 단지 → (동|호 → [전용면적 합, 주거공용면적 합])
@@ -123,7 +103,7 @@ public class AreaTypeLoader {
             }
             // 대상이 아닌 줄이 대부분이라 PNU 부터 본다
             if (columns.length < 39) {
-                return !stopRequested;
+                return !job.stopRequested();
             }
             Long buildingId = buildingByPnu.get(RegisterRows.pnuOf(columns[8], columns[9], columns[10], columns[11], columns[12]));
             UnitArea row = buildingId == null ? null : UnitArea.parse(columns);
@@ -132,9 +112,9 @@ public class AreaTypeLoader {
                         .computeIfAbsent(row.dongName() + "|" + row.hoName(), key -> new double[2]);
                 unit[row.exclusive() ? 0 : 1] += row.area();
             }
-            return !stopRequested;
+            return !job.stopRequested();
         });
-        if (stopRequested) {
+        if (job.stopRequested()) {
             progress = new Progress(null, lines[0], targets, 0, 0, "중지 요청으로 멈춤 (넣은 것 없음)");
             return;
         }
@@ -161,7 +141,7 @@ public class AreaTypeLoader {
             }
         }
         save(deletes, inserts);
-        householdReconciler.reconcile();
+        buildingInfoResolver.resolve();
         progress = new Progress(null, lines[0], targets, loaded, typeCount, "끝까지 처리함");
         log.info("전유공용면적 적재 끝: 대상 {}, 넣은 단지 {}, 평형 {}줄", targets, loaded, typeCount);
     }
@@ -181,7 +161,6 @@ public class AreaTypeLoader {
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

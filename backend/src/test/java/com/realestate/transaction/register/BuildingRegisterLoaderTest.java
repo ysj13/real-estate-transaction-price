@@ -40,13 +40,12 @@ class BuildingRegisterLoaderTest {
     private long buildingId;
 
     @BeforeEach
-    void 주차대수만_아는_테스트용_단지를_만든다() {
+    void 테스트용_단지를_만든다() {
         buildingId = insertBuilding();
-        jdbcTemplate.update("update building set parking_count = 77 where id = ?", buildingId);
     }
 
     @Test
-    void 대표_지번이_같은_대장_줄을_모아_단지에_넣는다() throws IOException {
+    void 대표_지번이_같은_대장_줄을_모아_넣고_건물_기본정보를_다시_계산한다() throws IOException {
         zip(BuildingRegisterLoader.RECAP_FILE, recapLine("0001", "0002", 0, 0));
         zip(BuildingRegisterLoader.TITLE_FILE,
                 titleLine("0001", "0002", "101동", 40, "20100302"),
@@ -57,14 +56,12 @@ class BuildingRegisterLoaderTest {
 
         registerLoader.run(directory);
 
-        Map<String, Object> row = jdbcTemplate.queryForMap("""
-                select household_count, dong_count, parking_count, building_coverage_ratio, floor_area_ratio, approved_date
-                from building where id = ?
-                """, buildingId);
-        assertThat(row.get("household_count")).isEqualTo(90);
-        assertThat(row.get("dong_count")).isEqualTo(2);
-        // 대장에 주차대수가 없으면 원래 값을 둔다
-        assertThat(row.get("parking_count")).isEqualTo(77);
+        Map<String, Object> register = jdbcTemplate.queryForMap("select * from building_register where building_id = ?", buildingId);
+        assertThat(register).containsEntry("household_count", 90).containsEntry("is_split_by_dong", false)
+                .containsEntry("dong_count", 2).containsEntry("parking_count", null);
+        Map<String, Object> row = jdbcTemplate.queryForMap("select * from building where id = ?", buildingId);
+        assertThat(row).containsEntry("household_count", 90).containsEntry("household_count_source", "REGISTER")
+                .containsEntry("dong_count", 2).containsEntry("parking_count", null);
         assertThat(row.get("building_coverage_ratio").toString()).isEqualTo("20.50");
         assertThat(row.get("floor_area_ratio").toString()).isEqualTo("249.90");
         assertThat(row.get("approved_date").toString()).isEqualTo("2010-03-02");
@@ -74,27 +71,50 @@ class BuildingRegisterLoaderTest {
     }
 
     @Test
-    void 같은_PNU를_쓰는_단지가_둘이면_둘_다_건너뛴다() throws IOException {
+    void 같은_PNU를_쓰는_단지는_거래된_동으로_정확히_나눠질_때만_세대수를_넣는다() throws IOException {
         long other = insertBuilding();
+        trade(buildingId, "101");
+        trade(other, "102동");
         zip(BuildingRegisterLoader.RECAP_FILE, recapLine("0001", "0002", 300, 400));
-        zip(BuildingRegisterLoader.TITLE_FILE, titleLine("0001", "0002", "101동", 300, "20100302"));
-        int sharedBefore = sharedCount();
+        zip(BuildingRegisterLoader.TITLE_FILE,
+                titleLine("0001", "0002", "101동", 100, "20100302"),
+                titleLine("0001", "0002", "102동", 200, "20100302"));
+
+        registerLoader.run(directory);
+
+        assertThat(jdbcTemplate.queryForMap("select * from building where id = ?", buildingId))
+                .containsEntry("household_count", 100).containsEntry("household_count_source", "REGISTER_DONG")
+                .containsEntry("dong_count", null).containsEntry("approved_date", null);
+        assertThat(jdbcTemplate.queryForMap("select * from building where id = ?", other))
+                .containsEntry("household_count", 200).containsEntry("household_count_source", "REGISTER_DONG");
+    }
+
+    @Test
+    void 같은_PNU를_쓰는_단지가_나눠지지_않으면_둘_다_건너뛴다() throws IOException {
+        long other = insertBuilding();
+        trade(buildingId, "101");
+        zip(BuildingRegisterLoader.RECAP_FILE, recapLine("0001", "0002", 300, 400));
+        zip(BuildingRegisterLoader.TITLE_FILE,
+                titleLine("0001", "0002", "101동", 100, "20100302"),
+                titleLine("0001", "0002", "102동", 200, "20100302"));
 
         registerLoader.run(directory);
 
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from building where id in (?, ?) and household_count is null", Integer.class, buildingId, other))
                 .isEqualTo(2);
-        assertThat(sharedBefore).isGreaterThanOrEqualTo(2);
-        assertThat(registerLoader.progress().sharedPnu()).isEqualTo(sharedBefore);
     }
 
-    private int sharedCount() {
-        return jdbcTemplate.queryForObject("""
-                select coalesce(sum(n), 0) from (
-                    select count(*) as n from building_address where is_main and pnu is not null group by pnu having count(*) > 1
-                ) x
-                """, Integer.class);
+    private void trade(long building, String dong) {
+        long source = jdbcTemplate.queryForObject("""
+                insert into trade_source (building_id, housing_type, source_seq, source_name)
+                values (?, 'APT', ?, '테스트') returning id
+                """, Long.class, building, "T-" + building + "-" + dong);
+        jdbcTemplate.update("""
+                insert into sale_transaction (building_id, trade_source_id, housing_type, sigungu_code, deal_year_month,
+                                              deal_date, deal_amount, dong)
+                values (?, ?, 'APT', '00000', '202601', date '2026-01-02', 10000, ?)
+                """, building, source, dong);
     }
 
     private long insertBuilding() {

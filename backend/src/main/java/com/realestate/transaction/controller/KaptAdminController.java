@@ -33,36 +33,28 @@ public class KaptAdminController {
     public record FileLoadResponse(KaptFileLoader.Result file, KaptLinker.Result link) {
     }
 
-    public record StatusResponse(boolean running, int unchecked, KaptRunner.Progress progress) {
+    public record StatusResponse(boolean running, KaptRunner.Progress progress) {
     }
 
-    /** 단지 목록과 단지 정보를 받고 건물과 연결한다. 이미 돌고 있으면 started 가 false 다. */
-    @PostMapping("/run")
+    /** 건물이 있는 시군구의 단지 목록을 받는다. 새 지역을 넣었을 때 파일을 넣기 전에 한 번 돌린다. 이미 돌고 있으면 started 가 false 다. */
+    @PostMapping("/list/run")
     public StartResponse run() {
         return new StartResponse(runner.start());
     }
 
-    /** 지금 하는 단지까지만 받고, 받은 것으로 건물과 연결한 뒤 멈춘다. */
-    @PostMapping("/stop")
+    @PostMapping("/list/stop")
     public void stop() {
         runner.requestStop();
     }
 
-    /** unchecked 는 아직 기본정보를 불러 보지 않은 단지 수, progress 는 마지막(또는 지금) 실행의 진행 상황이다. */
-    @GetMapping("/status")
+    @GetMapping("/list/status")
     public StatusResponse status() {
-        return new StatusResponse(runner.isRunning(), runner.countUnchecked(), runner.progress());
-    }
-
-    /** 새로 받지 않고, 받아 둔 K-apt 단지를 건물과 연결하고 빈 항목을 채우기만 한다. */
-    @PostMapping("/link")
-    public KaptLinker.Result link() {
-        return linker.link();
+        return new StatusResponse(runner.isRunning(), runner.progress());
     }
 
     /**
-     * K-apt 자료실의 "단지 기본정보" 엑셀 파일을 넣고, 건물과 연결해 빈 항목을 채운다. 몇십 초 걸린다.
-     * 목록 API 로 받아 둔 단지만 채우므로, 새 지역은 먼저 run 으로 목록을 받아야 한다. 파일이 없거나 형식이 다르면 400.
+     * K-apt 자료실의 "단지 기본정보" 엑셀 파일을 넣고, 건물과 연결한 뒤 건물 기본정보를 다시 계산한다. 몇십 초 걸린다.
+     * 목록으로 받아 둔 단지만 채운다. 파일이 없거나 형식이 다르면 400.
      *
      * @param path 서버에서 본 파일 경로. 예: C:/data/kapt/20261218_단지_기본정보.xlsx
      */

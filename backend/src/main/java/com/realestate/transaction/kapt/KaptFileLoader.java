@@ -32,9 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * K-apt 자료실(k-apt.go.kr 소통마당 &gt; 자료실 &gt; 기본정보)에 매주 올라오는 "단지 기본정보" 엑셀 파일을 kapt_complex 에 넣는다.
  * <p>
- * 파일 하나에 전국 단지가 다 들어 있어서, 단지마다 기본정보·상세정보 API 를 부르지 않아도 된다 (API 는 하루 한도가 있다).
- * 파일에는 법정동 코드가 없어서, 목록 API 로 이미 받아 둔 단지(kapt_code 가 같은 줄)만 채운다.
- * 파일 값은 file_ 로 시작하는 칸에 따로 두고, 주소는 API 로 받은 것이 없을 때만 채운다. 여러 번 넣어도 결과가 같다.
+ * 파일 하나에 전국 단지가 다 들어 있어서 단지마다 API 를 부르지 않아도 된다.
+ * 파일에는 법정동 코드가 없어서, 목록 API({@link KaptRunner})로 이미 받아 둔 단지(kapt_code 가 같은 줄)만 채운다.
+ * 여러 번 넣어도 결과가 같다. building 은 고치지 않는다.
  * <p>
  * 파일의 세대수는 대장 세대수가 있는 단지 894개 중 818개(91%)가 대장과 같았다 (2026-12-22, 2026-12-18 파일로 확인).
  */
@@ -44,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class KaptFileLoader {
 
     private static final String SHEET = "xl/worksheets/sheet1.xml";
+    private static final Pattern JIBUN = Pattern.compile("^(산)?\\d+(-\\d*)?$");
     private static final Pattern FILE_DATE = Pattern.compile("^(\\d{8})");
     private static final DateTimeFormatter BASIC_DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final int BATCH_SIZE = 1000;
@@ -87,7 +88,7 @@ public class KaptFileLoader {
         List<Object[]> batch = new ArrayList<>();
         Consumer<Row> onRow = row -> {
             counts[0]++;
-            String jibun = KaptClient.jibunOf(row.address());
+            String jibun = jibunOf(row.address());
             batch.add(new Object[] {cut(row.address()), jibun != null && jibun.length() > MAX_JIBUN ? null : jibun,
                     cut(row.roadAddress()),
                     row.householdCount(), row.dongCount(),
@@ -114,6 +115,26 @@ public class KaptFileLoader {
         return result;
     }
 
+    /**
+     * 지번 주소에서 지번을 뽑는다. 주소는 "서울특별시 강남구 개포동 660-4 단지명" 꼴이고, 부번 없이 "1279-" 로 끝나기도 한다.
+     *
+     * @return 지번. 예: 660-4, 1279, 산12-3. 찾지 못하면 null
+     */
+    static String jibunOf(String address) {
+        if (address == null) {
+            return null;
+        }
+        String[] tokens = address.strip().split("\\s+");
+        // 맨 앞(시도)은 지번일 수 없다. 단지명이 숫자로 시작해도 지번이 먼저 나온다.
+        for (int i = 1; i < tokens.length; i++) {
+            if (JIBUN.matcher(tokens[i]).matches()) {
+                String jibun = tokens[i].endsWith("-") ? tokens[i].substring(0, tokens[i].length() - 1) : tokens[i];
+                return jibun.endsWith("-0") ? jibun.substring(0, jibun.length() - 2) : jibun;
+            }
+        }
+        return null;
+    }
+
     /** 주소 칸에 여러 필지를 길게 적어 둔 단지가 있어서, 칸 길이에 맞춰 자른다. */
     private static String cut(String value) {
         return value == null || value.length() <= MAX_ADDRESS ? value : value.substring(0, MAX_ADDRESS);
@@ -125,9 +146,8 @@ public class KaptFileLoader {
         }
         int[] updated = jdbcTemplate.batchUpdate("""
                 update kapt_complex
-                set address = coalesce(address, ?), jibun = coalesce(jibun, ?), road_address = coalesce(road_address, ?),
-                    file_household_count = ?, file_dong_count = ?, file_approved_date = ?, file_parking_count = ?,
-                    file_date = ?
+                set address = ?, jibun = ?, road_address = ?,
+                    household_count = ?, dong_count = ?, approved_date = ?, parking_count = ?, file_date = ?
                 where kapt_code = ?
                 """, batch);
         batch.clear();

@@ -1,5 +1,6 @@
 package com.realestate.transaction.register;
 
+import com.realestate.transaction.job.SingleRun;
 import jakarta.annotation.PreDestroy;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,9 +10,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,13 +37,7 @@ public class AttachedJibunLoader {
 
     private final JdbcTemplate jdbcTemplate;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "attached-jibun-loader");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("attached-jibun-loader");
     private volatile Progress progress = new Progress(null, 0, 0, 0, 0, null);
 
     /**
@@ -70,11 +62,7 @@ public class AttachedJibunLoader {
         if (!Files.isRegularFile(directory.resolve(FILE))) {
             throw new IllegalArgumentException("파일이 없습니다: " + directory.resolve(FILE));
         }
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 run(directory);
             } catch (RuntimeException e) {
@@ -82,19 +70,16 @@ public class AttachedJibunLoader {
                 Progress current = progress;
                 progress = new Progress(null, current.linesRead(), current.targets(), current.loaded(), current.parcels(),
                         "예상하지 못한 오류: " + e.getClass().getSimpleName());
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public Progress progress() {
@@ -102,13 +87,7 @@ public class AttachedJibunLoader {
     }
 
     void run(Path directory) {
-        Map<String, Long> buildingByPnu = new HashMap<>();
-        Map<String, Integer> usage = new HashMap<>();
-        jdbcTemplate.query("select building_id, pnu from building_address where is_main and pnu is not null", rs -> {
-            buildingByPnu.put(rs.getString("pnu"), rs.getLong("building_id"));
-            usage.merge(rs.getString("pnu"), 1, Integer::sum);
-        });
-        buildingByPnu.keySet().removeIf(pnu -> usage.get(pnu) > 1);
+        Map<String, Long> buildingByPnu = MainParcels.unsharedBuildingByPnu(jdbcTemplate);
         int targets = buildingByPnu.size();
 
         // 대표 지번 PNU → 부속지번 PNU 들
@@ -118,7 +97,7 @@ public class AttachedJibunLoader {
         RegisterFileReader.readEach(directory.resolve(FILE), columns -> {
             lines[0]++;
             if (columns.length < COLUMNS) {
-                return !stopRequested;
+                return !job.stopRequested();
             }
             String main = RegisterRows.pnuOf(columns[8], columns[9], columns[10], columns[11], columns[12]);
             if (main != null && buildingByPnu.containsKey(main)) {
@@ -127,9 +106,9 @@ public class AttachedJibunLoader {
                     attached.computeIfAbsent(main, key -> new LinkedHashSet<>()).add(pnu);
                 }
             }
-            return !stopRequested;
+            return !job.stopRequested();
         });
-        if (stopRequested) {
+        if (job.stopRequested()) {
             progress = new Progress(null, lines[0], targets, 0, 0, "중지 요청으로 멈춤 (넣은 것 없음)");
             return;
         }
@@ -166,7 +145,6 @@ public class AttachedJibunLoader {
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

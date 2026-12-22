@@ -83,7 +83,6 @@ class RegisterSummaryTest {
         RegisterSummary summary = RegisterSummary.of(List.of(recap), List.of());
 
         assertThat(summary.householdCount()).isEqualTo(226);
-        assertThat(summary.parkingCount()).isNull();
         assertThat(summary.coverageRatio()).isNull();
         assertThat(summary.floorAreaRatio()).isNull();
         assertThat(summary.approvedDate()).isNull();

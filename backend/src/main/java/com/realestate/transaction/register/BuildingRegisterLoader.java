@@ -1,31 +1,35 @@
 package com.realestate.transaction.register;
 
+import com.realestate.transaction.job.SingleRun;
 import com.realestate.transaction.register.RegisterRows.Recap;
 import com.realestate.transaction.register.RegisterRows.Title;
+import com.realestate.transaction.service.BuildingInfoResolver;
 import jakarta.annotation.PreDestroy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Date;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 건축HUB 대용량 제공 파일(건축물대장)에서 단지 기본정보를 읽어 building 에 넣는다.
+ * 건축HUB 대용량 제공 파일(건축물대장)에서 단지 기본정보를 읽어 building_register 에 넣는다.
  * <ul>
  *   <li>폴더에 총괄표제부(recap-title.zip)와 표제부(title.zip)가 있어야 한다. 전국 파일을 그대로 두면 된다.</li>
  *   <li>단지의 대표 지번 PNU(building_address.is_main)와 대장의 대지 위치가 같은 줄만 쓴다.</li>
- *   <li>대장에 값이 있는 항목만 덮어쓴다. 대장에 없는 항목은 원래 값을 그대로 둔다.</li>
- *   <li>같은 PNU 를 여러 단지가 쓰면 대장 값이 어느 단지 것인지 가릴 수 없어서 건너뛴다.</li>
- *   <li>여러 번 돌려도 결과가 같다. 새 달 파일이 나오면 폴더만 바꿔 다시 돌리면 된다.</li>
+ *   <li>필지를 단지 하나가 쓰면 그 필지의 대장 값을 모아 넣는다 ({@link RegisterSummary}).</li>
+ *   <li>필지를 여러 단지가 같이 쓰면 대장 값이 어느 단지 것인지 가릴 수 없다.
+ *       동별 세대수가 거래된 동으로 정확히 나눠질 때만 세대수 하나를 넣는다 ({@link DongSplit}).</li>
+ *   <li>building_register 를 통째로 새로 채우므로 여러 번 돌려도 결과가 같다. 새 달 파일이 나오면 폴더만 바꿔 다시 돌리면 된다.</li>
+ *   <li>building 은 직접 고치지 않는다. 끝나면 {@link BuildingInfoResolver} 가 다시 계산한다.</li>
  * </ul>
  */
 @Slf4j
@@ -35,19 +39,13 @@ public class BuildingRegisterLoader {
 
     static final String RECAP_FILE = "recap-title.zip";
     static final String TITLE_FILE = "title.zip";
-    private static final int BATCH_SIZE = 500;
     private static final long LOG_EVERY_LINES = 2_000_000;
 
     private final JdbcTemplate jdbcTemplate;
-    private final HouseholdReconciler householdReconciler;
+    private final TransactionTemplate transactionTemplate;
+    private final BuildingInfoResolver buildingInfoResolver;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "register-loader");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("register-loader");
     private volatile Progress progress = new Progress(null, 0, 0, 0, 0, 0, null);
 
     /**
@@ -55,9 +53,9 @@ public class BuildingRegisterLoader {
      *
      * @param step        지금 하는 일. 끝났으면 null
      * @param linesRead   지금까지 읽은 파일 줄 수 (두 파일 합)
-     * @param targets     대장에서 찾으려 한 단지 수 (PNU 가 있고 다른 단지와 겹치지 않는 단지)
-     * @param sharedPnu   PNU 가 다른 단지와 겹쳐 건너뛴 단지 수
-     * @param updated     기본정보를 넣은 단지 수
+     * @param targets     대표 지번 PNU 가 있는 단지 수
+     * @param sharedPnu   그중 PNU 가 다른 단지와 겹치는 단지 수
+     * @param updated     대장 값을 넣은 단지 수
      * @param notFound    대장에서 못 찾았거나 넣을 값이 없던 단지 수
      * @param stopReason  멈춘 이유. 도는 중이면 null
      */
@@ -76,11 +74,7 @@ public class BuildingRegisterLoader {
                 throw new IllegalArgumentException("파일이 없습니다: " + directory.resolve(name));
             }
         }
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 run(directory);
             } catch (RuntimeException e) {
@@ -88,19 +82,16 @@ public class BuildingRegisterLoader {
                 Progress current = progress;
                 progress = new Progress(null, current.linesRead(), current.targets(), current.sharedPnu(),
                         current.updated(), current.notFound(), "예상하지 못한 오류: " + e.getClass().getSimpleName());
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public Progress progress() {
@@ -108,16 +99,9 @@ public class BuildingRegisterLoader {
     }
 
     void run(Path directory) {
-        // PNU → 단지. 같은 PNU 를 두 단지 이상이 쓰면 뺀다
-        Map<String, Long> buildingByPnu = new HashMap<>();
-        Map<String, Integer> usage = new HashMap<>();
-        jdbcTemplate.query("select building_id, pnu from building_address where is_main and pnu is not null", rs -> {
-            buildingByPnu.put(rs.getString("pnu"), rs.getLong("building_id"));
-            usage.merge(rs.getString("pnu"), 1, Integer::sum);
-        });
-        int shared = usage.values().stream().filter(count -> count > 1).mapToInt(Integer::intValue).sum();
-        buildingByPnu.keySet().removeIf(pnu -> usage.get(pnu) > 1);
-        int targets = buildingByPnu.size();
+        Map<String, List<Long>> buildingsByPnu = MainParcels.buildingsByPnu(jdbcTemplate);
+        int targets = buildingsByPnu.values().stream().mapToInt(List::size).sum();
+        int shared = buildingsByPnu.values().stream().filter(ids -> ids.size() > 1).mapToInt(List::size).sum();
 
         Map<String, List<Recap>> recaps = new HashMap<>();
         Map<String, List<Title>> titles = new HashMap<>();
@@ -126,84 +110,79 @@ public class BuildingRegisterLoader {
         progress = new Progress("총괄표제부 읽는 중", 0, targets, shared, 0, 0, null);
         RegisterFileReader.readEach(directory.resolve(RECAP_FILE), columns -> {
             Recap row = RegisterRows.Recap.parse(columns);
-            if (row != null && buildingByPnu.containsKey(row.pnu())) {
+            if (row != null && buildingsByPnu.containsKey(row.pnu())) {
                 recaps.computeIfAbsent(row.pnu(), key -> new ArrayList<>()).add(row);
             }
             return tick(lines, "총괄표제부 읽는 중", targets, shared);
         });
-        if (!stopRequested) {
+        if (!job.stopRequested()) {
             RegisterFileReader.readEach(directory.resolve(TITLE_FILE), columns -> {
                 Title row = RegisterRows.Title.parse(columns);
-                if (row != null && buildingByPnu.containsKey(row.pnu())) {
+                if (row != null && buildingsByPnu.containsKey(row.pnu())) {
                     titles.computeIfAbsent(row.pnu(), key -> new ArrayList<>()).add(row);
                 }
                 return tick(lines, "표제부 읽는 중", targets, shared);
             });
         }
-        if (stopRequested) {
+        if (job.stopRequested()) {
             progress = new Progress(null, lines[0], targets, shared, 0, 0, "중지 요청으로 멈춤 (넣은 것 없음)");
             return;
         }
 
         progress = new Progress("단지에 넣는 중", lines[0], targets, shared, 0, 0, null);
-        List<Object[]> batch = new ArrayList<>();
-        int updated = 0;
-        for (Map.Entry<String, Long> entry : buildingByPnu.entrySet()) {
-            RegisterSummary summary = RegisterSummary.of(
-                    recaps.getOrDefault(entry.getKey(), List.of()), titles.getOrDefault(entry.getKey(), List.of()));
-            if (summary.isEmpty()) {
-                continue;
+        Map<Long, Set<String>> tradedDongs = tradedDongsOf(buildingsByPnu.values().stream()
+                .filter(ids -> ids.size() > 1).flatMap(List::stream).toList());
+        List<Object[]> rows = new ArrayList<>();
+        buildingsByPnu.forEach((pnu, ids) -> {
+            List<Title> parcelTitles = titles.getOrDefault(pnu, List.of());
+            if (ids.size() == 1) {
+                RegisterSummary summary = RegisterSummary.of(recaps.getOrDefault(pnu, List.of()), parcelTitles);
+                if (!summary.isEmpty()) {
+                    rows.add(row(ids.getFirst(), summary));
+                }
+                return;
             }
-            batch.add(arguments(entry.getValue(), summary));
-            updated++;
-            if (batch.size() == BATCH_SIZE) {
-                save(batch);
-                progress = new Progress("단지에 넣는 중", lines[0], targets, shared, updated, 0, null);
-            }
+            Map<Long, Set<String>> dongs = new HashMap<>();
+            ids.forEach(id -> dongs.put(id, tradedDongs.getOrDefault(id, Set.of())));
+            DongSplit.split(parcelTitles, dongs).forEach((id, households) ->
+                    rows.add(new Object[] {id, households, true, null, null, null, null, null}));
+        });
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("delete from building_register");
+            jdbcTemplate.batchUpdate("""
+                    insert into building_register (building_id, household_count, is_split_by_dong, dong_count, parking_count,
+                                                   approved_date, floor_area_ratio, building_coverage_ratio)
+                    values (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, rows);
+            buildingInfoResolver.resolve();
+        });
+        progress = new Progress(null, lines[0], targets, shared, rows.size(), targets - rows.size(), "끝까지 처리함");
+        log.info("건축물대장 적재 끝: 대상 {}, 넣음 {}, 못 찾음 {}, 그중 PNU 겹치는 단지 {}", targets, rows.size(),
+                targets - rows.size(), shared);
+    }
+
+    /** @return 단지 → 거래에 적힌 동 이름({@link DongSplit#normalize} 한 것) */
+    private Map<Long, Set<String>> tradedDongsOf(List<Long> buildingIds) {
+        Map<Long, Set<String>> result = new HashMap<>();
+        if (buildingIds.isEmpty()) {
+            return result;
         }
-        save(batch);
-        progress = new Progress(null, lines[0], targets, shared, updated, targets - updated, "끝까지 처리함");
-        householdReconciler.reconcile();
-        log.info("건축물대장 적재 끝: 대상 {}, 넣음 {}, 못 찾음 {}, PNU 겹쳐 건너뜀 {}", targets, updated, targets - updated, shared);
+        jdbcTemplate.query("""
+                select distinct building_id, dong from sale_transaction
+                where building_id = any(?) and dong is not null and trim(dong) <> ''
+                """, ps -> ps.setArray(1, ps.getConnection().createArrayOf("bigint", buildingIds.toArray())), rs -> {
+            result.computeIfAbsent(rs.getLong("building_id"), key -> new HashSet<>())
+                    .add(DongSplit.normalize(rs.getString("dong")));
+        });
+        return result;
     }
 
-    /** 단지 하나에 대장 값을 넣는다. 대장에 없는 항목(null)은 원래 값을 둔다. */
-    void apply(long buildingId, RegisterSummary summary) {
-        List<Object[]> one = new ArrayList<>();
-        one.add(arguments(buildingId, summary));
-        save(one);
-    }
-
-    private void save(List<Object[]> batch) {
-        if (batch.isEmpty()) {
-            return;
-        }
-        // 대장에 값이 있는 항목만 바꾸고, 바꾼 항목은 출처를 REGISTER 로 적는다.
-        jdbcTemplate.batchUpdate("""
-                update building b
-                set household_count = coalesce(v.households, b.household_count),
-                    household_count_source = case when v.households is null then b.household_count_source else 'REGISTER' end,
-                    dong_count = coalesce(v.dongs, b.dong_count),
-                    dong_count_source = case when v.dongs is null then b.dong_count_source else 'REGISTER' end,
-                    parking_count = coalesce(v.parking, b.parking_count),
-                    parking_count_source = case when v.parking is null then b.parking_count_source else 'REGISTER' end,
-                    building_coverage_ratio = coalesce(v.coverage, b.building_coverage_ratio),
-                    floor_area_ratio = coalesce(v.floor_area, b.floor_area_ratio),
-                    approved_date = coalesce(v.approved, b.approved_date),
-                    approved_date_source = case when v.approved is null then b.approved_date_source else 'REGISTER' end
-                from (values (cast(? as integer), cast(? as integer), cast(? as integer), cast(? as numeric),
-                              cast(? as numeric), cast(? as date), cast(? as bigint)))
-                     as v(households, dongs, parking, coverage, floor_area, approved, id)
-                where b.id = v.id
-                """, batch);
-        batch.clear();
-    }
-
-    private static Object[] arguments(long buildingId, RegisterSummary summary) {
+    private static Object[] row(long buildingId, RegisterSummary summary) {
         return new Object[] {
-                summary.householdCount(), summary.dongCount(), summary.parkingCount(),
-                summary.coverageRatio(), summary.floorAreaRatio(),
-                summary.approvedDate() == null ? null : Date.valueOf(summary.approvedDate()), buildingId};
+                buildingId, summary.householdCount(), false, summary.dongCount(), summary.parkingCount(),
+                summary.approvedDate() == null ? null : Date.valueOf(summary.approvedDate()),
+                summary.floorAreaRatio(), summary.coverageRatio()};
     }
 
     /** 읽은 줄 수를 올리고 가끔 진행 상황을 고친다. 중지 요청이 있으면 false. */
@@ -212,12 +191,11 @@ public class BuildingRegisterLoader {
             progress = new Progress(step, lines[0], targets, shared, 0, 0, null);
             log.info("건축물대장 {} {}줄", step, lines[0]);
         }
-        return !stopRequested;
+        return !job.stopRequested();
     }
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

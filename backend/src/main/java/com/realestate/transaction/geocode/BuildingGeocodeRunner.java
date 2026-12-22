@@ -2,12 +2,10 @@ package com.realestate.transaction.geocode;
 
 import com.realestate.transaction.geocode.VworldGeocodeClient.AddressType;
 import com.realestate.transaction.geocode.VworldGeocodeClient.Point;
+import com.realestate.transaction.job.SingleRun;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,13 +33,7 @@ public class BuildingGeocodeRunner {
     private final VworldGeocodeClient geocodeClient;
     private final JdbcTemplate jdbcTemplate;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "geocode-runner");
-        thread.setDaemon(true);
-        return thread;
-    });
-    private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile boolean stopRequested;
+    private final SingleRun job = new SingleRun("geocode-runner");
     private volatile Progress progress = new Progress(0, 0, 0, 0, 0, 0, null);
 
     /** 좌표를 찾을 건물 하나. */
@@ -65,29 +57,22 @@ public class BuildingGeocodeRunner {
 
     /** @return 새로 시작했으면 true, 이미 돌고 있으면 false */
     public boolean start() {
-        if (!running.compareAndSet(false, true)) {
-            return false;
-        }
-        stopRequested = false;
-        executor.submit(() -> {
+        return job.start(() -> {
             try {
                 run();
             } catch (RuntimeException e) {
                 log.error("좌표 수집이 예상하지 못한 오류로 멈췄습니다", e);
                 progress = withReason("예상하지 못한 오류: " + e.getClass().getSimpleName());
-            } finally {
-                running.set(false);
             }
         });
-        return true;
     }
 
     public void requestStop() {
-        stopRequested = true;
+        job.requestStop();
     }
 
     public boolean isRunning() {
-        return running.get();
+        return job.isRunning();
     }
 
     public Progress progress() {
@@ -120,7 +105,7 @@ public class BuildingGeocodeRunner {
         progress = new Progress(targets.size(), 0, 0, 0, 0, 0, null);
 
         for (Target target : targets) {
-            if (stopRequested) {
+            if (job.stopRequested()) {
                 stopReason = "중지 요청으로 멈춤";
                 break;
             }
@@ -222,7 +207,6 @@ public class BuildingGeocodeRunner {
 
     @PreDestroy
     void shutdown() {
-        stopRequested = true;
-        executor.shutdownNow();
+        job.shutdown();
     }
 }

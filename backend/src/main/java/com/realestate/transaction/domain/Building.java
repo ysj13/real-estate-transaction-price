@@ -62,35 +62,27 @@ public class Building {
     @Column(name = "is_land_leasehold", nullable = false)
     private boolean landLeasehold;
 
-    /** 사용승인일 (건축물대장 useAprDay) */
+    /** 사용승인일. 이 값부터 건폐율까지 여섯 항목은 BuildingInfoResolver 만 고친다. */
     private LocalDate approvedDate;
 
-    /** 세대수 (건축물대장 hhldCnt, 없으면 K-apt) */
+    /** 세대수 */
     private Integer householdCount;
 
-    /** 동수 (건축물대장 mainBldCnt, 없으면 K-apt) */
+    /** 동수 */
     private Integer dongCount;
 
-    /** 주차대수 (건축물대장 totPkngCnt, 없으면 K-apt) */
+    /** 주차대수 */
     private Integer parkingCount;
 
-    /** 용적률, % (건축물대장 vlRat) */
+    /** 용적률, % */
     @Column(precision = 7, scale = 2)
     private BigDecimal floorAreaRatio;
 
-    /** 건폐율, % (건축물대장 bcRat) */
+    /** 건폐율, % */
     @Column(precision = 7, scale = 2)
     private BigDecimal buildingCoverageRatio;
 
     /** 주상복합 여부 */
     @Column(name = "is_mixed_use", nullable = false)
     private boolean mixedUse;
-
-    /** 건축물대장 관리번호 (mgmBldrgstPk). 대장에 없는 건물은 null */
-    @Column(length = 30, unique = true)
-    private String registerPk;
-
-    /** K-apt 단지코드 (kaptCode). 없으면 null */
-    @Column(length = 20, unique = true)
-    private String kaptCode;
 }

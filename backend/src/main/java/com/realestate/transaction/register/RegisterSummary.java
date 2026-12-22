@@ -23,7 +23,6 @@ record RegisterSummary(Integer householdCount, Integer dongCount, Integer parkin
 
     private static final BigDecimal MAX_COVERAGE_RATIO = new BigDecimal("100");
     private static final BigDecimal MAX_FLOOR_AREA_RATIO = new BigDecimal("1500");
-    private static final int MAX_PARKING_PER_HOUSEHOLD = 5;
 
     /**
      * 단지 전체 값이 적힌 총괄표제부를 먼저 쓰고, 없거나 0 이면 동별 표제부로 채운다.
@@ -36,7 +35,7 @@ record RegisterSummary(Integer householdCount, Integer dongCount, Integer parkin
      *   <li>사용승인일: 총괄표제부. 없으면 세대가 있는 동 중 가장 이른 날.</li>
      * </ul>
      * 대장에 잘못 적힌 값이 섞여 있어서, 있을 수 없는 값은 비운다: 100% 를 넘는 건폐율, 1,500% 를 넘는 용적률,
-     * 세대당 5대를 넘는 주차대수(면적이나 주변 단지 합계가 적힌 경우), 오늘보다 뒤인 사용승인일.
+     * 오늘보다 뒤인 사용승인일. 세대수에 견줘 너무 큰 주차대수는 값을 고를 때(BuildingInfoResolver) 거른다.
      *
      * @param recaps 이 대지의 총괄표제부 줄. 여러 줄이면 세대수가 가장 많은 줄을 쓴다
      * @param titles 이 대지의 표제부 줄
@@ -76,9 +75,6 @@ record RegisterSummary(Integer householdCount, Integer dongCount, Integer parkin
         }
         if (floorArea != null && floorArea.compareTo(MAX_FLOOR_AREA_RATIO) > 0) {
             floorArea = null;
-        }
-        if (parking != null && households != null && parking > (long) households * MAX_PARKING_PER_HOUSEHOLD) {
-            parking = null;
         }
         if (approved != null && approved.isAfter(LocalDate.now())) {
             approved = null;
