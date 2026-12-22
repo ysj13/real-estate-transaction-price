@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
  *   <li>파일이 대지 순서로 정렬되어 있지 않아, 대상 단지의 호별 면적을 메모리에 모두 모은 뒤 한꺼번에 넣는다
  *       (수도권 약 540만 호에 수백 MB).</li>
  *   <li>대장에서 찾은 단지는 원래 있던 평형 줄을 지우고 새로 넣는다. 여러 번 돌려도 결과가 같다.</li>
+ *   <li>끝나면 단지 세대수를 평형별 세대수 합과 맞춘다 ({@link HouseholdReconciler}).</li>
  * </ul>
  */
 @Slf4j
@@ -37,6 +38,7 @@ public class AreaTypeLoader {
     private static final long LOG_EVERY_LINES = 10_000_000;
 
     private final JdbcTemplate jdbcTemplate;
+    private final HouseholdReconciler householdReconciler;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "area-type-loader");
@@ -159,6 +161,7 @@ public class AreaTypeLoader {
             }
         }
         save(deletes, inserts);
+        householdReconciler.reconcile();
         progress = new Progress(null, lines[0], targets, loaded, typeCount, "끝까지 처리함");
         log.info("전유공용면적 적재 끝: 대상 {}, 넣은 단지 {}, 평형 {}줄", targets, loaded, typeCount);
     }

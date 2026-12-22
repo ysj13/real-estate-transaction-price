@@ -4,6 +4,7 @@ import com.realestate.transaction.register.AreaTypeLoader;
 import com.realestate.transaction.register.AttachedJibunLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
+import com.realestate.transaction.register.HouseholdReconciler;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class RegisterAdminController {
     private final BuildingRegisterLoader registerLoader;
     private final AreaTypeLoader areaTypeLoader;
     private final AttachedJibunLoader attachedJibunLoader;
+    private final HouseholdReconciler householdReconciler;
 
     public record StartResponse(boolean started) {
     }
@@ -113,5 +115,13 @@ public class RegisterAdminController {
     @GetMapping("/attached-jibun/status")
     public AttachedJibunStatusResponse attachedJibunStatus() {
         return new AttachedJibunStatusResponse(attachedJibunLoader.isRunning(), attachedJibunLoader.progress());
+    }
+
+    /**
+     * 단지 세대수를 평형별 세대수 합과 맞춘다. 표제부·전유공용면적 적재가 끝날 때 저절로 돌지만 따로 돌릴 수도 있다.
+     */
+    @PostMapping("/households/reconcile")
+    public HouseholdReconciler.Result reconcileHouseholds() {
+        return householdReconciler.reconcile();
     }
 }

@@ -39,6 +39,7 @@ public class BuildingRegisterLoader {
     private static final long LOG_EVERY_LINES = 2_000_000;
 
     private final JdbcTemplate jdbcTemplate;
+    private final HouseholdReconciler householdReconciler;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "register-loader");
@@ -162,6 +163,7 @@ public class BuildingRegisterLoader {
         }
         save(batch);
         progress = new Progress(null, lines[0], targets, shared, updated, targets - updated, "끝까지 처리함");
+        householdReconciler.reconcile();
         log.info("건축물대장 적재 끝: 대상 {}, 넣음 {}, 못 찾음 {}, PNU 겹쳐 건너뜀 {}", targets, updated, targets - updated, shared);
     }
 
