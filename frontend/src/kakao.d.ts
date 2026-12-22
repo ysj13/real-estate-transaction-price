@@ -33,6 +33,8 @@ declare namespace kakao.maps {
     /** 지금 화면에 보이는 범위 */
     getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
+    /** 부드럽게 옮긴다. 화면 크기보다 멀면 움직임 없이 바로 옮긴다 */
+    panTo(latlng: LatLng): void
     /** 여백(px)은 위, 오른쪽, 아래, 왼쪽 순서 */
     setBounds(bounds: LatLngBounds, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number): void
     getProjection(): MapProjection

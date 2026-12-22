@@ -356,12 +356,16 @@ export function MapPage() {
     centeredIdRef.current = selectedId
     clearShapes()
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
-    if (map.getLevel() > SELECT_LEVEL) map.setLevel(SELECT_LEVEL)
     const position = new kakao.maps.LatLng(selectedLat, selectedLng)
-    map.setCenter(position)
+    // 배율을 바꿔야 하면 먼저 그 자리로 바로 옮긴다 (배율이 바뀌는 중에는 부드럽게 옮길 수 없다)
+    if (map.getLevel() > SELECT_LEVEL) {
+      map.setLevel(SELECT_LEVEL)
+      map.setCenter(position)
+    }
+    // 가까운 곳은 부드럽게, 화면 크기보다 먼 곳은 바로 옮겨진다
     const projection = map.getProjection()
     const point = projection.containerPointFromCoords(position)
-    map.setCenter(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
+    map.panTo(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
   }, [mapState, selectedId, selectedLat, selectedLng, clearShapes])
 
   // 고른 단지의 경계선. 경계가 없는 단지는 세대수에 비례한 크기의 원으로 대신한다
