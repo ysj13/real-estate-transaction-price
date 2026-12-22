@@ -19,8 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * 채움: 세대수·동수·주차대수·사용승인일이 비어 있을 때만 넣고 출처를 KAPT 로 적는다.
  * 건축물대장이나 평형별 세대수 합으로 이미 채운 값은 건드리지 않는다.
+ * K-apt 로 채웠던 값은 K-apt 값이 바뀌면 따라 바꾼다.
  * <p>
- * 세대수는 K-apt 의 세대수(kaptdaCnt)가 아니라 호수(hoCnt)로 채운다. 대장 세대수가 있는 단지 224개와 견줘 보니
+ * K-apt 값은 자료실 파일({@link KaptFileLoader})의 값을 먼저 쓰고, 파일에 없으면 API 로 받은 값을 쓴다.
+ * API 의 세대수는 세대수(kaptdaCnt)가 아니라 호수(hoCnt)를 쓴다. 대장 세대수가 있는 단지 224개와 견줘 보니
  * 호수는 180개(80%)가 대장과 같았고 세대수는 85개(38%)만 같았다 (2026-12-22 확인. 예: 창동삼성은 세대수 3,336, 호수 1,668).
  */
 @Slf4j
@@ -64,11 +66,12 @@ public class KaptLinker {
                   and not exists (select 1 from building other where other.kapt_code = k.kapt_code)
                 """);
 
-        int households = fill("household_count", "ho_count", "k.ho_count > 0");
-        int dongs = fill("dong_count", "dong_count", "k.dong_count > 0");
-        int parkings = fill("parking_count", "parking_count", "k.parking_count > 0"
-                + " and (b.household_count is null or k.parking_count <= b.household_count::bigint * " + MAX_PARKING_PER_HOUSEHOLD + ")");
-        int approvedDates = fill("approved_date", "approved_date", "true");
+        int households = fill("household_count", positive("file_household_count", "ho_count"), "true");
+        int dongs = fill("dong_count", positive("file_dong_count", "dong_count"), "true");
+        String parking = positive("file_parking_count", "parking_count");
+        int parkings = fill("parking_count", parking, "(b.household_count is null or " + parking
+                + " <= b.household_count::bigint * " + MAX_PARKING_PER_HOUSEHOLD + ")");
+        int approvedDates = fill("approved_date", "coalesce(k.file_approved_date, k.approved_date)", "true");
         Result result = new Result(linked, byAddress[1], byAddress[2], households, dongs, parkings, approvedDates);
         log.info("K-apt 연결: {}", result);
         return result;
@@ -99,7 +102,7 @@ public class KaptLinker {
         List<KaptRow> kapts = jdbcTemplate.query("""
                 select kapt_code, legal_dong_code, jibun, road_address
                 from kapt_complex
-                where basis is not null and building_id is null
+                where (jibun is not null or road_address is not null) and building_id is null
                 order by kapt_code
                 """, (rs, rowNum) -> new KaptRow(rs.getString("kapt_code"), rs.getString("legal_dong_code"),
                 rs.getString("jibun"), normalize(rs.getString("road_address"))));
@@ -152,11 +155,23 @@ public class KaptLinker {
         return address == null ? null : address.strip().replaceAll("\\s+", " ");
     }
 
-    /** 건물에 비어 있는 항목 하나를 K-apt 값으로 채우고 출처를 적는다. */
-    private int fill(String column, String kaptColumn, String condition) {
-        return jdbcTemplate.update("update building b set " + column + " = k." + kaptColumn + ", " + column + "_source = ?"
+    /** 파일 값이 0보다 크면 그 값, 아니면 0보다 큰 API 값, 둘 다 아니면 null 이 되는 SQL 식 */
+    private static String positive(String fileColumn, String apiColumn) {
+        return "coalesce(nullif(greatest(k." + fileColumn + ", 0), 0), nullif(greatest(k." + apiColumn + ", 0), 0))";
+    }
+
+    /**
+     * 건물의 항목 하나를 K-apt 값으로 채우고 출처를 적는다.
+     * 비어 있거나, 전에 K-apt 로 채운 값이 지금 K-apt 값과 다를 때만 바꾼다.
+     *
+     * @param value kapt_complex(k) 에서 값을 꺼내는 SQL 식
+     */
+    private int fill(String column, String value, String condition) {
+        return jdbcTemplate.update("update building b set " + column + " = " + value + ", " + column + "_source = ?"
                 + " from kapt_complex k"
-                + " where k.building_id = b.id and b." + column + " is null and k." + kaptColumn + " is not null and " + condition,
-                SOURCE);
+                + " where k.building_id = b.id and " + value + " is not null"
+                + " and (b." + column + " is null or (b." + column + "_source = ? and b." + column + " <> " + value + "))"
+                + " and " + condition,
+                SOURCE, SOURCE);
     }
 }

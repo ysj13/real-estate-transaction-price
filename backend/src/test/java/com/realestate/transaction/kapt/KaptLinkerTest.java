@@ -68,6 +68,34 @@ class KaptLinkerTest {
     }
 
     @Test
+    void 파일_값을_먼저_쓰고_KAPT로_채웠던_값은_따라_바꾼다() {
+        long fromApi = building("API로채운단지", "60", "테스트로 6", 400, "KAPT");
+        long fromRegister = building("대장단지", "70", "테스트로 7", 400, "REGISTER");
+        long fileOnly = building("파일만있는단지", "80", "테스트로 8", null, null);
+        kapt("T0000007", "60", "서울특별시 테스트구 테스트로 6", 400, 4, 400);
+        kapt("T0000008", "70", "서울특별시 테스트구 테스트로 7", 400, 4, 400);
+        jdbcTemplate.update("""
+                insert into kapt_complex (kapt_code, name, legal_dong_code, jibun, road_address)
+                values ('T0000009', '테스트', ?, '80', '서울특별시 테스트구 테스트로 8')
+                """, DONG);
+        jdbcTemplate.update("""
+                update kapt_complex set file_household_count = 450, file_dong_count = 6, file_parking_count = 500,
+                                        file_approved_date = date '2021-03-04'
+                where kapt_code in ('T0000007', 'T0000008', 'T0000009')
+                """);
+
+        linker.link();
+
+        assertThat(row(fromApi)).containsEntry("household_count", 450).containsEntry("household_count_source", "KAPT")
+                .containsEntry("dong_count", 6).containsEntry("parking_count", 500)
+                .containsEntry("approved_date", Date.valueOf(LocalDate.of(2021, 3, 4)));
+        assertThat(row(fromRegister)).containsEntry("household_count", 400)
+                .containsEntry("household_count_source", "REGISTER");
+        // 기본정보 API 를 부르지 않은 단지도 파일로 주소가 있으면 연결한다
+        assertThat(row(fileOnly)).containsEntry("kapt_code", "T0000009").containsEntry("household_count", 450);
+    }
+
+    @Test
     void 도로명_주소는_끝이_같아야_같다고_본다() {
         assertThat(KaptLinker.sameAddress(null, "서울특별시 강남구 개포로 310", "1", "개포로 310")).isTrue();
         assertThat(KaptLinker.sameAddress(null, "서울특별시 강남구 개포로 310", "1", "개포로 31")).isFalse();
