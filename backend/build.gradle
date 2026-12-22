@@ -25,6 +25,7 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'tools.jackson.dataformat:jackson-dataformat-xml'
 	implementation 'com.github.gavlyukovskiy:p6spy-spring-boot-starter:2.1.0'
+	implementation 'org.locationtech.jts:jts-core:1.20.0'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	annotationProcessor 'org.projectlombok:lombok'

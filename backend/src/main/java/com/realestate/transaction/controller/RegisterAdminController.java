@@ -1,6 +1,7 @@
 package com.realestate.transaction.controller;
 
 import com.realestate.transaction.register.AreaTypeLoader;
+import com.realestate.transaction.register.AttachedJibunLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader;
 import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
 import jakarta.validation.constraints.NotBlank;
@@ -25,6 +26,7 @@ public class RegisterAdminController {
 
     private final BuildingRegisterLoader registerLoader;
     private final AreaTypeLoader areaTypeLoader;
+    private final AttachedJibunLoader attachedJibunLoader;
 
     public record StartResponse(boolean started) {
     }
@@ -33,6 +35,9 @@ public class RegisterAdminController {
     }
 
     public record AreaTypeStatusResponse(boolean running, AreaTypeLoader.Progress progress) {
+    }
+
+    public record AttachedJibunStatusResponse(boolean running, AttachedJibunLoader.Progress progress) {
     }
 
     /**
@@ -83,5 +88,30 @@ public class RegisterAdminController {
     @GetMapping("/area-types/status")
     public AreaTypeStatusResponse areaTypeStatus() {
         return new AreaTypeStatusResponse(areaTypeLoader.isRunning(), areaTypeLoader.progress());
+    }
+
+    /**
+     * 폴더의 부속지번(attached-jibun.zip)으로 단지의 나머지 필지를 building_parcel 에 넣는다.
+     * 필지 경계를 받아 단지 경계로 합치는 일은 /api/admin/boundary/parcels/run 이 한다.
+     * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
+     */
+    @PostMapping("/attached-jibun/load")
+    public StartResponse loadAttachedJibun(@RequestParam @NotBlank String directory) {
+        try {
+            return new StartResponse(attachedJibunLoader.start(Path.of(directory)));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
+    @PostMapping("/attached-jibun/stop")
+    public void stopAttachedJibun() {
+        attachedJibunLoader.requestStop();
+    }
+
+    @GetMapping("/attached-jibun/status")
+    public AttachedJibunStatusResponse attachedJibunStatus() {
+        return new AttachedJibunStatusResponse(attachedJibunLoader.isRunning(), attachedJibunLoader.progress());
     }
 }
