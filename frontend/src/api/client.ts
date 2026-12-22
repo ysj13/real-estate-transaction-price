@@ -8,6 +8,7 @@ import type {
   RegionBoundary,
   RegionSummary,
   RegionUnit,
+  SearchResult,
   Trade,
 } from '../types'
 import { mockBuilding, mockBuildings, mockDongs, mockMonthlyPrices, mockRecentTrades } from './mock'
@@ -81,4 +82,9 @@ export function fetchRegionBoundaries(): Promise<RegionBoundary[]> {
 /** 단지 경계. 지도에서 누른 단지를 선으로 강조할 때 쓴다. */
 export function fetchBuildingBoundary(id: number): Promise<BuildingBoundary> {
   return get(`/map/buildings/${id}/boundary`)
+}
+
+/** 단지와 지역(시군구, 법정동)을 이름으로 찾는다. 예시 데이터가 없어서 항상 백엔드를 호출한다. */
+export function fetchSearch(word: string, signal?: AbortSignal): Promise<SearchResult> {
+  return get(`/search?${new URLSearchParams({ q: word })}`, signal)
 }

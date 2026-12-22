@@ -243,7 +243,10 @@ public class BuildingService {
                 .map(row -> new BuildingDetailResponse.AreaType(row.getExclusiveArea(), row.getSupplyArea(), row.getHouseholdCount()))
                 .toList();
 
-        return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes);
+        BuildingMap map = buildingMapRepository.findById(id).orElse(null);
+
+        return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes,
+                map == null ? null : map.getLatitude(), map == null ? null : map.getLongitude());
     }
 
     /** 단지의 최근 거래를 계약일 최신순으로 limit 건 조회한다. limit 은 1~1000 으로 맞춘다. */

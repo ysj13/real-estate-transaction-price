@@ -1,13 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries } from '../api/client'
+import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding, fetchSearch } from '../api/client'
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { loadKakaoMaps } from '../kakaoLoader'
 import { bundleByDistance, escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
-import type { Boundary, MapMarker, RegionUnit } from '../types'
+import type { Boundary, MapMarker, RegionUnit, SearchResult } from '../types'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
@@ -130,6 +130,19 @@ export function MapPage() {
   const [pyHi, setPyHi] = useState(PY_MAX)
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
   const [word, setWord] = useState('')
+  /** 입력이 잠깐 멈췄을 때의 검색어. 글자마다 조회하지 않으려고 따로 둔다 */
+  const [searchWord, setSearchWord] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchWord(word.trim()), 200)
+    return () => clearTimeout(timer)
+  }, [word])
+  const searchQuery = useQuery({
+    queryKey: ['search', searchWord],
+    queryFn: ({ signal }) => fetchSearch(searchWord, signal),
+    enabled: searchWord.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  })
   const [showResults, setShowResults] = useState(false)
   const filtering = pyLo > 0 || pyHi < PY_MAX
 
@@ -317,6 +330,11 @@ export function MapPage() {
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   const selected = selectedId == null ? undefined : byId.get(selectedId)
+  // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
+  const detailQuery = useQuery({ queryKey: ['building', selectedId], queryFn: () => fetchBuilding(selectedId!), enabled: selectedId != null })
+  const detail = detailQuery.data?.id === selectedId ? detailQuery.data : undefined
+  const selectedLat = selected?.latitude ?? detail?.latitude ?? null
+  const selectedLng = selected?.longitude ?? detail?.longitude ?? null
   const boundaryQuery = useQuery({
     queryKey: ['building-boundary', selectedId],
     queryFn: () => fetchBuildingBoundary(selectedId!),
@@ -333,18 +351,18 @@ export function MapPage() {
       centeredIdRef.current = null
       return
     }
-    // 고른 단지가 받아 둔 목록에 없으면(다른 곳을 보고 있으면) 옮기지 않는다. 같은 단지로는 한 번만 옮긴다
-    if (!selected || centeredIdRef.current === selectedId) return
+    // 좌표를 알게 되면 옮긴다. 같은 단지로는 한 번만 옮긴다
+    if (selectedLat == null || selectedLng == null || centeredIdRef.current === selectedId) return
     centeredIdRef.current = selectedId
     clearShapes()
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
     if (map.getLevel() > SELECT_LEVEL) map.setLevel(SELECT_LEVEL)
-    const position = latLng(selected)
+    const position = new kakao.maps.LatLng(selectedLat, selectedLng)
     map.setCenter(position)
     const projection = map.getProjection()
     const point = projection.containerPointFromCoords(position)
     map.setCenter(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
-  }, [mapState, selectedId, selected, clearShapes])
+  }, [mapState, selectedId, selectedLat, selectedLng, clearShapes])
 
   // 고른 단지의 경계선. 경계가 없는 단지는 세대수에 비례한 크기의 원으로 대신한다
   useEffect(() => {
@@ -364,10 +382,18 @@ export function MapPage() {
     return () => document.removeEventListener('click', close)
   }, [openFilter])
 
-  const hits = useMemo(() => {
-    const w = word.trim()
-    return w ? markers.filter((m) => m.name.includes(w) || m.legalDongName.includes(w)).slice(0, 8) : []
-  }, [word, markers])
+  const found = searchWord && word.trim() ? searchQuery.data : undefined
+  const hasHits = !!found && found.regions.length + found.buildings.length > 0
+  /** 지역을 고르면 그 지역이 화면에 차는 배율로 옮긴다 */
+  const goRegion = (region: SearchResult['regions'][number]) => {
+    const map = mapRef.current
+    if (!map) return
+    setShowResults(false)
+    setWord(region.name)
+    select(null)
+    map.setLevel(REGION_ZOOM_TO[region.unit])
+    map.setCenter(new kakao.maps.LatLng(region.latitude, region.longitude))
+  }
 
   const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
   const toggle = (key: FilterKey) => (e: React.MouseEvent) => {
@@ -408,23 +434,36 @@ export function MapPage() {
               setShowResults(true)
             }}
           />
-          {showResults && hits.length > 0 && (
+          {showResults && hasHits && (
             <div className="results">
-              {hits.map((m) => (
+              {found.regions.map((r) => (
+                <button key={r.code} onClick={() => goRegion(r)}>
+                  <span>
+                    <i>지역</i>
+                    {r.name}
+                  </span>
+                  <small>{r.parentName}</small>
+                </button>
+              ))}
+              {found.buildings.map((b) => (
                 <button
-                  key={m.id}
+                  key={b.id}
                   onClick={() => {
                     setShowResults(false)
-                    setWord(m.name)
-                    select(m.id)
+                    setWord(b.name)
+                    select(b.id)
                   }}
                 >
-                  <span>{m.name}</span>
-                  <small>{m.legalDongName}</small>
+                  <span>{b.name}</span>
+                  <small>
+                    {b.regionName ? `${b.regionName.split(' ').slice(1).join(' ')} ` : ''}
+                    {b.legalDongName}
+                  </small>
                 </button>
               ))}
             </div>
           )}
+          {showResults && found && !hasHits && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
         </div>
         <div className="filters">
           {listFilter('housing', HOUSING)}

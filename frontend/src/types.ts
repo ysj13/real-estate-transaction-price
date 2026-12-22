@@ -38,6 +38,9 @@ export interface BuildingDetail {
   isMixedUse?: boolean
   isLandLeasehold?: boolean
   exclusiveAreas: number[]
+  /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 단지와 예시 데이터에는 없다 */
+  latitude?: number | null
+  longitude?: number | null
 }
 
 export interface MonthlyPrice {
@@ -116,4 +119,26 @@ export interface RegionBoundary {
 export interface BuildingBoundary {
   buildingId: number
   boundary: Boundary | null
+}
+
+/** 검색 결과. 지역과 단지 모두 이름이 검색어로 시작하는 것이 먼저 온다 */
+export interface SearchResult {
+  regions: {
+    unit: RegionUnit
+    code: string
+    name: string
+    /** 시군구는 시도 이름, 법정동은 시도와 시군구 이름 */
+    parentName: string | null
+    latitude: number
+    longitude: number
+  }[]
+  buildings: {
+    id: number
+    name: string
+    regionName: string | null
+    legalDongName: string
+    latitude: number
+    longitude: number
+    householdCount: number | null
+  }[]
 }

@@ -13,6 +13,7 @@ import java.util.List;
  * exclusiveAreas 는 실거래에 나온 전용면적(㎡)을 중복 없이 작은 순으로 모은 값이다. 거래가 없으면 빈 목록.
  * areaTypes 는 건축물대장의 평형별 세대수와 공급면적이다. 대장에서 못 찾은 단지는 빈 목록.
  * 대장의 전용면적은 실거래의 전용면적과 소수점 아래가 조금 다를 수 있다.
+ * latitude·longitude 는 지도 마커 좌표(WGS84)이고, 좌표를 못 찾은 단지는 null.
  */
 public record BuildingDetailResponse(
         Long id,
@@ -31,7 +32,9 @@ public record BuildingDetailResponse(
         boolean isMixedUse,
         boolean isLandLeasehold,
         List<BigDecimal> exclusiveAreas,
-        List<AreaType> areaTypes
+        List<AreaType> areaTypes,
+        BigDecimal latitude,
+        BigDecimal longitude
 ) {
 
     /**
@@ -43,7 +46,7 @@ public record BuildingDetailResponse(
     }
 
     public static BuildingDetailResponse of(Building building, String regionName, List<BigDecimal> exclusiveAreas,
-                                            List<AreaType> areaTypes) {
+                                            List<AreaType> areaTypes, BigDecimal latitude, BigDecimal longitude) {
         return new BuildingDetailResponse(
                 building.getId(),
                 building.getName(),
@@ -61,7 +64,9 @@ public record BuildingDetailResponse(
                 building.isMixedUse(),
                 building.isLandLeasehold(),
                 exclusiveAreas,
-                areaTypes
+                areaTypes,
+                latitude,
+                longitude
         );
     }
 }
