@@ -96,16 +96,35 @@ class TradeApplyServiceTest {
     }
 
     @Test
-    void 같은_필지에_주거_형태가_다른_건물만_있으면_붙지_않는다() {
+    void 필지에_건물이_하나뿐이면_주거_형태가_달라도_그_건물에_붙는다() {
+        // 대장은 연립·다세대인데 거래는 아파트 API 로 오는 건물. 거래의 주거 형태는 받은 API 의 것 그대로다
+        String rowHouse = HousingType.ROW.name();
+        long buildingId = insertBuilding(rowHouse, FIRST_PNU);
+        insertParcel(FIRST_PNU, rowHouse, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "select housing_type from sale_transaction where building_id = ?", String.class, buildingId))
+                .isEqualTo("APT");
+    }
+
+    @Test
+    void 필지에_건물이_여럿인데_주거_형태가_같은_건물이_없으면_붙지_않는다() {
+        String rowHouse = HousingType.ROW.name();
         String officetel = HousingType.OFFI.name();
-        long buildingId = insertBuilding(officetel, FIRST_PNU);
-        insertParcel(FIRST_PNU, officetel, buildingId);
+        long rowHouseId = insertBuilding(rowHouse, FIRST_PNU);
+        insertParcel(FIRST_PNU, rowHouse, rowHouseId);
+        long officetelId = insertBuilding(officetel, FIRST_PNU);
+        insertParcel(FIRST_PNU, officetel, officetelId);
         saveRaw(DEAL_YEAR_MONTH, testItems());
 
         ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result.linkedCount()).isZero();
-        assertThat(countOf("sale_transaction where building_id = " + buildingId)).isZero();
+        assertThat(countOf("sale_transaction where building_id in (" + rowHouseId + ", " + officetelId + ")")).isZero();
     }
 
     @Test

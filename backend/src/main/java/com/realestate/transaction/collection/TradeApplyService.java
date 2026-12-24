@@ -21,8 +21,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 원본(raw.api_response)을 읽어 거래 테이블(sale_transaction)에 반영한다. 수집의 세 번째 단계다.
  * <ul>
- *   <li>거래는 필지 번호 + 주거 형태로 building_parcel 에서 건물을 찾아 붙인다.
- *       찾지 못하면 건물 없이 넣는다 (building_id 가 NULL).</li>
+ *   <li>거래는 필지 번호로 building_parcel 에서 건물을 찾아 붙인다. 그 필지에 건물이 하나면 그 건물이고,
+ *       여럿이면 거래를 받은 API 의 주거 형태와 같은 건물이다. 찾지 못하면 건물 없이 넣는다 (building_id 가 NULL).</li>
+ *   <li>건물의 주거 형태는 건축물대장이 정하고 거래의 주거 형태는 받은 API 가 정해서, 붙은 건물과 거래의 주거 형태가
+ *       다를 수 있다 (대장은 아파트인데 연립·다세대 API 로 거래가 오는 5층 건물 등).</li>
  *   <li>건물은 만들지도 고치지도 않는다. 건물은 건축물대장으로만 만든다.</li>
  *   <li>거래는 고유 번호가 없어서 시군구 + 계약월 단위로 지우고 다시 넣는다.
  *       같은 묶음을 두 곳에서 한꺼번에 반영해도 거래가 두 벌 들어가지 않게 묶음 단위 잠금을 잡고 한다.</li>
@@ -105,17 +107,27 @@ public class TradeApplyService {
         jdbcTemplate.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, lockKey);
     }
 
-    /** 필지 번호 → 그 필지에 있는 이 주거 형태의 건물. 건물이 없는 필지는 결과에 없다. */
+    /**
+     * 필지 번호 → 그 필지의 건물. 필지에 건물이 하나면 그 건물이고, 여럿이면 이 주거 형태의 건물이다.
+     * 건물이 없거나 여럿인데 이 주거 형태의 건물이 없는 필지는 결과에 없다.
+     * 한 필지에 같은 주거 형태의 건물은 하나뿐이라 (building_parcel 의 기본 키) 필지마다 많아야 한 줄이 나온다.
+     */
     private Map<String, Long> findBuildingIds(String housingType, Set<String> pnus) {
         Map<String, Long> found = new HashMap<>();
         if (pnus.isEmpty()) {
             return found;
         }
-        jdbcTemplate.query(
-                "select pnu, building_id from building_parcel where housing_type = ? and pnu = any(?)",
+        jdbcTemplate.query("""
+                select pnu, building_id
+                from (
+                    select pnu, building_id, housing_type, count(*) over (partition by pnu) as building_count
+                    from building_parcel where pnu = any(?)
+                ) parcel
+                where building_count = 1 or housing_type = ?
+                """,
                 ps -> {
-                    ps.setString(1, housingType);
-                    ps.setArray(2, ps.getConnection().createArrayOf("varchar", pnus.toArray()));
+                    ps.setArray(1, ps.getConnection().createArrayOf("varchar", pnus.toArray()));
+                    ps.setString(2, housingType);
                 },
                 rs -> {
                     found.put(rs.getString("pnu"), rs.getLong("building_id"));
