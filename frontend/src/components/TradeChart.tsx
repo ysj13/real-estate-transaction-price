@@ -19,6 +19,8 @@ const PRICE_BOTTOM = 150
 const VOLUME_TOP = 162
 const VOLUME_BASE = 196
 const H = 218
+/** 평균 선과 가리킨 점의 색. 화면의 대표색(MapPage.css 의 --accent)을 따른다 */
+const ACCENT = 'var(--accent)'
 
 /** 이번 달까지 거꾸로 count 개월. count 가 0이면 첫 거래 달부터 (적어도 12개월) */
 function monthsFor(count: number, firstYearMonth: string | undefined): string[] {
@@ -172,8 +174,8 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
             {chart.dots.map((d) => (
               <circle key={d.id} cx={d.x} cy={d.y} r={2.2} fill="#c5cad3" />
             ))}
-            <path d={chart.path} fill="none" stroke="#2563eb" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-            {chart.onlyPoint && <circle cx={chart.onlyPoint[0]} cy={chart.onlyPoint[1]} r={3} fill="#2563eb" />}
+            <path d={chart.path} fill="none" style={{ stroke: ACCENT }} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+            {chart.onlyPoint && <circle cx={chart.onlyPoint[0]} cy={chart.onlyPoint[1]} r={3} style={{ fill: ACCENT }} />}
             <circle cx={chart.high.x} cy={chart.high.y} r={4} fill="#dc2626" stroke="#fff" strokeWidth={1.5} />
             <text x={labelX(chart.high.x)} y={chart.high.y - 8} fontSize={11} fill="#dc2626" textAnchor="middle">
               최고
@@ -183,7 +185,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
               최저
             </text>
             {i !== null && chart.ys[i] !== null && (
-              <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} fill="#2563eb" stroke="#fff" strokeWidth={2} />
+              <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} style={{ fill: ACCENT }} stroke="#fff" strokeWidth={2} />
             )}
             {chart.xLabels.map((l) => (
               <text key={l.text} x={l.x} y={H - 6} fontSize={11} fill="#6b7280" textAnchor="middle">

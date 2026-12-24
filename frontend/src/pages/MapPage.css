@@ -1,6 +1,7 @@
 /* 지도 메인 화면. 샘플(public/mockup-map.html)의 모양을 옮긴 것이라 선택자를 .map-screen 안으로 가둔다. */
 .map-screen { position: fixed; inset: 0; overflow: hidden; font-family: 'Pretendard Variable','Pretendard','Malgun Gothic',system-ui,sans-serif; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; color-scheme: light; background: #fff; }
-.map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#2563eb; --accent-soft:#e8f0fe; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
+/* 대표색은 호박색. 밝은 색이라 면·선에는 --accent, 흰 바탕 위 글자에는 --accent-deep, 옅은 바탕에는 --accent-soft 를 쓰고, 호박색 면 위의 글자는 먹색이다 */
+.map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#f3a340; --accent-deep:#a9650a; --accent-soft:#fef3e2; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
 .map-screen button { font: inherit; color: inherit; cursor: pointer; }
 .map-screen .mp-map { width: 100%; height: 100%; } /* 네이버 지도가 이 칸의 position 을 relative 로 바꾸므로 크기로 채운다 */
@@ -21,13 +22,13 @@
 .map-screen .filter { position: relative; }
 .map-screen .chip { height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
 .map-screen .chip i { font-style: normal; margin-left: 6px; color: var(--sub); font-size: 11px; }
-.map-screen .chip.on { background: var(--text); color: #fff; }
-.map-screen .chip.on i { color: #fff; }
+.map-screen .chip.on { background: var(--accent); }
+.map-screen .chip.on i { color: var(--text); }
 .map-screen .pop { position: absolute; top: 48px; left: 0; min-width: 150px; padding: 6px; }
 .map-screen .pop button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
 .map-screen .pop button:hover { background: var(--bg); }
 .map-screen .pop button.on { font-weight: 700; }
-.map-screen .pop button span { color: var(--accent); }
+.map-screen .pop button span { color: var(--accent-deep); }
 .map-screen .pop button:disabled { color: #b6bbc3; cursor: default; background: none; }
 .map-screen .pop button small { font-size: 11px; color: #b6bbc3; }
 .map-screen .slider-pop { width: 300px; padding: 16px 18px 14px; }
@@ -57,18 +58,18 @@
 .map-screen .close { display: grid; place-items: center; padding: 0; border: 0; background: var(--bg); width: 32px; height: 32px; border-radius: 50%; flex: none; }
 .map-screen .periods { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; margin-bottom: 12px; }
 .map-screen .periods button { flex: 1; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--sub); font-size: 13px; }
-.map-screen .periods button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.map-screen .periods button.on { background: var(--surface); color: var(--accent-deep); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .map-screen .chart-wrap { position: relative; }
 .map-screen .tip { position: absolute; top: -10px; transform: translateX(-50%); z-index: 1; background: #191919; color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; }
 .map-screen .tip b { margin-right: 6px; }
 .map-screen .deal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .map-screen .area-pick { position: relative; min-width: 0; }
-.map-screen .area-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.map-screen .area-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--accent-deep); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .map-screen .area-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 5; min-width: 100%; max-height: 320px; overflow-y: auto; scrollbar-width: thin; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
 .map-screen .area-pop button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 13px; text-align: left; white-space: nowrap; }
 .map-screen .area-pop button small { margin-left: 6px; color: var(--sub); font-size: 12px; font-weight: 500; }
 .map-screen .area-pop button:hover { background: var(--bg); }
-.map-screen .area-pop button.on { color: var(--accent); font-weight: 700; }
+.map-screen .area-pop button.on { color: var(--accent-deep); font-weight: 700; }
 .map-screen .similar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--sub); white-space: nowrap; cursor: pointer; }
 .map-screen .answer .label { color: var(--sub); }
 .map-screen .answer .price { font-size: 24px; font-weight: 800; letter-spacing: -.5px; line-height: 1.25; }
@@ -88,15 +89,15 @@
 .map-screen .hist .complex { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--sub); }
 .map-screen tr.cancel td { color: #b6bbc3; text-decoration: line-through; }
 .map-screen tr.cancel .tag { text-decoration: none; display: inline-block; margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--sub); }
-.map-screen .more { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--text); font-weight: 600; }
+.map-screen .more { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px; background: var(--accent-soft); color: var(--accent-deep); font-weight: 600; }
 .map-screen .p-addr { margin-top: 4px; }
 .map-screen .types { display: flex; flex: none; white-space: nowrap; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; }
 .map-screen .types button { padding: 6px 16px; border: 0; border-radius: 10px; background: none; color: var(--sub); }
-.map-screen .types button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.map-screen .types button.on { background: var(--surface); color: var(--accent-deep); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 .map-screen .types button:disabled { color: #b6bbc3; cursor: default; }
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
-.map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
+.map-screen .history-title span { color: var(--accent-deep); font-weight: 500; font-size: 13px; }
 .map-screen .todo { border: 1px dashed #cfd4da; border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
 /* 단지 마커: 흰 바탕에 먹색 글씨. 지도 위에는 상징색을 쓰지 않고, 고른 단지만 먹색으로 채운다 */
 .map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
@@ -123,7 +124,7 @@
 .map-screen .bl button:hover { background: var(--bg); }
 .map-screen .bl b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
 .map-screen .bl small { color: var(--sub); font-size: 12px; }
-.map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--accent); white-space: nowrap; }
+.map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--accent-deep); white-space: nowrap; }
 .map-screen .mk-tip { display: none; position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); background: #191919; color: #fff; border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); text-align: left; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .map-screen .ov:hover .mk-tip { display: block; }
 .map-screen .mk-tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: #191919; }
