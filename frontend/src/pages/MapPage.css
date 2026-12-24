@@ -1,6 +1,6 @@
 /* 지도 메인 화면. 샘플(public/mockup-map.html)의 모양을 옮긴 것이라 선택자를 .map-screen 안으로 가둔다. */
 .map-screen { position: fixed; inset: 0; overflow: hidden; font-family: 'Pretendard Variable','Pretendard','Malgun Gothic',system-ui,sans-serif; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; color-scheme: light; background: #fff; }
-/* 대표색은 호박색 한 값(--accent)이다. 왼쪽 패널에서는 그래프 선에만 쓰고, 호박색 면 위의 글자는 먹색이다 */
+/* 대표색은 호박색 한 값(--accent)이다. 그래프 선, 평수 막대, 필터 목록의 값, 묶음 목록의 가격에만 쓴다 */
 .map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#f3a340; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
 .map-screen button { font: inherit; color: inherit; cursor: pointer; }
@@ -22,8 +22,8 @@
 .map-screen .filter { position: relative; }
 .map-screen .chip { height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
 .map-screen .chip i { font-style: normal; margin-left: 6px; color: var(--sub); font-size: 11px; }
-.map-screen .chip.on { background: var(--accent); }
-.map-screen .chip.on i { color: var(--text); }
+.map-screen .chip.on { background: var(--text); color: #fff; }
+.map-screen .chip.on i { color: #fff; }
 .map-screen .pop { position: absolute; top: 48px; left: 0; min-width: 150px; padding: 6px; }
 .map-screen .pop button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
 .map-screen .pop button:hover { background: var(--bg); }
