@@ -43,8 +43,6 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `raw.api_response` | 실거래가 API 응답 원본 |
 | `collection_target`, `collection_job` | 수집 대상 시군구, 시군구 + 계약월 단위의 수집 작업 |
 
-실거래의 단지 일련번호로 건물을 만들던 옛 테이블은 `legacy` 스키마에 있고, 코드는 읽지 않습니다.
-
 ## 화면이 쓰는 API
 
 | API | 내용 |
