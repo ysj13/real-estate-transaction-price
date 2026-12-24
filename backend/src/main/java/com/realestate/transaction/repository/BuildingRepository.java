@@ -64,6 +64,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * 세대수는 건축물대장 기준(building_area_type)인데, 대장과 실거래의 전용면적이 다르게 적힌 건물이 있어서
      * 대장의 평형을 그 건물 실거래 중 가장 가까운 전용면적(1㎡ 미만 차이)에 맞춘 뒤 센다. 맞는 거래가 없는 평형은 세지 않는다.
      * 가격은 since 이후 거래를 건물별로 평균한 값이다. 해제된 거래와 건물에 붙지 못한 거래는 뺀다.
+     * 거래는 붙은 건물의 주거 형태로 고른다. 거래를 받은 API 의 주거 형태는 건물과 다를 수 있어서 보지 않는다.
      * 세대수만 있고 거래가 없는 평형대는 pricedCount 가 0, 거래만 있고 대장에 없는 평형대는 households 가 0 이다.
      */
     @Query(nativeQuery = true, value = """
@@ -84,18 +85,18 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                 group by b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int)
             ),
             building_price as (
-                select s.building_id, cast(floor(s.exclusive_area) as int) as band, avg(s.deal_amount) as amount
+                select b.id, b.sigungu_code, b.legal_dong_code, cast(floor(s.exclusive_area) as int) as band,
+                       avg(s.deal_amount) as amount
                 from sale_transaction s
-                where s.building_id is not null and s.housing_type in (:housingTypes)
+                join building b on b.id = s.building_id
+                where b.housing_type in (:housingTypes) and b.latitude is not null
                   and not s.is_canceled and s.exclusive_area is not null and s.deal_date >= :since
-                group by s.building_id, cast(floor(s.exclusive_area) as int)
+                group by b.id, cast(floor(s.exclusive_area) as int)
             ),
             price as (
-                select b.sigungu_code, b.legal_dong_code, p.band, count(*) as priced_count, sum(p.amount) as amount_sum
-                from building_price p
-                join building b on b.id = p.building_id
-                where b.housing_type in (:housingTypes) and b.latitude is not null
-                group by b.sigungu_code, b.legal_dong_code, p.band
+                select sigungu_code, legal_dong_code, band, count(*) as priced_count, sum(amount) as amount_sum
+                from building_price
+                group by sigungu_code, legal_dong_code, band
             )
             select coalesce(h.sigungu_code, p.sigungu_code) as "sigunguCode",
                    coalesce(h.legal_dong_code, p.legal_dong_code) as "legalDongCode",
