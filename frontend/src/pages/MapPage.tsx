@@ -50,9 +50,6 @@ const SETTLE_MS = 150
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
 const PANEL_SHIFT = 200
 
-/** 지도와 검색이 조회하는 주거 형태. 필터에서 켜져 있는 것이 아파트뿐이다 */
-const HOUSING_TYPE: HousingType = 'APT'
-
 interface Member {
   marker: MapMarker
   stat: MarkerStat | null
@@ -99,6 +96,8 @@ function overlayElement(html: string, onClick: () => void): HTMLElement {
 }
 
 export function MapPage() {
+  /** 지도와 검색이 조회하는 주거 형태. 필터에서 고른다 */
+  const [housingType, setHousingType] = useState<HousingType>('APT')
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
   const [zoom, setZoom] = useState(START_ZOOM)
   const [markerWidth, setMarkerWidth] = useState(DEFAULT_MARKER_WIDTH)
@@ -108,8 +107,8 @@ export function MapPage() {
   const showsBuildings = zoom >= BUILDING_ZOOM
   // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
   const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds, HOUSING_TYPE],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, HOUSING_TYPE, signal),
+    queryKey: ['map-markers', bounds, housingType],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingType, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -118,8 +117,8 @@ export function MapPage() {
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
   const regionUnit: RegionUnit | null = showsBuildings ? null : zoom >= DONG_ZOOM ? 'DONG' : zoom >= SIGUNGU_ZOOM ? 'SIGUNGU' : 'SIDO'
   const regionQuery = useQuery({
-    queryKey: ['region-summaries', regionUnit, HOUSING_TYPE],
-    queryFn: () => fetchRegionSummaries(regionUnit!, HOUSING_TYPE),
+    queryKey: ['region-summaries', regionUnit, housingType],
+    queryFn: () => fetchRegionSummaries(regionUnit!, housingType),
     enabled: regionUnit != null,
     staleTime: Infinity,
   })
@@ -384,8 +383,14 @@ export function MapPage() {
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} />
       <div className="top">
-        <SearchBox housingType={HOUSING_TYPE} onPickRegion={goRegion} onPickBuilding={select} />
+        <SearchBox housingType={housingType} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
+          housingType={housingType}
+          onHousingTypeChange={(next) => {
+            // 열어 둔 건물은 앞서 보던 주거 형태의 것이라 닫는다
+            select(null)
+            setHousingType(next)
+          }}
           pyLo={pyLo}
           pyHi={pyHi}
           onPyChange={(lo, hi) => {

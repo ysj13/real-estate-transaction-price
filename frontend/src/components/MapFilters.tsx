@@ -1,21 +1,38 @@
 import { useEffect, useState } from 'react'
 import { isPyFiltered, PY_MAX } from '../mapUtil'
+import type { HousingType } from '../types'
 
-// 필터 선택지. 지금 화면은 아파트 매매만 켜 두고 나머지는 자리만 잡아 둔다
-const HOUSING = [{ label: '아파트' }, { label: '오피스텔', todo: true }, { label: '연립·다세대', todo: true }]
-const DEALS = [{ label: '매매' }, { label: '전세', todo: true }, { label: '월세', todo: true }]
+interface Choice<T> {
+  value: T
+  label: string
+  /** 아직 고를 수 없는 선택지 */
+  todo?: boolean
+}
+// 필터 선택지. 주거 형태는 거래를 수집한 것만 둔다. 거래 유형은 매매만 켜 두고 나머지는 자리만 잡아 둔다
+const HOUSING: Choice<HousingType>[] = [
+  { value: 'APT', label: '아파트' },
+  { value: 'OFFI', label: '오피스텔' },
+  { value: 'ROW', label: '연립·다세대' },
+]
+const DEALS: Choice<string>[] = [
+  { value: 'SALE', label: '매매' },
+  { value: 'JEONSE', label: '전세', todo: true },
+  { value: 'MONTHLY', label: '월세', todo: true },
+]
 const PY_TICKS = [10, 20, 30, 40, 50, 60]
 
 type FilterKey = 'housing' | 'deal' | 'py'
 
 interface Props {
+  housingType: HousingType
+  onHousingTypeChange: (housingType: HousingType) => void
   pyLo: number
   pyHi: number
   onPyChange: (lo: number, hi: number) => void
 }
 
-/** 지도 위의 필터: 주거 형태, 거래 유형, 평수 범위. 고를 수 있는 것은 평수 범위뿐이다 */
-export function MapFilters({ pyLo, pyHi, onPyChange }: Props) {
+/** 지도 위의 필터: 주거 형태, 거래 유형, 평수 범위 */
+export function MapFilters({ housingType, onHousingTypeChange, pyLo, pyHi, onPyChange }: Props) {
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
   const filtering = isPyFiltered(pyLo, pyHi)
 
@@ -32,18 +49,27 @@ export function MapFilters({ pyLo, pyHi, onPyChange }: Props) {
     e.stopPropagation()
     setOpenFilter(openFilter === key ? null : key)
   }
-  const listFilter = (key: FilterKey, items: { label: string; todo?: boolean }[]) => (
+  /** 하나를 고르는 목록 필터. 고르면 창을 닫는다 */
+  const listFilter = <T extends string>(key: FilterKey, choices: Choice<T>[], picked: T, onPick: (value: T) => void) => (
     <div className="filter">
       <button className="chip" onClick={toggle(key)}>
-        {items[0].label}
+        {choices.find((choice) => choice.value === picked)?.label}
         <i>▾</i>
       </button>
       {openFilter === key && (
         <div className="pop card" onClick={(e) => e.stopPropagation()}>
-          {items.map((item, i) => (
-            <button key={item.label} disabled={item.todo} className={i === 0 ? 'on' : ''}>
-              {item.label}
-              {i === 0 ? <span>✓</span> : <small>준비 중</small>}
+          {choices.map((choice) => (
+            <button
+              key={choice.value}
+              disabled={choice.todo}
+              className={choice.value === picked ? 'on' : ''}
+              onClick={() => {
+                onPick(choice.value)
+                setOpenFilter(null)
+              }}
+            >
+              {choice.label}
+              {choice.value === picked ? <span>✓</span> : choice.todo && <small>준비 중</small>}
             </button>
           ))}
         </div>
@@ -53,8 +79,8 @@ export function MapFilters({ pyLo, pyHi, onPyChange }: Props) {
 
   return (
     <div className="filters">
-      {listFilter('housing', HOUSING)}
-      {listFilter('deal', DEALS)}
+      {listFilter('housing', HOUSING, housingType, onHousingTypeChange)}
+      {listFilter('deal', DEALS, 'SALE', () => {})}
       <div className="filter">
         <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>
           <span>{pyLabel}</span>
