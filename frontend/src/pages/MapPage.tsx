@@ -71,8 +71,8 @@ function boundsOfMap(map: naver.maps.Map): MapBounds {
   const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
   return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
-/** 고른 단지의 경계선. 지도 위에는 상징색을 쓰지 않아 마커와 같은 먹색이고, 고른 표시는 마커가 맡으므로 범위만 알려 주는 옅은 선이다 */
-const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 2, strokeOpacity: 0.5, fillColor: '#191919', fillOpacity: 0.04 }
+/** 고른 단지의 경계선. 마커와 같은 먹색이다. 투명하게 하면 회색 지도에 묻히므로, 진하게 두고 가늘게 그려 가볍게 한다 */
+const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 1.5, strokeOpacity: 0.9, fillColor: '#191919', fillOpacity: 0 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
 /** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
 function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
@@ -361,15 +361,20 @@ export function MapPage() {
   }, [mapState, selectedId, selectedLat, selectedLng])
 
   // 고른 단지의 강조. 경계가 있으면 마커 목록에 없는 건물이어도 경계선을 그린다.
-  // 경계가 없는 단지는 마커가 있을 때 세대수에 비례한 크기의 원으로 대신한다. 경계를 아직 모르거나 고른 단지가 없으면 지운다
+  // 경계가 없는 단지는 마커가 있을 때 세대수에 비례한 크기의 원으로 대신한다. 경계를 아직 모르거나 고른 단지가 없으면 지운다.
+  // 마커 목록을 다시 받을 때마다 도형을 새로 만들지 않도록 원의 값은 숫자로 풀어서 본다.
+  // 지도에 올린 도형을 곧바로 내리면 지워지지 않고 남는 일이 있어서, 그릴 것이 바뀔 때만 다시 그린다
+  const circle = selectedBoundary === null && selectedMarker ? selectedMarker : null
+  const circleLat = circle?.latitude ?? null
+  const circleLng = circle?.longitude ?? null
+  const circleRadius = circle ? 70 + (Math.min(circle.householdCount ?? 0, 3000) / 3000) * 110 : null
   useEffect(() => {
     if (mapState !== 'ready') return
     if (selectedBoundary) showShapes(toPolygons(selectedBoundary))
-    else if (selectedBoundary === null && selectedMarker) {
-      const radius = 70 + (Math.min(selectedMarker.householdCount ?? 0, 3000) / 3000) * 110
-      showShapes([new naver.maps.Circle({ ...HIGHLIGHT, center: latLng(selectedMarker), radius })])
+    else if (circleLat != null && circleLng != null && circleRadius != null) {
+      showShapes([new naver.maps.Circle({ ...HIGHLIGHT, center: new naver.maps.LatLng(circleLat, circleLng), radius: circleRadius })])
     } else clearShapes()
-  }, [mapState, selectedMarker, selectedBoundary, showShapes, clearShapes])
+  }, [mapState, selectedBoundary, circleLat, circleLng, circleRadius, showShapes, clearShapes])
 
   /** 지역을 고르면 그 지역이 화면에 차는 배율로 옮긴다 */
   const goRegion = (region: SearchResult['regions'][number]) => {
