@@ -203,6 +203,35 @@ class MapControllerTest {
     }
 
     @Test
+    void 지역_요약의_대표_평형대는_최근_거래가_있는_평형대_중_세대수가_가장_많은_것이다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        String lastMonth = LocalDate.now().minusMonths(1).toString();
+        long first = insertBuilding("APT", "0000000000100010001", "첫째아파트", "37.05", "125.05", null);
+        insertAreaType(first, "59.5", 300);
+        insertAreaType(first, "84.5", 100);
+        insertAreaType(first, "114.5", 500);
+        insertTrade(first, lastMonth, 7000, "59.5", false);
+        insertTrade(first, lastMonth, 10000, "84.5", false);
+        insertTrade(first, lastMonth, 12000, "84.5", false);
+
+        // 114㎡대가 세대수는 가장 많지만 최근 거래가 없어서 59㎡대가 대표다
+        assertThat(testRegion()).satisfies(region -> {
+            assertThat(region.representativeArea()).isEqualTo(59);
+            assertThat(region.averageAmount()).isEqualTo(7000);
+        });
+
+        long second = insertBuilding("APT", "0000000000100020000", "둘째아파트", "37.06", "125.06", null);
+        insertAreaType(second, "84.9", 250);
+        insertTrade(second, lastMonth, 20000, "84.9", false);
+
+        // 84㎡대가 두 건물을 더해 350세대로 가장 많아진다. 가격은 건물별 평균(11,000 과 20,000)의 평균이다
+        assertThat(testRegion()).satisfies(region -> {
+            assertThat(region.representativeArea()).isEqualTo(84);
+            assertThat(region.averageAmount()).isEqualTo(15500);
+        });
+    }
+
+    @Test
     void 경계는_저장된_GeoJSON_을_돌려주고_없으면_null_이다() {
         long withBoundary = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", BOUNDARY);
         long withoutBoundary = insertBuilding("APT", "0000000000100020000", "경계없는아파트", "37.06", "125.06", null);
@@ -225,6 +254,18 @@ class MapControllerTest {
                 values (?, ?, ?, ?, '00000', '테스트동', '1', cast(? as numeric), cast(? as numeric), cast(? as jsonb))
                 returning id
                 """, Long.class, housingType, pnu, name, SIGUNGU, latitude, longitude, boundary);
+    }
+
+    private RegionSummaryResponse testRegion() {
+        return mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT)).stream()
+                .filter(region -> region.name().equals("테스트구"))
+                .findFirst().orElseThrow();
+    }
+
+    private void insertAreaType(long buildingId, String exclusiveArea, int householdCount) {
+        jdbcTemplate.update("""
+                insert into building_area_type (building_id, exclusive_area, household_count) values (?, cast(? as numeric), ?)
+                """, buildingId, exclusiveArea, householdCount);
     }
 
     /**

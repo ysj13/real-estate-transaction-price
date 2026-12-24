@@ -26,12 +26,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>대표 필지(building.pnu)는 건물의 필지 가운데 호가 가장 많은 필지다. 호 수가 같으면 필지 번호가 작은 쪽이다.</li>
  *   <li>건물 번호는 주거 형태와 대표 필지가 같으면 다시 적재해도 그대로다. 값만 고친다.
  *       대장에서 사라진 건물은 지운다. 그 건물에 붙어 있던 거래는 건물이 비고, 필지와 평형은 같이 지워진다.</li>
+ *   <li>평형 번호도 건물과 전용면적이 같으면 다시 적재해도 그대로다. 값만 고친다.
+ *       대장에서 사라진 평형은 지운다. 그 평형에 붙어 있던 거래는 평형이 빈다.</li>
  * </ul>
  * 여기에는 실행과 순서만 있다. SQL 과 칸마다 값을 가져오는 곳은 {@link BuildingStore} 에 있다.
  * <p>
  * 적재할 시군구의 건물을 한 트랜잭션에서 고치므로 도중에 멈추면 아무것도 바뀌지 않고, 여러 번 돌려도 결과가 같다.
  * 좌표와 경계는 여기서 채우지 않는다 ({@link ParcelShapeLoader}).
- * 다시 적재한 뒤에는 거래를 다시 반영해야 새 필지에 거래가 붙는다 (POST /api/admin/collection/reapply).
+ * 다시 적재한 뒤에는 거래를 다시 반영해야 새 필지와 새 평형에 거래가 붙는다 (POST /api/admin/collection/reapply).
  */
 @Slf4j
 @Component
@@ -62,7 +64,7 @@ public class BuildingLoader {
      * @param groupedParcels                같은 공동주택코드라서 다른 필지의 건물로 묶인 필지 수
      * @param buildings                     넣거나 고친 건물 수
      * @param parcels                       넣은 건물의 필지 수 (부속지번 포함)
-     * @param areaTypes                     넣은 평형 수
+     * @param areaTypes                     넣거나 고친 평형 수
      * @param buildingsWithoutLegalDongName 법정동 이름을 찾지 못해 만들지 못한 건물 수
      * @param stopReason                    멈춘 이유. 도는 중이면 null
      */
@@ -150,7 +152,7 @@ public class BuildingLoader {
         int buildings = store.upsertBuildings();
         int deletedBuildings = store.deleteMissingBuildings(sigunguCodes);
         int parcels = store.replaceParcels(sigunguCodes);
-        int areaTypes = store.replaceAreaTypes(sigunguCodes);
+        int areaTypes = store.upsertAreaTypes(sigunguCodes);
 
         progress = new Progress(null, lines, members.size(), buildings, parcels, areaTypes,
                 stagedBuildings - buildings, "끝까지 처리함");

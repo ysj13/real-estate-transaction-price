@@ -231,14 +231,16 @@ class BuildingLoaderTest {
     }
 
     @Test
-    void 다시_돌려도_건물_번호가_그대로다() {
+    void 다시_돌려도_건물_번호와_평형_번호가_그대로다() {
         loader.run(directory, Set.of(SIGUNGU));
         List<Map<String, Object>> first = idsByBuilding();
+        List<Long> firstAreaTypeIds = areaTypeIds();
 
         loader.run(directory, Set.of(SIGUNGU));
 
         assertThat(idsByBuilding()).isEqualTo(first);
         assertThat(first).hasSize(5);
+        assertThat(areaTypeIds()).isEqualTo(firstAreaTypeIds);
         assertThat(jdbcTemplate.queryForObject("""
                 select count(*) from building_parcel p join building b on b.id = p.building_id where b.sigungu_code = ?
                 """, Integer.class, SIGUNGU)).isEqualTo(7);
@@ -283,6 +285,13 @@ class BuildingLoaderTest {
     private List<Map<String, Object>> idsByBuilding() {
         return jdbcTemplate.queryForList(
                 "select housing_type, pnu, id from building where sigungu_code = ? order by housing_type, pnu", SIGUNGU);
+    }
+
+    private List<Long> areaTypeIds() {
+        return jdbcTemplate.queryForList("""
+                select t.id from building_area_type t join building b on b.id = t.building_id
+                where b.sigungu_code = ? order by b.housing_type, b.pnu, t.exclusive_area
+                """, Long.class, SIGUNGU);
     }
 
     /** 전유부 묶음 한 줄. */

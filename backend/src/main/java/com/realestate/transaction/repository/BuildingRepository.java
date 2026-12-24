@@ -46,7 +46,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
 
     /**
      * 법정동별 그 주거 형태의 건물 수와 좌표 합. 좌표가 있는 건물만 센다. 시군구·시도 요약은 이 결과를 더해서 만든다.
-     * 가격은 findDongAreaBands 로 따로 구한다. SearchService 의 지역 검색이 같은 집계를 SQL 안에 갖고 있다.
+     * 대표 평형대와 가격은 findRegionPrices 로 따로 구한다. SearchService 의 지역 검색이 같은 집계를 SQL 안에 갖고 있다.
      */
     @Query(nativeQuery = true, value = """
             select b.sigungu_code as "sigunguCode", min(t.name) as "sigunguName",

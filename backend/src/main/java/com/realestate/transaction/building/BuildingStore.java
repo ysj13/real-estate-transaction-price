@@ -54,7 +54,7 @@ class BuildingStore {
     void dropStaging() {
         jdbcTemplate.execute("""
                 drop table if exists stage_parcel_group, stage_unit, stage_member, stage_building, stage_title,
-                                     stage_detail, stage_road, stage_lot, stage_dong
+                                     stage_detail, stage_road, stage_lot, stage_dong, stage_area_type
                 """);
     }
 
@@ -307,19 +307,18 @@ class BuildingStore {
     }
 
     /**
-     * 평형 다시 넣기.
+     * 평형 넣기. 건물과 전용면적이 같은 평형은 번호를 그대로 두고 값만 고친다 (거래가 평형 번호를 가리킨다).
+     * 대장에서 사라진 평형은 지우고, 그 평형에 붙어 있던 거래는 평형이 빈다.
      *
-     * @return 넣은 평형 수
+     * @return 넣거나 고친 평형 수
      */
-    int replaceAreaTypes(String[] sigunguCodes) {
+    int upsertAreaTypes(String[] sigunguCodes) {
         jdbcTemplate.update("""
-                delete from building_area_type t using building b where b.id = t.building_id and b.sigungu_code = any(?)
-                """, anyOf(sigunguCodes));
-        return jdbcTemplate.update("""
-                insert into building_area_type (building_id, exclusive_area, supply_area, household_count)
+                create temp table stage_area_type on commit drop as
                 select building_id, exclusive_area,
-                       (array_agg(supply_area order by unit_count desc, supply_area) filter (where supply_area is not null))[1],
-                       sum(unit_count)::int
+                       (array_agg(supply_area order by unit_count desc, supply_area)
+                            filter (where supply_area is not null))[1] as supply_area,
+                       sum(unit_count)::int as household_count
                 from (
                     select p.building_id, round(u.exclusive_area, 2) as exclusive_area,
                            case when round(u.supply_area, 2) > round(u.exclusive_area, 2) then round(u.supply_area, 2) end as supply_area,
@@ -330,6 +329,19 @@ class BuildingStore {
                     group by 1, 2, 3
                 ) t
                 group by building_id, exclusive_area
+                """);
+        jdbcTemplate.update("""
+                delete from building_area_type t
+                using building b
+                where b.id = t.building_id and b.sigungu_code = any(?)
+                  and not exists (select 1 from stage_area_type s
+                                  where s.building_id = t.building_id and s.exclusive_area = t.exclusive_area)
+                """, anyOf(sigunguCodes));
+        return jdbcTemplate.update("""
+                insert into building_area_type (building_id, exclusive_area, supply_area, household_count)
+                select building_id, exclusive_area, supply_area, household_count from stage_area_type
+                on conflict (building_id, exclusive_area) do update set
+                    supply_area = excluded.supply_area, household_count = excluded.household_count
                 """);
     }
 
