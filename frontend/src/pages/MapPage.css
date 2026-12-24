@@ -100,14 +100,13 @@
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
 .map-screen .todo { border: 1px dashed #cfd4da; border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
-/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지는 마커에 대표색 테두리를 두르고, 경계선과 안쪽 채움(대표색)으로 알린다 */
+/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다 */
 .map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
 .map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
 .map-screen .mk.none { padding: 4px 8px; color: #9aa1ab; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .map-screen .mk.none b { font-size: 11px; font-weight: 400; }
-.map-screen .mk.sel { box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 2px var(--accent); }
 /* 지역 마커: 좌표 한가운데에 놓는 흰 상자 */
 .map-screen .dk { position: absolute; transform: translate(-50%, -50%); padding: 6px 12px 7px; border-radius: 10px; background: #fff; color: var(--text); white-space: nowrap; text-align: center; line-height: 1.25; box-shadow: 0 3px 12px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.12); cursor: pointer; }
 .map-screen .dk span { display: block; font-size: 12px; font-weight: 700; color: var(--sub); }

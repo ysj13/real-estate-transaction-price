@@ -283,7 +283,7 @@ export function MapPage() {
     }
 
     // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
-    // 묶음 목록이 떠 있는 동안에는 그 묶음만 강조하고, 앞서 고른 단지의 강조는 잠시 끈다 (패널은 그대로 둔다)
+    // 고른 단지의 마커는 다른 마커 위로 올린다. 묶음 목록이 떠 있는 동안에는 그 묶음을 올린다
     const placed: Placed[] = bundles.map((members) => ({
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
@@ -300,11 +300,11 @@ export function MapPage() {
       const zIndex = selected ? 2000 : 1000
       if (members.length === 1) {
         const body = st ? `<span>${pyOf(st.area)}평</span><b>${wonShort(st.price)}</b>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
-        put(latLng(m), `<div class="mk ${st || out ? '' : 'none'} ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
+        put(latLng(m), `<div class="mk ${st || out ? '' : 'none'}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
         return
       }
       // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
-      const html = `<div class="mk ${st ? '' : 'none'} ${selected ? 'sel' : ''}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
+      const html = `<div class="mk ${st ? '' : 'none'}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
       put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
       if (openBundle !== m.id) return
 
