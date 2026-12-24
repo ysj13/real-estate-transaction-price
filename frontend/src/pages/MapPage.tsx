@@ -71,8 +71,8 @@ function boundsOfMap(map: naver.maps.Map): MapBounds {
   const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
   return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
-/** 고른 단지의 경계선. 마커와 같은 먹색이다. 투명하게 하면 회색 지도에 묻히므로, 진하게 두고 가늘게 그려 가볍게 한다 */
-const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 1.5, strokeOpacity: 0.9, fillColor: '#191919', fillOpacity: 0 }
+/** 고른 단지의 경계선과 안쪽 채움. 대표색(MapPage.css 의 --accent)이다. 지도 위에서 대표색을 쓰는 곳은 고른 단지 하나뿐이다 */
+const HIGHLIGHT = { strokeColor: '#f3a340', strokeWeight: 2, strokeOpacity: 1, fillColor: '#f3a340', fillOpacity: 0.18 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
 /** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
 function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
