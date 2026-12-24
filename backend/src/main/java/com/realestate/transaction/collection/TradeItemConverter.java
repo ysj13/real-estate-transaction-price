@@ -153,7 +153,7 @@ final class TradeItemConverter {
 
     /** 단지명. API 마다 필드 이름이 다르고 한 항목에는 하나만 온다. */
     private static String complexNameOf(TradeItem item) {
-        return orElse(clean(item.aptNm()), clean(item.offiNm()));
+        return orElse(clean(item.aptNm()), orElse(clean(item.offiNm()), clean(item.mhouseNm())));
     }
 
     /** 본번·부번을 앞을 0 으로 채운 네 자리로 맞춘다. 비었거나 숫자가 아니면 null. */

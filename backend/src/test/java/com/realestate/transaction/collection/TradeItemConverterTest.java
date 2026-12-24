@@ -201,6 +201,17 @@ class TradeItemConverterTest {
         assertThat(sale.exclusiveArea()).isEqualByComparingTo(new BigDecimal("20.94"));
     }
 
+    @Test
+    void 연립_다세대는_단지명을_mhouseNm_에서_읽고_필지_번호를_동_이름과_지번으로_만든다() {
+        SaleRow sale = TradeItemConverter.toSaleRow(
+                firstItemOf("row-house-trade-two-items.xml"), REQUESTED_SIGUNGU_CODE,
+                (sigunguCode, name) -> name.equals("역삼동") ? "10100" : null);
+
+        assertThat(sale.complexName()).isEqualTo("꿈꾸지오(697-23)");
+        assertThat(sale.pnu()).isEqualTo("1168010100106970023");
+        assertThat(sale.dealAmount()).isEqualTo(32_000);
+    }
+
     private String officetelPnuWith(Map<String, String> changes) {
         return TradeItemConverter.toSaleRow(with(firstOfficetelItem(), changes), REQUESTED_SIGUNGU_CODE, GANGNAM_CODES).pnu();
     }

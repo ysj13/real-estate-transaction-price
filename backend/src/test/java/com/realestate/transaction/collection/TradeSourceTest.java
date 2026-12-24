@@ -12,6 +12,7 @@ class TradeSourceTest {
     void 주거_형태로_API_를_찾는다() {
         assertThat(TradeSource.of(HousingType.APT)).isEqualTo(TradeSource.MOLIT_APARTMENT_TRADE);
         assertThat(TradeSource.of(HousingType.OFFI)).isEqualTo(TradeSource.MOLIT_OFFICETEL_TRADE);
+        assertThat(TradeSource.of(HousingType.ROW)).isEqualTo(TradeSource.MOLIT_ROW_HOUSE_TRADE);
     }
 
     @Test

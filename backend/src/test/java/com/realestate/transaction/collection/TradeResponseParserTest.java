@@ -40,6 +40,19 @@ class TradeResponseParserTest {
     }
 
     @Test
+    void 연립_다세대_응답은_단지명을_mhouseNm_으로_주고_법정동_코드와_본번_부번은_주지_않는다() {
+        TradeItem first = parser.parsePage(load("row-house-trade-two-items.xml")).items().getFirst();
+
+        assertThat(first.mhouseNm()).isEqualTo("꿈꾸지오(697-23)");
+        assertThat(first.houseType()).isEqualTo("다세대");
+        assertThat(first.landAr()).isEqualTo("13.35");
+        assertThat(first.jibun()).isEqualTo("697-23");
+        assertThat(first.umdCd()).isNull();
+        assertThat(first.bonbun()).isNull();
+        assertThat(first.unknownFields()).isNullOrEmpty();
+    }
+
+    @Test
     void 항목이_하나여도_목록으로_읽는다() {
         assertThat(parser.parsePage(load("apt-trade-one-item.xml")).items()).hasSize(1);
     }

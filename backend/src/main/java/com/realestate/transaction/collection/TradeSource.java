@@ -16,7 +16,11 @@ public enum TradeSource {
 
     /** 오피스텔 매매 실거래가 자료. 법정동 이름과 지번만 준다 */
     MOLIT_OFFICETEL_TRADE(HousingType.OFFI,
-            "https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade");
+            "https://apis.data.go.kr/1613000/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade"),
+
+    /** 연립·다세대 매매 실거래가 자료. 법정동 이름과 지번만 준다 */
+    MOLIT_ROW_HOUSE_TRADE(HousingType.ROW,
+            "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2");
 
     private final HousingType housingType;
     private final String endpoint;
