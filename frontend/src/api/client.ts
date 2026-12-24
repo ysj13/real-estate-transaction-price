@@ -1,4 +1,4 @@
-import type { BuildingBoundary, BuildingDetail, MapMarker, RegionSummary, RegionUnit, SearchResult, Trade } from '../types'
+import type { BuildingBoundary, BuildingDetail, HousingType, MapMarker, RegionSummary, RegionUnit, SearchResult, Trade } from '../types'
 
 // 화면은 이 파일의 함수만 호출한다. 주소는 백엔드의 /api 아래다.
 
@@ -14,8 +14,9 @@ export function fetchBuilding(id: number): Promise<BuildingDetail> {
   return get(`/buildings/${id}`)
 }
 
-export function fetchRecentTrades(id: number, limit = 20): Promise<Trade[]> {
-  return get(`/buildings/${id}/trades?limit=${limit}`)
+/** 건물의 거래 전부. 계약일 최신순 */
+export function fetchTrades(id: number): Promise<Trade[]> {
+  return get(`/buildings/${id}/trades`)
 }
 
 /** 지도 조회 범위. 남서(sw)·북동(ne) 꼭짓점의 위도·경도 */
@@ -26,22 +27,22 @@ export interface MapBounds {
   neLng: string
 }
 
-/** 범위 안의 지도 마커. 범위가 너무 넓으면 백엔드가 거절한다. */
-export function fetchMapMarkers(bounds: MapBounds, signal?: AbortSignal): Promise<MapMarker[]> {
-  return get(`/map/markers?${new URLSearchParams({ ...bounds })}`, signal)
+/** 범위 안에 있는 그 주거 형태 건물의 지도 마커. 범위가 너무 넓으면 백엔드가 거절한다. */
+export function fetchMapMarkers(bounds: MapBounds, housingType: HousingType, signal?: AbortSignal): Promise<MapMarker[]> {
+  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingType })}`, signal)
 }
 
-/** 넓은 배율에서 단지 대신 찍는 지역 요약. 그 단위의 지역을 전부 돌려준다. */
-export function fetchRegionSummaries(unit: RegionUnit): Promise<RegionSummary[]> {
-  return get(`/map/region-summaries?unit=${unit}`)
+/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태의 건물이 있는 그 단위의 지역을 전부 돌려준다. */
+export function fetchRegionSummaries(unit: RegionUnit, housingType: HousingType): Promise<RegionSummary[]> {
+  return get(`/map/region-summaries?${new URLSearchParams({ unit, housingType })}`)
 }
 
-/** 단지 경계. 지도에서 고른 단지를 선으로 강조할 때 쓴다. */
+/** 건물 경계. 지도에서 고른 건물을 선으로 강조할 때 쓴다. */
 export function fetchBuildingBoundary(id: number): Promise<BuildingBoundary> {
   return get(`/map/buildings/${id}/boundary`)
 }
 
-/** 단지와 지역(시군구, 법정동)을 이름으로 찾는다. */
-export function fetchSearch(word: string, signal?: AbortSignal): Promise<SearchResult> {
-  return get(`/search?${new URLSearchParams({ q: word })}`, signal)
+/** 그 주거 형태의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. */
+export function fetchSearch(word: string, housingType: HousingType, signal?: AbortSignal): Promise<SearchResult> {
+  return get(`/search?${new URLSearchParams({ q: word, housingType })}`, signal)
 }

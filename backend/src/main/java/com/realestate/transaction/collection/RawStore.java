@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 외부 API 응답을 받은 그대로 보존하는 원본 저장소 (raw.api_response 테이블).
- * 읽는 곳은 변환 서비스뿐이다. 화면용 서비스와 API 는 쓰지 않는다.
+ * 읽는 곳은 거래 반영(TradeApplyService)과 다시 반영 실행기(TradeReapplyRunner)뿐이다. 화면용 서비스와 API 는 쓰지 않는다.
  * 한 번에 수백 건을 넣기 때문에 JPA 대신 JdbcTemplate 의 묶음 저장을 쓴다
  * (ID 가 IDENTITY 방식이면 JPA 는 한 건씩 저장한다).
  */
@@ -48,5 +48,13 @@ public class RawStore {
         return jdbcTemplate.queryForList(
                 "select cast(payload as text) from raw.api_response where source = ? and request_key = ? order by id",
                 String.class, source, requestKey);
+    }
+
+    /** 한 API 의 원본이 있는 조회 조건을 모두 읽는다. 글자순이라 시군구 코드, 계약년월 순서다. */
+    @Transactional(readOnly = true)
+    public List<String> findRequestKeys(String source) {
+        return jdbcTemplate.queryForList(
+                "select distinct request_key from raw.api_response where source = ? order by request_key",
+                String.class, source);
     }
 }

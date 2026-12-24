@@ -11,7 +11,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
  * - 정상 경로: {@code <response>} (header 의 resultCode 로 성공 여부를 본다)
  * - 공공데이터포털 관문에서 막힌 경우: {@code <OpenAPI_ServiceResponse>} (키 오류, 호출 한도 초과 등)
  */
-public class AptTradeResponseParser {
+class AptTradeResponseParser {
 
     private static final String SUCCESS_CODE = "000";
     private static final String GATEWAY_ERROR_ROOT = "OpenAPI_ServiceResponse";
@@ -19,7 +19,7 @@ public class AptTradeResponseParser {
     private final XmlMapper xmlMapper = XmlMapper.builder().build();
 
     /** 응답 한 쪽. totalCount 는 조건에 맞는 전체 건수라 items 보다 클 수 있다. */
-    public record Page(List<AptTradeItem> items, int totalCount) {
+    record Page(List<AptTradeItem> items, int totalCount) {
     }
 
     /**
@@ -28,7 +28,7 @@ public class AptTradeResponseParser {
      * @throws MolitDailyLimitExceededException 하루 호출 한도를 넘었을 때
      * @throws MolitApiException 그 밖의 오류, 읽을 수 없는 응답
      */
-    public Page parsePage(byte[] xml) {
+    Page parsePage(byte[] xml) {
         if (new String(xml, StandardCharsets.UTF_8).contains(GATEWAY_ERROR_ROOT)) {
             GatewayError error = read(xml, GatewayError.class);
             throw toException(error.cmmMsgHeader().returnReasonCode(), error.cmmMsgHeader().returnAuthMsg());

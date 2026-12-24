@@ -1,5 +1,6 @@
 package com.realestate.transaction.service;
 
+import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.dto.SearchResponse;
 import java.util.List;
@@ -8,13 +9,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * 단지와 지역을 이름으로 찾는다.
+ * 건물과 지역을 이름으로 찾는다.
  * <ul>
- *   <li>띄어쓰기와 대소문자를 무시하고, 이름 어디에든 검색어가 들어 있으면 찾는다.</li>
- *   <li>이름이 검색어로 시작하는 것을 먼저 (지역은 "성남시 분당구"의 "분당"처럼 띄어 쓴 뒤 낱말이 검색어로 시작해도 같다), 그 안에서는 큰 것(단지는 세대수, 지역은 단지 수)을 먼저 보여 준다.</li>
- *   <li>좌표가 있는 단지만 대상이다. 지역도 좌표가 있는 단지가 하나라도 있는 곳만 나온다.</li>
+ *   <li>띄어쓰기와 대소문자를 무시하고, 이름 어디에든 검색어가 들어 있으면 찾는다. 이름이 없는 건물은 나오지 않는다.</li>
+ *   <li>이름이 검색어로 시작하는 것을 먼저 (지역은 "성남시 분당구"의 "분당"처럼 띄어 쓴 뒤 낱말이 검색어로 시작해도 같다), 그 안에서는 큰 것(건물은 세대수, 지역은 건물 수)을 먼저 보여 준다.</li>
+ *   <li>요청한 주거 형태의 좌표가 있는 건물만 대상이다. 지역도 그런 건물이 하나라도 있는 곳만 나온다.</li>
  * </ul>
- * 단지가 2만 개 아래라 색인 없이 전부 훑는다. 전국으로 늘려 느려지면 그때 색인을 만든다.
+ * 색인 없이 그 주거 형태의 건물을 전부 훑는다. 느려지면 그때 색인을 만든다.
  */
 @Service
 @RequiredArgsConstructor
@@ -25,7 +26,7 @@ public class SearchService {
 
     private final JdbcTemplate jdbcTemplate;
 
-    public SearchResponse search(String query) {
+    public SearchResponse search(String query, HousingType housingType) {
         String word = query == null ? "" : query.replaceAll("\\s+", "");
         if (word.isEmpty()) {
             return new SearchResponse(List.of(), List.of());
@@ -35,14 +36,16 @@ public class SearchService {
         String contains = "%" + escaped + "%";
         String startsWith = escaped + "%";
 
+        // dong 은 BuildingRepository.findDongAggregates 와 같은 집계다. 검색에 나오는 지역과 지도의 지역 요약이 같아야 하므로
+        // 조건을 바꾸면 두 곳을 같이 바꾼다. 시군구 이름에서 시도를 떼는 규칙도 지역 요약 쪽(RegionSummaryService)과 같다.
         List<SearchResponse.Region> regions = jdbcTemplate.query("""
                 with dong as (
                     select b.sigungu_code, min(t.name) as sigungu_name, b.legal_dong_code,
                            min(b.legal_dong_name) as legal_dong_name,
-                           count(*) as building_count, sum(m.latitude) as latitude_sum, sum(m.longitude) as longitude_sum
+                           count(*) as building_count, sum(b.latitude) as latitude_sum, sum(b.longitude) as longitude_sum
                     from building b
-                    join building_map m on m.building_id = b.id
                     left join collection_target t on t.sigungu_code = b.sigungu_code
+                    where b.housing_type = ? and b.latitude is not null
                     group by b.sigungu_code, b.legal_dong_code
                 ), region as (
                     select 'DONG' as unit, sigungu_code || legal_dong_code as code, legal_dong_name as name,
@@ -65,20 +68,19 @@ public class SearchService {
                 """,
                 (rs, rowNum) -> new SearchResponse.Region(RegionUnit.valueOf(rs.getString("unit")), rs.getString("code"),
                         rs.getString("name"), rs.getString("parent_name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude")),
-                contains, startsWith, "% " + startsWith, MAX_REGIONS);
+                housingType.name(), contains, startsWith, "% " + startsWith, MAX_REGIONS);
 
         List<SearchResponse.Building> buildings = jdbcTemplate.query("""
                 select b.id, b.name, t.name as region_name, b.legal_dong_name
                 from building b
-                join building_map m on m.building_id = b.id
                 left join collection_target t on t.sigungu_code = b.sigungu_code
-                where replace(b.name, ' ', '') ilike ?
+                where b.housing_type = ? and b.latitude is not null and replace(b.name, ' ', '') ilike ?
                 order by (replace(b.name, ' ', '') ilike ?) desc, b.household_count desc nulls last, b.name, b.id
                 limit ?
                 """,
                 (rs, rowNum) -> new SearchResponse.Building(rs.getLong("id"), rs.getString("name"), rs.getString("region_name"),
                         rs.getString("legal_dong_name")),
-                contains, startsWith, MAX_BUILDINGS);
+                housingType.name(), contains, startsWith, MAX_BUILDINGS);
 
         return new SearchResponse(regions, buildings);
     }

@@ -1,34 +1,42 @@
 // 백엔드 조회 API 의 응답 형태.
 // 금액 단위는 만원, 면적 단위는 ㎡, 날짜는 'YYYY-MM-DD', 연월은 'YYYY-MM'.
 
+/** 주거 형태: 아파트, 연립·다세대, 오피스텔, 단독·다가구 */
+export type HousingType = 'APT' | 'ROW' | 'OFFI' | 'DET'
+
 export interface BuildingDetail {
   id: number
-  name: string
+  /** 대장의 건물명. 없는 건물이 있다 (단독은 대부분). 화면에는 buildingLabel 로 적는다 */
+  name: string | null
   /** 시도와 시군구 이름 (예: 서울특별시 서초구) */
-  regionName?: string | null
+  regionName: string | null
   legalDongName: string
   jibun: string | null
+  /** 시도부터 적힌 도로명 주소 (예: 서울특별시 송파구 송파대로 345 (가락동)) */
   roadAddress: string | null
-  buildYear: number | null
-  // 건축물대장이나 K-apt 에서 온 값. 없는 단지가 있다.
-  approvedDate?: string | null
-  householdCount?: number | null
-  dongCount?: number | null
-  parkingCount?: number | null
+  // 건축물대장에서 온 값. 없는 건물이 있다.
+  approvedDate: string | null
+  householdCount: number | null
+  dongCount: number | null
+  /** 최고 층수 (지상) */
+  maxFloor: number | null
+  parkingCount: number | null
   /** 용적률 % */
-  floorAreaRatio?: number | null
+  floorAreaRatio: number | null
   /** 건폐율 % */
-  buildingCoverageRatio?: number | null
-  /** 건축물대장의 평형별 세대수와 공급면적. 대장에서 못 찾은 단지는 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
+  buildingCoverageRatio: number | null
+  /** 건축물대장의 평형별 세대수와 공급면적. 평형이 없거나 실거래 면적과 맞지 않는 건물은 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
   areaTypes: { exclusiveArea: number; supplyArea: number | null; householdCount: number }[]
   exclusiveAreas: number[]
-  /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 단지에는 없다 */
-  latitude?: number | null
-  longitude?: number | null
+  /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 건물에는 없다 */
+  latitude: number | null
+  longitude: number | null
 }
 
 export interface Trade {
   id: number
+  /** 실거래에 적힌 단지명. 한 건물로 묶인 여러 단지의 거래를 구분한다 */
+  complexName: string | null
   dealDate: string
   exclusiveArea: number
   floor: number | null
@@ -48,7 +56,8 @@ export interface MarkerArea {
 /** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 areaPrices 는 빈 목록. */
 export interface MapMarker {
   id: number
-  name: string
+  /** 대장의 건물명. 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
+  name: string | null
   legalDongName: string
   latitude: number
   longitude: number
@@ -79,12 +88,12 @@ export interface Boundary {
   coordinates: number[][][][]
 }
 
-/** 단지 경계. 경계가 없으면 boundary 가 null */
+/** 건물 경계. 경계가 없으면 boundary 가 null */
 export interface BuildingBoundary {
   boundary: Boundary | null
 }
 
-/** 검색 결과. 지역과 단지 모두 이름이 검색어로 시작하는 것이 먼저 온다 */
+/** 검색 결과. 지역과 건물 모두 이름이 검색어로 시작하는 것이 먼저 온다. 건물은 이름으로 찾으므로 이름이 없는 건물은 나오지 않는다 */
 export interface SearchResult {
   regions: {
     unit: RegionUnit

@@ -31,6 +31,11 @@ class BuildingServiceAreaTypeTest {
         assertThat(BuildingService.matchesTrades(List.of(type("94.76", 836)), TRADED, null)).isTrue();
     }
 
+    @Test
+    void 거래가_없으면_견줄_수_없으므로_그대로_둔다() {
+        assertThat(BuildingService.matchesTrades(List.of(type("37.50", 360), type("62.92", 30)), List.of(), 478)).isTrue();
+    }
+
     private static AreaType type(String exclusiveArea, int householdCount) {
         return new AreaType(new BigDecimal(exclusiveArea), null, householdCount);
     }

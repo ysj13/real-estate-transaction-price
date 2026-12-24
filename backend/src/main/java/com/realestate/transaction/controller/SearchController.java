@@ -1,5 +1,6 @@
 package com.realestate.transaction.controller;
 
+import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.SearchResponse;
 import com.realestate.transaction.service.SearchService;
 import lombok.RequiredArgsConstructor;
@@ -20,14 +21,15 @@ public class SearchController {
     private final SearchService searchService;
 
     /**
-     * 단지와 지역(시군구, 법정동)을 이름으로 찾는다. 지역은 5개, 단지는 10개까지 돌려준다.
-     * 검색어가 비어 있으면 빈 결과, 50자를 넘으면 400.
+     * housingType 의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. 지역은 5개, 건물은 10개까지 돌려준다.
+     * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 없는 주거 형태면 400.
      */
     @GetMapping
-    public SearchResponse search(@RequestParam("q") String query) {
+    public SearchResponse search(@RequestParam("q") String query,
+                                 @RequestParam(defaultValue = "APT") HousingType housingType) {
         if (query.length() > MAX_QUERY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어가 너무 깁니다");
         }
-        return searchService.search(query);
+        return searchService.search(query, housingType);
     }
 }

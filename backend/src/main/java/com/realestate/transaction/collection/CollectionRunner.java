@@ -1,10 +1,13 @@
 package com.realestate.transaction.collection;
 
+import com.realestate.transaction.collection.CollectionJobStore.FailedJob;
 import com.realestate.transaction.collection.CollectionJobStore.Job;
 import com.realestate.transaction.job.SingleRun;
 import jakarta.annotation.PreDestroy;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +61,25 @@ public class CollectionRunner {
     }
 
     /**
+     * 실패한 작업을 모두 다시 대기로 돌린다. 실행은 {@link #start()} 로 따로 시작한다.
+     *
+     * @return 대기로 돌린 작업 수
+     */
+    public int retryFailed() {
+        return jobStore.retryFailed(SOURCE);
+    }
+
+    /** 상태별 작업 수. */
+    public Map<String, Integer> jobCounts() {
+        return jobStore.countByStatus(SOURCE);
+    }
+
+    /** 실패한 작업을 최근 계약월부터 limit 개까지. */
+    public List<FailedJob> failedJobs(int limit) {
+        return jobStore.findFailed(SOURCE, limit);
+    }
+
+    /**
      * 대기 작업 실행을 뒤에서 시작한다.
      *
      * @return 새로 시작했으면 true, 이미 돌고 있으면 false
@@ -106,22 +128,25 @@ public class CollectionRunner {
             if (next.isEmpty()) {
                 return "대기 작업 없음 (이번 실행에서 " + done + "개 처리)";
             }
-            Job job = next.get();
-            jobStore.markRunning(job.id());
+            Job collectionJob = next.get();
+            jobStore.markRunning(collectionJob.id());
             try {
-                int itemCount = runWithRetry(job);
-                jobStore.markSucceeded(job.id(), itemCount);
+                int itemCount = runWithRetry(collectionJob);
+                jobStore.markSucceeded(collectionJob.id(), itemCount);
             } catch (MolitDailyLimitExceededException e) {
-                jobStore.markPending(job.id());
-                log.warn("하루 호출 한도에 걸려 멈춥니다 ({} {})", job.sigunguCode(), job.dealYearMonth());
+                jobStore.markPending(collectionJob.id());
+                log.warn("하루 호출 한도에 걸려 멈춥니다 ({} {})",
+                        collectionJob.sigunguCode(), collectionJob.dealYearMonth());
                 return "하루 호출 한도 초과로 멈춤 (이번 실행에서 " + done + "개 처리)";
             } catch (RuntimeException e) {
-                log.warn("수집 작업 실패 ({} {}): {}", job.sigunguCode(), job.dealYearMonth(), e.getMessage());
-                jobStore.markFailed(job.id(), messageOf(e));
+                log.warn("수집 작업 실패 ({} {}): {}",
+                        collectionJob.sigunguCode(), collectionJob.dealYearMonth(), e.getMessage());
+                jobStore.markFailed(collectionJob.id(), messageOf(e));
             }
             done++;
             if (done % 100 == 0) {
-                log.info("수집 작업 {}개 처리 (방금: {} {})", done, job.sigunguCode(), job.dealYearMonth());
+                log.info("수집 작업 {}개 처리 (방금: {} {})",
+                        done, collectionJob.sigunguCode(), collectionJob.dealYearMonth());
             }
             if (!SingleRun.sleep(JOB_INTERVAL_MILLIS)) {
                 return "실행 스레드가 중단되어 멈춤 (이번 실행에서 " + done + "개 처리)";
@@ -129,12 +154,12 @@ public class CollectionRunner {
         }
     }
 
-    private int runWithRetry(Job job) {
+    private int runWithRetry(Job collectionJob) {
         RuntimeException last = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                tradeCollectService.collect(job.sigunguCode(), job.dealYearMonth());
-                return tradeApplyService.apply(job.sigunguCode(), job.dealYearMonth());
+                tradeCollectService.collect(collectionJob.sigunguCode(), collectionJob.dealYearMonth());
+                return tradeApplyService.apply(collectionJob.sigunguCode(), collectionJob.dealYearMonth()).saleCount();
             } catch (MolitDailyLimitExceededException e) {
                 throw e; // 다시 해도 소용없다
             } catch (RuntimeException e) {

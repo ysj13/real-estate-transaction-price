@@ -42,4 +42,13 @@ public class TradeCollectService {
     public static String requestKeyOf(String sigunguCode, String dealYearMonth) {
         return sigunguCode + "-" + dealYearMonth;
     }
+
+    /** requestKeyOf 의 반대. {시군구 코드, 계약년월} 로 나눈다. */
+    static String[] splitRequestKey(String requestKey) {
+        String[] parts = requestKey.split("-", 2);
+        if (parts.length != 2) {
+            throw new IllegalStateException("조회 조건이 시군구코드-계약년월 모양이 아닙니다: " + requestKey);
+        }
+        return parts;
+    }
 }

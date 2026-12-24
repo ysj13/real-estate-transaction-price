@@ -1,17 +1,19 @@
+import { roundToMillion } from './format'
 import type { MapMarker } from './types'
 
 /** 1평 = 3.3058㎡ */
-export const PY = 3.3058
+const PY = 3.3058
 /** 평수 필터 눈금의 끝. 이 값은 "60평 이상"을 뜻한다 */
 export const PY_MAX = 60
+/** 평수 조건이 걸려 있는가. 눈금의 양 끝이면 걸리지 않은 것이다 */
+export const isPyFiltered = (lo: number, hi: number) => lo > 0 || hi < PY_MAX
 
 /**
- * 전용면적(㎡)을 흔히 말하는 평형으로 어림한다.
- * "34평"은 공급면적 기준인데 지금 DB에는 공급면적이 없어서 전용면적 × 1.32 로 추정한다.
- * 공급면적 데이터가 들어오면 이 함수만 바꾸면 된다.
+ * 흔히 말하는 평형("34평")을 낸다. 평형은 공급면적 기준이다.
+ * 공급면적을 알면(패널: 대장의 평형) 그것으로, 모르면(마커·지역 요약 응답에는 없다) 전용면적 × 1.32 로 어림한다.
  */
-export function pyOf(area: number): number {
-  return Math.round((area * 1.32) / PY)
+export function pyOf(exclusiveArea: number, supplyArea?: number | null): number {
+  return Math.round((supplyArea ?? exclusiveArea * 1.32) / PY)
 }
 
 export interface MarkerStat {
@@ -62,12 +64,7 @@ export function stat(marker: MapMarker, lo = 0, hi = PY_MAX): MarkerStat | null 
     const count = last.reduce((sum, a) => sum + a.lastDealCount, 0)
     best = { area: main.exclusiveArea, deals, price: last.reduce((sum, a) => sum + a.avgAmount * a.lastDealCount, 0) / count }
   }
-  return best ? { area: best.area, price: Math.round(best.price / 100) * 100 } : null
-}
-
-/** '12.5억' 처럼 짧게 */
-export function wonShort(manwon: number): string {
-  return `${Number((manwon / 10000).toFixed(1))}억`
+  return best ? { area: best.area, price: roundToMillion(best.price) } : null
 }
 
 export function escapeHtml(text: string): string {

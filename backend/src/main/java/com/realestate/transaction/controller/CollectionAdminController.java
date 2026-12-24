@@ -1,9 +1,8 @@
 package com.realestate.transaction.controller;
 
-import com.realestate.transaction.collection.CollectionJobStore;
 import com.realestate.transaction.collection.CollectionJobStore.FailedJob;
 import com.realestate.transaction.collection.CollectionRunner;
-import com.realestate.transaction.collection.TradeCollectService;
+import com.realestate.transaction.collection.TradeReapplyRunner;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class CollectionAdminController {
 
     private final CollectionRunner collectionRunner;
-    private final CollectionJobStore jobStore;
+    private final TradeReapplyRunner tradeReapplyRunner;
 
     public record EnqueueResponse(int enqueued) {
     }
@@ -38,6 +37,9 @@ public class CollectionAdminController {
 
     public record StatusResponse(boolean running, String lastStopReason, Map<String, Integer> jobCounts,
                                  List<FailedJob> failedJobs) {
+    }
+
+    public record ReapplyStatusResponse(boolean running, TradeReapplyRunner.Progress progress) {
     }
 
     /** 계약월 범위(양 끝 포함)의 작업을 대기로 만든다. 예: POST /api/admin/collection/jobs?from=202201&to=202612 */
@@ -62,7 +64,7 @@ public class CollectionAdminController {
     /** 실패한 작업을 다시 대기로 돌린다. 실행은 /run 으로 따로 시작한다. */
     @PostMapping("/retry-failed")
     public RetryResponse retryFailed() {
-        return new RetryResponse(jobStore.retryFailed(TradeCollectService.SOURCE));
+        return new RetryResponse(collectionRunner.retryFailed());
     }
 
     @GetMapping("/status")
@@ -70,7 +72,28 @@ public class CollectionAdminController {
         return new StatusResponse(
                 collectionRunner.isRunning(),
                 collectionRunner.lastStopReason(),
-                jobStore.countByStatus(TradeCollectService.SOURCE),
-                jobStore.findFailed(TradeCollectService.SOURCE, 50));
+                collectionRunner.jobCounts(),
+                collectionRunner.failedJobs(50));
+    }
+
+    /**
+     * 이미 받아 둔 원본 전부를 API 를 부르지 않고 거래 테이블에 다시 반영한다. 건물을 다시 적재한 뒤에 돌린다.
+     * 이미 돌고 있으면 started 가 false 다. 수집 실행(/run)이 도는 중에 돌려도 거래가 겹쳐 들어가지 않는다
+     * (같은 묶음의 반영은 한 번에 하나씩만 한다).
+     */
+    @PostMapping("/reapply")
+    public StartResponse reapply() {
+        return new StartResponse(tradeReapplyRunner.start());
+    }
+
+    /** 지금 하는 묶음(시군구 + 계약월)까지만 하고 멈춘다. 그 앞의 묶음은 반영된 채로 남는다. */
+    @PostMapping("/reapply/stop")
+    public void stopReapply() {
+        tradeReapplyRunner.requestStop();
+    }
+
+    @GetMapping("/reapply/status")
+    public ReapplyStatusResponse reapplyStatus() {
+        return new ReapplyStatusResponse(tradeReapplyRunner.isRunning(), tradeReapplyRunner.progress());
     }
 }

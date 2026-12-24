@@ -24,9 +24,9 @@ declare namespace kakao.maps {
     coordsFromContainerPoint(point: Point): LatLng
   }
   class Map {
-    constructor(container: HTMLElement, options: { center: LatLng; level: number; minLevel?: number; maxLevel?: number })
+    constructor(container: HTMLElement, options: { center: LatLng; level: number; minLevel?: number })
     getLevel(): number
-    setLevel(level: number, options?: { anchor?: LatLng; animate?: boolean }): void
+    setLevel(level: number): void
     /** 지금 화면에 보이는 범위 */
     getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
@@ -43,7 +43,7 @@ declare namespace kakao.maps {
     setMap(map: Map | null): void
   }
   class CustomOverlay implements Overlay {
-    constructor(options: { position: LatLng; content: HTMLElement; zIndex?: number; clickable?: boolean; xAnchor?: number; yAnchor?: number })
+    constructor(options: { position: LatLng; content: HTMLElement; zIndex?: number; clickable?: boolean })
     setMap(map: Map | null): void
     setZIndex(zIndex: number): void
   }

@@ -1,10 +1,12 @@
 package com.realestate.transaction.controller;
 
+import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.RegionSummaryResponse;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.service.BuildingService;
+import com.realestate.transaction.service.RegionSummaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,21 +24,24 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MapController {
 
-    /** 마커 조회 범위의 위도 차·경도 차 상한(도). 0.3도는 약 30km 로, 단지를 보여 주는 배율의 화면보다 넉넉하다. */
+    /** 마커 조회 범위의 위도 차·경도 차 상한(도). 0.3도는 약 30km 로, 건물을 보여 주는 배율의 화면보다 넉넉하다. */
     private static final BigDecimal MAX_SPAN = new BigDecimal("0.3");
 
     private final BuildingService buildingService;
+    private final RegionSummaryService regionSummaryService;
 
     /**
-     * 지도에 찍을 단지 마커 목록. 화면의 남서(sw)·북동(ne) 꼭짓점으로 범위를 받는다. 좌표가 없는 단지는 빠진다.
-     * 값이 빠졌거나 숫자가 아니거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 MAX_SPAN 보다 넓으면 400.
+     * 지도에 찍을 건물 마커 목록. 화면의 남서(sw)·북동(ne) 꼭짓점으로 범위를 받고, housingType 의 건물만 돌려준다.
+     * 좌표가 없는 건물은 빠진다.
+     * 값이 빠졌거나 숫자가 아니거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 MAX_SPAN 보다 넓거나, 없는 주거 형태면 400.
      */
     @GetMapping("/markers")
     public List<MapMarkerResponse> getMarkers(
             @RequestParam("swLat") BigDecimal southLatitude,
             @RequestParam("swLng") BigDecimal westLongitude,
             @RequestParam("neLat") BigDecimal northLatitude,
-            @RequestParam("neLng") BigDecimal eastLongitude) {
+            @RequestParam("neLng") BigDecimal eastLongitude,
+            @RequestParam(defaultValue = "APT") HousingType housingType) {
         if (southLatitude.compareTo(northLatitude) > 0 || westLongitude.compareTo(eastLongitude) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "남서 꼭짓점이 북동 꼭짓점보다 위나 오른쪽에 있습니다");
         }
@@ -44,16 +49,21 @@ public class MapController {
                 || eastLongitude.subtract(westLongitude).compareTo(MAX_SPAN) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 범위가 너무 넓습니다");
         }
-        return buildingService.findMapMarkers(southLatitude, westLongitude, northLatitude, eastLongitude);
+        return buildingService.findMapMarkers(southLatitude, westLongitude, northLatitude, eastLongitude, housingType);
     }
 
-    /** 넓은 배율에서 단지 대신 찍는 지역 요약. unit 은 SIDO, SIGUNGU, DONG 중 하나이고 그 단위의 지역을 전부 돌려준다. */
+    /**
+     * 넓은 배율에서 건물 대신 찍는 지역 요약. unit 은 SIDO, SIGUNGU, DONG 중 하나이고,
+     * housingType 의 건물이 있는 그 단위의 지역을 전부 돌려준다.
+     */
     @GetMapping("/region-summaries")
-    public List<RegionSummaryResponse> getRegionSummaries(@RequestParam("unit") RegionUnit unit) {
-        return buildingService.findRegionSummaries(unit);
+    public List<RegionSummaryResponse> getRegionSummaries(
+            @RequestParam("unit") RegionUnit unit,
+            @RequestParam(defaultValue = "APT") HousingType housingType) {
+        return regionSummaryService.findRegionSummaries(unit, housingType);
     }
 
-    /** 누른 단지를 선으로 강조할 때 쓰는 경계. 경계가 없으면 boundary 가 null. */
+    /** 누른 건물을 선으로 강조할 때 쓰는 경계. 경계가 없으면 boundary 가 null, 건물이 없으면 404. */
     @GetMapping("/buildings/{id}/boundary")
     public BuildingBoundaryResponse getBuildingBoundary(@PathVariable Long id) {
         return buildingService.findBuildingBoundary(id);

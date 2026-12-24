@@ -20,9 +20,9 @@ public class BuildingController {
         return buildingService.findBuildingDetail(id);
     }
 
+    /** 건물의 거래 전부. 계약일 최신순. */
     @GetMapping("/{id}/trades")
-    public List<TradeResponse> getRecentTrades(@PathVariable Long id,
-                                               @RequestParam(defaultValue = "20") int limit) {
-        return buildingService.findRecentTrades(id, limit);
+    public List<TradeResponse> getTrades(@PathVariable Long id) {
+        return buildingService.findTrades(id);
     }
 }

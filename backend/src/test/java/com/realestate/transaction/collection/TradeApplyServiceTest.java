@@ -1,7 +1,10 @@
 package com.realestate.transaction.collection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.realestate.transaction.collection.TradeApplyService.ApplyResult;
+import com.realestate.transaction.domain.HousingType;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
@@ -14,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 원본을 서비스 테이블에 반영하는지 개발 DB 에서 확인한다. 테스트가 끝나면 되돌린다.
- * 실제 데이터와 섞이지 않게 없는 시군구 코드(00000)와 없는 단지 코드(00000-*)를 쓴다.
+ * 원본을 거래 테이블에 반영하는지 개발 DB 에서 확인한다. 테스트가 끝나면 되돌린다.
+ * 실제 자료와 섞이지 않게 없는 시군구 코드(00000)를 쓴다. 필지 번호도 00000 으로 시작한다.
  */
 @SpringBootTest
 @Transactional
@@ -23,7 +26,10 @@ class TradeApplyServiceTest {
 
     private static final String SIGUNGU_CODE = "00000";
     private static final String DEAL_YEAR_MONTH = "202610";
-    private static final String REQUEST_KEY = "00000-202610";
+    private static final String PREVIOUS_YEAR_MONTH = "202609";
+    private static final String APARTMENT = HousingType.APT.name();
+    /** 첫 번째 테스트 항목(압구정화이트빌)의 필지 번호 */
+    private static final String FIRST_PNU = "0000010700105910011";
 
     @Autowired
     private TradeApplyService tradeApplyService;
@@ -37,113 +43,225 @@ class TradeApplyServiceTest {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Test
-    void 처음_보는_단지_코드면_건물과_단지_코드와_주소를_만들고_거래를_넣는다() {
-        saveRaw(testItems());
+    void 필지가_맞으면_그_건물에_붙는다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
 
-        int count = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(count).isEqualTo(2);
-        assertThat(countOf("trade_source where source_seq like '00000-%'")).isEqualTo(2);
-        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
+        assertThat(result).isEqualTo(new ApplyResult(2, 1));
         Map<String, Object> row = jdbcTemplate.queryForMap("""
-                select b.name, b.legal_dong_name, b.road_address, a.road_key, a.pnu, s.deal_amount, s.deal_date::text as deal_date
-                from trade_source t
-                join building b on b.id = t.building_id
-                join building_address a on a.building_id = b.id
-                join sale_transaction s on s.trade_source_id = t.id
-                where t.source_seq = '00000-456'
-                """);
-        assertThat(row).containsEntry("name", "압구정화이트빌")
+                select housing_type, sigungu_code, legal_dong_name, jibun, complex_name, deal_date::text as deal_date,
+                       deal_amount, exclusive_area::text as exclusive_area, floor, build_year, deal_type, is_canceled
+                from sale_transaction
+                where building_id = ?
+                """, buildingId);
+        assertThat(row).containsEntry("housing_type", "APT")
+                .containsEntry("sigungu_code", "00000")
                 .containsEntry("legal_dong_name", "신사동")
-                .containsEntry("road_address", "논현로154길 11")
-                .containsEntry("road_key", "116804166147-0-11-0")
+                .containsEntry("jibun", "591-11")
+                .containsEntry("complex_name", "압구정화이트빌")
+                .containsEntry("deal_date", "2026-10-02")
                 .containsEntry("deal_amount", 60_000)
-                .containsEntry("deal_date", "2026-10-02");
+                .containsEntry("exclusive_area", "46.5100")
+                .containsEntry("floor", 7)
+                .containsEntry("build_year", 2003)
+                .containsEntry("deal_type", "중개거래")
+                .containsEntry("is_canceled", false);
     }
 
     @Test
-    void 다시_반영해도_건물은_늘지_않고_거래는_그_달_것으로_바뀐다() {
-        List<AptTradeItem> items = testItems();
-        saveRaw(items);
+    void 대표_필지가_아닌_필지의_거래도_그_건물에_붙는다() {
+        long buildingId = insertBuilding(APARTMENT, "0000010700100010000");
+        insertParcel("0000010700100010000", APARTMENT, buildingId);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
         tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-        long buildingsBefore = countOf("building");
 
-        // 다시 받았더니 한 건이 줄어든 상황
-        saveRaw(items.subList(0, 1));
-        int count = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-
-        assertThat(count).isEqualTo(1);
-        assertThat(countOf("building")).isEqualTo(buildingsBefore);
-        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(1);
+        assertThat(countOf("sale_transaction where building_id = " + buildingId)).isEqualTo(1);
     }
 
     @Test
-    void 원본이_없으면_그_달의_거래를_모두_지운다() {
-        saveRaw(testItems());
+    void 필지가_없으면_건물_없이_넣는다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(2, 0));
+        assertThat(countOf("sale_transaction where sigungu_code = '00000' and building_id is null")).isEqualTo(2);
+    }
+
+    @Test
+    void 같은_필지에_주거_형태가_다른_건물만_있으면_붙지_않는다() {
+        String officetel = HousingType.OFFI.name();
+        long buildingId = insertBuilding(officetel, FIRST_PNU);
+        insertParcel(FIRST_PNU, officetel, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isZero();
+        assertThat(countOf("sale_transaction where building_id = " + buildingId)).isZero();
+    }
+
+    @Test
+    void 필지_번호를_만들_수_없는_거래는_건물_없이_넣는다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(testItems().getFirst(), Map.of("bonbun", " "))));
+
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(1, 0));
+        assertThat(countOf("sale_transaction where sigungu_code = '00000' and building_id is null")).isEqualTo(1);
+    }
+
+    @Test
+    void 본번이_0000_인_거래는_같은_번호의_필지에_건물이_있어도_붙지_않는다() {
+        String blockPnu = "0000010700300000000";
+        long buildingId = insertBuilding(APARTMENT, blockPnu);
+        insertParcel(blockPnu, APARTMENT, buildingId);
+        saveRaw(DEAL_YEAR_MONTH, List.of(
+                with(testItems().getFirst(), Map.of("landCd", "3", "bonbun", "0000", "bubun", "0000"))));
+
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(1, 0));
+        assertThat(countOf("sale_transaction where building_id = " + buildingId)).isZero();
+    }
+
+    @Test
+    void 같은_달을_다시_반영하면_지우고_다시_넣어서_건수가_늘지_않는다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
         tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        saveRaw(List.of());
-        int count = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(count).isZero();
+        assertThat(result.saleCount()).isEqualTo(2);
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
+    }
+
+    @Test
+    void 건물이_새로_생긴_뒤에_다시_반영하면_그_건물에_붙는다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(2, 1));
+        assertThat(countOf("sale_transaction where building_id = " + buildingId)).isEqualTo(1);
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
+    }
+
+    @Test
+    void 원본이_0건이면_그_달의_거래를_모두_지운다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        saveRaw(DEAL_YEAR_MONTH, List.of());
+        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(0, 0));
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isZero();
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void 옆_시군구_코드로_먼저_만들어진_건물은_거래가_더_많은_시군구로_옮긴다() {
-        // 옆 시군구(00001) 응답에 한 건이 섞여 와서 건물이 그쪽으로 만들어진 상황
-        List<AptTradeItem> strayed = testItems().subList(0, 1).stream()
-                .map(item -> {
-                    Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
-                    fields.put("sggCd", "00001");
-                    return jsonMapper.convertValue(fields, AptTradeItem.class);
-                })
-                .toList();
-        rawStore.replace(TradeCollectService.SOURCE, "00001-202609",
-                strayed.stream().map(jsonMapper::writeValueAsString).toList());
-        tradeApplyService.apply("00001", "202609");
-        String sourceSeq = strayed.getFirst().aptSeq();
-        Long buildingId = jdbcTemplate.queryForObject(
-                "select building_id from trade_source where source_seq = ?", Long.class, sourceSeq);
-        jdbcTemplate.update("insert into building_map (building_id, latitude, longitude, source) values (?, 37.5, 127.0, 'VWORLD_PARCEL')",
-                buildingId);
-        assertThat(sigunguOf(buildingId)).isEqualTo("00001");
+    void 다른_달의_거래는_건드리지_않는다() {
+        // 9월 말일과 10월 첫날·말일의 거래. 달의 경계에서 옆 달 것을 지우지 않는지 본다
+        AptTradeItem item = testItems().getFirst();
+        saveRaw(PREVIOUS_YEAR_MONTH, List.of(with(item, Map.of("dealMonth", "9", "dealDay", "30"))));
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(item, Map.of("dealDay", "1")), with(item, Map.of("dealDay", "31"))));
+        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(3);
 
-        // 제 시군구에서 같은 단지 거래가 두 건 온다
-        AptTradeItem own = testItems().getFirst();
-        saveRaw(List.of(own, own));
+        saveRaw(DEAL_YEAR_MONTH, List.of());
         tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(sigunguOf(buildingId)).isEqualTo(own.sggCd());
-        assertThat(jdbcTemplate.queryForObject("select pnu from building_address where building_id = ?", String.class, buildingId))
-                .startsWith(own.sggCd());
-        assertThat(countOf("building_map where building_id = " + buildingId)).isZero();
+        assertThat(jdbcTemplate.queryForList(
+                "select deal_date::text from sale_transaction where sigungu_code = '00000'", String.class))
+                .containsExactly("2026-09-30");
+
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(item, Map.of("dealDay", "1"))));
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+
+        assertThat(jdbcTemplate.queryForList(
+                "select deal_date::text from sale_transaction where sigungu_code = '00000' order by deal_date",
+                String.class))
+                .containsExactly("2026-09-30", "2026-10-01");
     }
 
-    private String sigunguOf(Long buildingId) {
-        return jdbcTemplate.queryForObject("select sigungu_code from building where id = ?", String.class, buildingId);
+    @Test
+    void 원본에_요청한_계약월이_아닌_거래가_있으면_예외를_던지고_아무것도_바꾸지_않는다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(testItems().getFirst(), Map.of("dealMonth", "9"))));
+
+        assertThatThrownBy(() -> tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("계약월");
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
     }
 
-    private void saveRaw(List<AptTradeItem> items) {
-        rawStore.replace(TradeCollectService.SOURCE, REQUEST_KEY,
+    @Test
+    void 반영하면_트랜잭션이_끝날_때까지_묶음마다_잠금을_하나씩_잡고_있다() {
+        long before = heldAdvisoryLocks();
+
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(heldAdvisoryLocks()).isEqualTo(before + 1);
+
+        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        assertThat(heldAdvisoryLocks()).isEqualTo(before + 2);
+    }
+
+    /** 이 테스트의 트랜잭션(연결)이 잡고 있는 권고 잠금(advisory lock) 수. 묶음 잠금이 이것이다. */
+    private long heldAdvisoryLocks() {
+        return countOf("pg_locks where locktype = 'advisory' and pid = pg_backend_pid()");
+    }
+
+    /** 건물 한 줄을 넣는다. 꼭 있어야 하는 칸만 채운다. */
+    private long insertBuilding(String housingType, String pnu) {
+        return jdbcTemplate.queryForObject("""
+                insert into building (housing_type, pnu, sigungu_code, legal_dong_code, legal_dong_name)
+                values (?, ?, ?, ?, '테스트동')
+                returning id
+                """, Long.class, housingType, pnu, SIGUNGU_CODE, pnu.substring(5, 10));
+    }
+
+    private void insertParcel(String pnu, String housingType, long buildingId) {
+        jdbcTemplate.update("insert into building_parcel (pnu, housing_type, building_id) values (?, ?, ?)",
+                pnu, housingType, buildingId);
+    }
+
+    private void saveRaw(String dealYearMonth, List<AptTradeItem> items) {
+        rawStore.replace(TradeCollectService.SOURCE, TradeCollectService.requestKeyOf(SIGUNGU_CODE, dealYearMonth),
                 items.stream().map(jsonMapper::writeValueAsString).toList());
     }
 
-    /** 실제 응답 두 건의 단지 코드만 테스트용(00000-*)으로 바꾼다. */
-    @SuppressWarnings("unchecked")
+    /** 실제 응답 두 건(2026년 10월)의 시군구 코드만 테스트용(00000)으로 바꾼다. 필지 번호가 00000 으로 시작하게 된다. */
     private List<AptTradeItem> testItems() {
         try (InputStream in = getClass().getResourceAsStream("/molit/apt-trade-two-items.xml")) {
             return new AptTradeResponseParser().parsePage(in.readAllBytes()).items().stream()
-                    .map(item -> {
-                        Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
-                        fields.put("aptSeq", item.aptSeq().replace("11680-", "00000-"));
-                        return jsonMapper.convertValue(fields, AptTradeItem.class);
-                    })
+                    .map(item -> with(item, Map.of("sggCd", SIGUNGU_CODE)))
                     .toList();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** 항목의 일부 필드만 바꾼 복사본. */
+    @SuppressWarnings("unchecked")
+    private AptTradeItem with(AptTradeItem item, Map<String, String> changes) {
+        Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
+        fields.putAll(changes);
+        return jsonMapper.convertValue(fields, AptTradeItem.class);
     }
 
     private long countOf(String tableAndCondition) {

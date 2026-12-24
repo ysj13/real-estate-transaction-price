@@ -4,143 +4,110 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Set;
 
 /**
  * 실거래가 응답 항목(문자열)을 서비스 테이블에 넣을 값으로 바꾼다. DB 를 쓰지 않아 테스트하기 쉽다.
  * 응답은 값이 없을 때 공백 한 칸을 보내므로, 앞뒤 공백을 떼고 비어 있으면 null 로 본다.
  * 꼭 있어야 하는 값이 없거나 읽을 수 없으면 조용히 넘기지 않고 예외를 낸다.
  */
-public final class TradeItemConverter {
-
-    /** 아파트 매매. building.housing_type, trade_source.housing_type, sale_transaction.housing_type 에 넣는다. */
-    public static final String HOUSING_TYPE = "APT";
+final class TradeItemConverter {
 
     /** 해제사유 발생일, 등기일자의 형식. 예: 25.02.03 */
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("yy.MM.dd");
+    /** 필지를 가리키는 필지 구분(landCd): 1 대지, 2 산 */
+    private static final Set<String> PARCEL_LAND_CODES = Set.of("1", "2");
+    /** 본번이 없을 때 자리만 채워 오는 값 */
+    private static final String NO_MAIN_NUMBER = "0000";
 
     private TradeItemConverter() {
     }
 
-    /** 처음 보는 단지 코드일 때 건물, 단지 코드, 주소를 만드는 데 쓰는 값. */
-    public record BuildingSeed(
-            String sourceSeq,
-            String sourceName,
-            Integer buildYear,
-            String sigunguCode,
-            String legalDongCode,
+    /**
+     * 거래 1건. sale_transaction 한 줄이 된다.
+     *
+     * @param pnu           필지 번호 19자리. 건물을 찾는 데만 쓰고 저장하지 않는다. 만들 수 없으면 null
+     * @param legalDongName 법정동 이름, 받은 그대로
+     * @param jibun         지번, 받은 그대로
+     * @param complexName   단지명, 받은 그대로
+     */
+    record SaleRow(
+            String pnu,
             String legalDongName,
             String jibun,
-            String roadAddress,
-            boolean landLeasehold,
-            String roadKey,
-            String roadName,
-            String pnu
-    ) {
-    }
-
-    /** 거래 1건. 어느 건물인지는 sourceSeq 로 찾는다. */
-    public record SaleRow(
-            String sourceSeq,
+            String complexName,
             LocalDate dealDate,
             int dealAmount,
             BigDecimal exclusiveArea,
-            Integer floor,
             String dong,
+            Integer floor,
+            Integer buildYear,
             String dealType,
             boolean canceled,
             LocalDate canceledDate,
-            LocalDate registeredDate,
-            String sellerType,
-            String buyerType,
-            String agentSigunguName
+            LocalDate registeredDate
     ) {
     }
 
     /**
-     * @param requestedSigunguCode 수집할 때 요청한 시군구 코드. 항목에 sggCd 가 없을 때 대신 쓴다.
+     * @param requestedSigunguCode 수집할 때 요청한 시군구 코드. 항목에 sggCd 가 없을 때 필지 번호를 만드는 데 대신 쓴다.
      */
-    public static BuildingSeed toBuildingSeed(AptTradeItem item, String requestedSigunguCode) {
-        String sourceSeq = required(item.aptSeq(), "aptSeq", item);
-        String sigunguCode = orElse(clean(item.sggCd()), requestedSigunguCode);
-        String legalDongCode = required(item.umdCd(), "umdCd", item);
-        String jibun = clean(item.jibun());
-        // 단지명이 비어 있는 항목이 있으면 지번으로 대신한다 (building.name 은 필수).
-        String name = orElse(clean(item.aptNm()), orElse(jibun, sourceSeq));
-        return new BuildingSeed(
-                sourceSeq,
-                name,
-                toInteger(item.buildYear()),
-                sigunguCode,
-                legalDongCode,
-                required(item.umdNm(), "umdNm", item),
-                jibun,
-                roadAddressOf(item),
-                "Y".equalsIgnoreCase(clean(item.landLeaseholdGbn())),
-                roadKeyOf(item),
-                clean(item.roadNm()),
-                pnuOf(sigunguCode, legalDongCode, item)
-        );
-    }
-
-    public static SaleRow toSaleRow(AptTradeItem item) {
+    static SaleRow toSaleRow(AptTradeItem item, String requestedSigunguCode) {
         String canceledType = clean(item.cdealType());
         return new SaleRow(
-                required(item.aptSeq(), "aptSeq", item),
+                pnuOf(item, requestedSigunguCode),
+                required(item.umdNm(), "umdNm", item),
+                clean(item.jibun()),
+                clean(item.aptNm()),
                 LocalDate.of(
                         Integer.parseInt(required(item.dealYear(), "dealYear", item)),
                         Integer.parseInt(required(item.dealMonth(), "dealMonth", item)),
                         Integer.parseInt(required(item.dealDay(), "dealDay", item))),
                 Integer.parseInt(required(item.dealAmount(), "dealAmount", item).replace(",", "")),
                 toDecimal(item.excluUseAr()),
-                toInteger(item.floor()),
                 clean(item.aptDong()),
+                toInteger(item.floor()),
+                toInteger(item.buildYear()),
                 clean(item.dealingGbn()),
                 canceledType != null,
                 toShortDate(item.cdealDay()),
-                toShortDate(item.rgstDate()),
-                clean(item.slerGbn()),
-                clean(item.buyerGbn()),
-                clean(item.estateAgentSggNm())
+                toShortDate(item.rgstDate())
         );
     }
 
-    /** 도로명 키: 도로명코드 12자리-지하 여부-건물 본번-건물 부번. 예: 116804166843-0-15-0. 재료가 하나라도 없으면 null. */
-    static String roadKeyOf(AptTradeItem item) {
-        String roadSigunguCode = clean(item.roadNmSggCd());
-        String roadCode = clean(item.roadNmCd());
-        Integer mainNumber = toInteger(item.roadNmBonbun());
-        if (roadSigunguCode == null || roadCode == null || mainNumber == null) {
-            return null;
-        }
-        return roadSigunguCode + roadCode
-                + "-" + orElse(clean(item.roadNmbCd()), "0")
-                + "-" + mainNumber
-                + "-" + orZero(toInteger(item.roadNmBubun()));
-    }
-
-    /** 화면용 도로명 주소. 예: 삼성로135길 47, 개포로15길 32-8. 도로명이나 본번이 없으면 null. */
-    static String roadAddressOf(AptTradeItem item) {
-        String roadName = clean(item.roadNm());
-        Integer mainNumber = toInteger(item.roadNmBonbun());
-        if (roadName == null || mainNumber == null) {
-            return null;
-        }
-        int subNumber = orZero(toInteger(item.roadNmBubun()));
-        String underground = "1".equals(clean(item.roadNmbCd())) ? "지하 " : "";
-        return roadName + " " + underground + mainNumber + (subNumber > 0 ? "-" + subNumber : "");
-    }
-
-    /** 필지 번호 19자리: 시군구 5 + 법정동 5 + 필지 구분 1 + 본번 4 + 부번 4. 재료가 하나라도 없으면 null. */
-    static String pnuOf(String sigunguCode, String legalDongCode, AptTradeItem item) {
+    /**
+     * 필지 번호 19자리: 시군구 5 + 법정동 5 + 필지 구분 1 + 본번 4 + 부번 4.
+     * 시군구는 항목의 sggCd 를 쓰고 없으면 요청한 코드를 쓴다. 필지 구분은 받은 그대로 넣는다.
+     * 다음 경우에는 null 이다 (그 거래는 건물에 붙지 않는다).
+     * <ul>
+     *   <li>재료가 하나라도 없거나 다 붙인 것이 19자리가 아닐 때</li>
+     *   <li>필지 구분이 대지·산이 아니거나 본번이 0000 일 때. 필지를 가리키지 못하는 값이라 필지 번호를 만들지 않는다.
+     *       건축물대장 쪽(RegisterSourceRows.pnuOf)과 같은 규칙이다.</li>
+     * </ul>
+     */
+    static String pnuOf(AptTradeItem item, String requestedSigunguCode) {
+        String sigunguCode = orElse(clean(item.sggCd()), requestedSigunguCode);
+        String legalDongCode = clean(item.umdCd());
         String landCode = clean(item.landCd());
-        Integer mainNumber = toInteger(item.bonbun());
-        Integer subNumber = toInteger(item.bubun());
-        if (sigunguCode == null || landCode == null || mainNumber == null || subNumber == null) {
+        String mainNumber = fourDigits(item.bonbun());
+        String subNumber = fourDigits(item.bubun());
+        if (sigunguCode == null || legalDongCode == null || landCode == null || mainNumber == null || subNumber == null) {
             return null;
         }
-        String pnu = sigunguCode + legalDongCode + landCode
-                + String.format("%04d", mainNumber) + String.format("%04d", subNumber);
+        if (!PARCEL_LAND_CODES.contains(landCode) || mainNumber.equals(NO_MAIN_NUMBER)) {
+            return null;
+        }
+        String pnu = sigunguCode + legalDongCode + landCode + mainNumber + subNumber;
         return pnu.length() == 19 ? pnu : null;
+    }
+
+    /** 본번·부번을 앞을 0 으로 채운 네 자리로 맞춘다. 비었거나 숫자가 아니면 null. */
+    private static String fourDigits(String value) {
+        String cleaned = clean(value);
+        if (cleaned == null || !cleaned.matches("\\d{1,9}")) {
+            return null;
+        }
+        return String.format("%04d", Integer.parseInt(cleaned));
     }
 
     private static String clean(String value) {
@@ -162,10 +129,6 @@ public final class TradeItemConverter {
 
     private static String orElse(String value, String fallback) {
         return value != null ? value : fallback;
-    }
-
-    private static int orZero(Integer value) {
-        return value != null ? value : 0;
     }
 
     private static Integer toInteger(String value) {

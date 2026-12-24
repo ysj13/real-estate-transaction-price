@@ -1,9 +1,6 @@
 package com.realestate.transaction.controller;
 
-import com.realestate.transaction.register.AreaTypeLoader;
-import com.realestate.transaction.register.AttachedJibunLoader;
-import com.realestate.transaction.register.BuildingRegisterLoader;
-import com.realestate.transaction.register.BuildingRegisterLoader.Progress;
+import com.realestate.transaction.register.RegisterSourceLoader;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.file.Path;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 건축물대장 파일 적재를 수동으로 실행하는 관리용 API.
+ * 건축물대장 파일을 대장 원본 테이블(register_*)에 넣는 일을 수동으로 실행하는 관리용 API.
  * 인증이 없다. 지금은 개발 PC 에서만 쓰며, 외부에 열기 전에 반드시 막아야 한다.
  */
 @RestController
@@ -24,94 +21,38 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class RegisterAdminController {
 
-    private final BuildingRegisterLoader registerLoader;
-    private final AreaTypeLoader areaTypeLoader;
-    private final AttachedJibunLoader attachedJibunLoader;
+    private final RegisterSourceLoader sourceLoader;
 
     public record StartResponse(boolean started) {
     }
 
-    public record StatusResponse(boolean running, Progress progress) {
-    }
-
-    public record AreaTypeStatusResponse(boolean running, AreaTypeLoader.Progress progress) {
-    }
-
-    public record AttachedJibunStatusResponse(boolean running, AttachedJibunLoader.Progress progress) {
+    public record SourceStatusResponse(boolean running, RegisterSourceLoader.Progress progress) {
     }
 
     /**
-     * 폴더의 총괄표제부(recap-title.zip)·표제부(title.zip)로 대장 값을 다시 넣고 건물 기본정보를 다시 계산한다.
-     * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
+     * 폴더의 대장 파일 네 개(총괄표제부·표제부·전유공용면적·부속지번)를 받은 그대로 register_* 테이블에 넣는다.
+     * 수집 대상 시군구의 주거 필지만 넣고, 그 시군구의 줄은 지우고 다시 넣는다. building 은 건드리지 않는다.
+     * 전유공용면적이 커서 10분 넘게 걸린다. 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
      *
      * @param directory 서버에서 본 폴더 경로. 예: C:/data/building-register/2026-11
      */
-    @PostMapping("/load")
-    public StartResponse load(@RequestParam @NotBlank String directory) {
+    @PostMapping("/source/load")
+    public StartResponse loadSource(@RequestParam @NotBlank String directory) {
         try {
-            return new StartResponse(registerLoader.start(Path.of(directory)));
+            return new StartResponse(sourceLoader.start(Path.of(directory)));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
     }
 
-    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
-    @PostMapping("/stop")
-    public void stop() {
-        registerLoader.requestStop();
+    /** 파일을 읽는 중이면 거기서 멈춘다. 한 트랜잭션이라 멈추면 아무것도 바뀌지 않는다. */
+    @PostMapping("/source/stop")
+    public void stopSource() {
+        sourceLoader.requestStop();
     }
 
-    @GetMapping("/status")
-    public StatusResponse status() {
-        return new StatusResponse(registerLoader.isRunning(), registerLoader.progress());
-    }
-
-    /**
-     * 폴더의 전유공용면적(exclusive-area.zip)으로 단지의 평형별 세대수와 공급면적을 채운다.
-     * 파일이 커서 몇 분 걸린다. 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
-     */
-    @PostMapping("/area-types/load")
-    public StartResponse loadAreaTypes(@RequestParam @NotBlank String directory) {
-        try {
-            return new StartResponse(areaTypeLoader.start(Path.of(directory)));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-    }
-
-    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
-    @PostMapping("/area-types/stop")
-    public void stopAreaTypes() {
-        areaTypeLoader.requestStop();
-    }
-
-    @GetMapping("/area-types/status")
-    public AreaTypeStatusResponse areaTypeStatus() {
-        return new AreaTypeStatusResponse(areaTypeLoader.isRunning(), areaTypeLoader.progress());
-    }
-
-    /**
-     * 폴더의 부속지번(attached-jibun.zip)으로 단지의 나머지 필지를 building_parcel 에 넣는다.
-     * 필지 경계를 받아 단지 경계로 합치는 일은 /api/admin/boundary/run 이 한다.
-     * 이미 돌고 있으면 started 가 false 다. 폴더에 파일이 없으면 400.
-     */
-    @PostMapping("/attached-jibun/load")
-    public StartResponse loadAttachedJibun(@RequestParam @NotBlank String directory) {
-        try {
-            return new StartResponse(attachedJibunLoader.start(Path.of(directory)));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-    }
-
-    /** 파일을 읽는 중이면 거기서 멈춘다. 읽기가 끝나야 넣기 시작하므로 그 전에 멈추면 아무것도 바뀌지 않는다. */
-    @PostMapping("/attached-jibun/stop")
-    public void stopAttachedJibun() {
-        attachedJibunLoader.requestStop();
-    }
-
-    @GetMapping("/attached-jibun/status")
-    public AttachedJibunStatusResponse attachedJibunStatus() {
-        return new AttachedJibunStatusResponse(attachedJibunLoader.isRunning(), attachedJibunLoader.progress());
+    @GetMapping("/source/status")
+    public SourceStatusResponse sourceStatus() {
+        return new SourceStatusResponse(sourceLoader.isRunning(), sourceLoader.progress());
     }
 }

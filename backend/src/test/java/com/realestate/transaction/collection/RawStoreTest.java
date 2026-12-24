@@ -45,4 +45,14 @@ class RawStoreTest {
         assertThat(rawStore.findPayloads(SOURCE, "A")).isEmpty();
         assertThat(rawStore.findPayloads(SOURCE, "B")).hasSize(1);
     }
+
+    @Test
+    void 원본이_있는_조회_조건을_겹치지_않게_글자순으로_읽는다() {
+        rawStore.replace(SOURCE, "00000-202610", List.of("{\"n\":\"1\"}", "{\"n\":\"2\"}"));
+        rawStore.replace(SOURCE, "00000-202609", List.of("{\"n\":\"3\"}"));
+        rawStore.replace(SOURCE, "00000-202611", List.of());
+        rawStore.replace(SOURCE + "_OTHER", "00000-202601", List.of("{\"n\":\"4\"}"));
+
+        assertThat(rawStore.findRequestKeys(SOURCE)).containsExactly("00000-202609", "00000-202610");
+    }
 }

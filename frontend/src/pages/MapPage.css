@@ -85,6 +85,7 @@
 .map-screen .hist th:last-child { text-align: right; }
 .map-screen .hist td { font-size: 13px; white-space: nowrap; }
 .map-screen .hist td.v { font-size: 14px; }
+.map-screen .hist .complex { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--sub); }
 .map-screen tr.cancel td { color: #b6bbc3; text-decoration: line-through; }
 .map-screen tr.cancel .tag { text-decoration: none; display: inline-block; margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--sub); }
 .map-screen .more { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--text); font-weight: 600; }

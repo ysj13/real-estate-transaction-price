@@ -1,7 +1,6 @@
 package com.realestate.transaction.dto;
 
 import com.realestate.transaction.domain.Building;
-import com.realestate.transaction.domain.BuildingMap;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -9,6 +8,7 @@ import java.util.List;
 /**
  * 지도 마커 하나. 좌표는 WGS84 위도·경도.
  * 금액은 만원, 면적은 ㎡.
+ * name 은 대장의 건물명이고 없으면 null (화면은 법정동 이름과 지번으로 대신한다).
  * areaPrices 는 전용면적별 거래 요약이고, 거래가 없으면 빈 목록. householdCount 는 없으면 null.
  */
 public record MapMarkerResponse(
@@ -36,15 +36,15 @@ public record MapMarkerResponse(
     }
 
     /** areaPrices 가 null 이면 빈 목록으로 만든다. */
-    public static MapMarkerResponse of(Building building, BuildingMap map, List<AreaPrice> areaPrices) {
+    public static MapMarkerResponse of(Building building, List<AreaPrice> areaPrices) {
         return new MapMarkerResponse(
                 building.getId(),
                 building.getName(),
                 building.getLegalDongName(),
                 building.getJibun(),
                 building.getHouseholdCount(),
-                map.getLatitude(),
-                map.getLongitude(),
+                building.getLatitude(),
+                building.getLongitude(),
                 areaPrices == null ? List.of() : areaPrices
         );
     }

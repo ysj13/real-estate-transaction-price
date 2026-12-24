@@ -1,13 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding, fetchSearch } from '../api/client'
+import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
+import { MapFilters } from '../components/MapFilters'
+import { SearchBox } from '../components/SearchBox'
+import { buildingLabel, dongAndJibun, wonShort } from '../format'
 import { loadKakaoMaps } from '../kakaoLoader'
-import { bundleByDistance, escapeHtml, PY_MAX, pyOf, stat, wonShort } from '../mapUtil'
+import { bundleByDistance, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
-import type { Boundary, MapMarker, RegionUnit, SearchResult } from '../types'
+import type { Boundary, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
@@ -44,16 +47,9 @@ const SELECT_LEVEL = DONG_LEVEL - 1
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
 const PANEL_SHIFT = 200
 
-// 필터 선택지. 지금 데이터는 아파트 매매뿐이라 나머지는 자리만 잡아 둔다
-const HOUSING = [
-  { label: '아파트' },
-  { label: '오피스텔', todo: true },
-  { label: '연립·다세대', todo: true },
-]
-const DEALS = [{ label: '매매' }, { label: '전세', todo: true }, { label: '월세', todo: true }]
-const PY_TICKS = [10, 20, 30, 40, 50, 60]
+/** 지도와 검색이 조회하는 주거 형태. 필터에서 켜져 있는 것이 아파트뿐이다 */
+const HOUSING_TYPE: HousingType = 'APT'
 
-type FilterKey = 'housing' | 'deal' | 'py'
 interface Member {
   marker: MapMarker
   stat: MarkerStat | null
@@ -66,7 +62,6 @@ interface Placed {
   members: Member[]
 }
 
-const addressOf = (m: MapMarker) => `${m.legalDongName} ${m.jibun ?? ''}`.trim()
 /** 지금 화면을 눈금에 맞춰 넓힌 조회 범위 */
 function boundsOfMap(map: kakao.maps.Map): MapBounds {
   const bounds = map.getBounds()
@@ -78,6 +73,11 @@ function boundsOfMap(map: kakao.maps.Map): MapBounds {
 }
 const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
 const latLng = (m: { latitude: number; longitude: number }) => new kakao.maps.LatLng(m.latitude, m.longitude)
+/** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
+function zoomToRegion(map: kakao.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
+  map.setLevel(REGION_ZOOM_TO[region.unit])
+  map.setCenter(latLng(region))
+}
 /** GeoJSON 경계([경도, 위도])를 카카오맵 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
 const toPolygons = (b: Boundary) =>
   b.coordinates.map(
@@ -104,8 +104,8 @@ export function MapPage() {
   const showsBuildings = level < DONG_LEVEL
   // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
   const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, signal),
+    queryKey: ['map-markers', bounds, HOUSING_TYPE],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, HOUSING_TYPE, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -114,8 +114,8 @@ export function MapPage() {
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
   const regionUnit: RegionUnit | null = showsBuildings ? null : level >= SIDO_LEVEL ? 'SIDO' : level >= SIGUNGU_LEVEL ? 'SIGUNGU' : 'DONG'
   const regionQuery = useQuery({
-    queryKey: ['region-summaries', regionUnit],
-    queryFn: () => fetchRegionSummaries(regionUnit!),
+    queryKey: ['region-summaries', regionUnit, HOUSING_TYPE],
+    queryFn: () => fetchRegionSummaries(regionUnit!, HOUSING_TYPE),
     enabled: regionUnit != null,
     staleTime: Infinity,
   })
@@ -126,26 +126,12 @@ export function MapPage() {
   // 주소에 숫자가 아닌 값이 들어오면 고르지 않은 것으로 본다
   const selectedId = /^\d+$/.test(params.get('building') ?? '') ? Number(params.get('building')) : null
   const selectedArea = Number(params.get('area')) > 0 ? Number(params.get('area')) : null
+  /** 고른 단지의 마커. 화면 범위 밖이거나 지도가 조회하지 않는 주거 형태의 건물이면 없다 */
+  const selectedMarker = selectedId == null ? undefined : byId.get(selectedId)
 
   const [pyLo, setPyLo] = useState(0)
   const [pyHi, setPyHi] = useState(PY_MAX)
-  const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
-  const [word, setWord] = useState('')
-  /** 입력이 잠깐 멈췄을 때의 검색어. 글자마다 조회하지 않으려고 따로 둔다 */
-  const [searchWord, setSearchWord] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => setSearchWord(word.trim()), 200)
-    return () => clearTimeout(timer)
-  }, [word])
-  const searchQuery = useQuery({
-    queryKey: ['search', searchWord],
-    queryFn: ({ signal }) => fetchSearch(searchWord, signal),
-    enabled: searchWord.length > 0,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-  })
-  const [showResults, setShowResults] = useState(false)
-  const filtering = pyLo > 0 || pyHi < PY_MAX
+  const filtering = isPyFiltered(pyLo, pyHi)
 
   /** 지도 준비 상태. 카카오 SDK 를 불러와 지도를 만든 뒤에 ready 가 된다 */
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -252,7 +238,6 @@ export function MapPage() {
     if (mapState !== 'ready' || !map) return
     overlaysRef.current.forEach((o) => o.setMap(null))
     overlaysRef.current = []
-    const shownStat = (m: MapMarker) => stat(m, pyLo, pyHi)
 
     /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다 */
     const put = (position: kakao.maps.LatLng, html: string, zIndex: number, onClick: () => void) => {
@@ -276,10 +261,9 @@ export function MapPage() {
         const none = region.averageAmount == null
         const price = none ? '-' : wonShort(region.averageAmount!)
         const title = none ? ' title="최근 1년 거래 없음"' : ` title="${pyOf(region.representativeArea!)}평(전용 ${region.representativeArea}㎡대) 최근 1년 평균"`
-        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => {
-          map.setLevel(REGION_ZOOM_TO[region.unit])
-          map.setCenter(latLng(region))
-        })
+        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () =>
+          zoomToRegion(map, region),
+        )
       })
       return
     }
@@ -290,14 +274,12 @@ export function MapPage() {
       selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
       members,
     }))
-    // 평수 조건에 걸러진 단지는 고른 것만 따로 그린다
-    markers.forEach((m) => {
-      if (shownStat(m) || selectedId !== m.id) return
-      if (!m.areaPrices.length && !filtering) return // 거래 없는 단지는 이미 묶음에 들어 있다
-      placed.push({ selected: openBundle == null, out: m.areaPrices.length > 0, members: [{ marker: m, stat: null }] })
-    })
+    // 고른 단지가 어느 묶음에도 없으면(평수 조건에 걸러졌으면) 따로 그린다
+    if (selectedMarker && !bundles.some((members) => members.some((x) => x.marker.id === selectedId)))
+      placed.push({ selected: openBundle == null, out: selectedMarker.areaPrices.length > 0, members: [{ marker: selectedMarker, stat: null }] })
 
-    const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(m.name)}</b><span>${escapeHtml(addressOf(m))}</span></div>`
+    // 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 주소 줄을 따로 두지 않는다
+    const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(buildingLabel(m))}</b>${m.name ? `<span>${escapeHtml(dongAndJibun(m))}</span>` : ''}</div>`
 
     placed.forEach(({ selected, out, members }) => {
       const { marker: m, stat: st } = members[0]
@@ -316,7 +298,7 @@ export function MapPage() {
       const rows = members
         .map(({ marker, stat: s }, i) => {
           const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
-          return `<button data-i="${i}"><span><b>${escapeHtml(marker.name)}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
+          return `<button data-i="${i}"><span><b>${escapeHtml(buildingLabel(marker))}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
         })
         .join('')
       const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, () => {})
@@ -326,15 +308,14 @@ export function MapPage() {
       // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
       ;['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
     })
-  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, markers, bundles, pyLo, pyHi, filtering, selectedId, openBundle, select])
+  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
-  const selected = selectedId == null ? undefined : byId.get(selectedId)
   // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
   const detailQuery = useQuery({ queryKey: ['building', selectedId], queryFn: () => fetchBuilding(selectedId!), enabled: selectedId != null })
   const detail = detailQuery.data?.id === selectedId ? detailQuery.data : undefined
-  const selectedLat = selected?.latitude ?? detail?.latitude ?? null
-  const selectedLng = selected?.longitude ?? detail?.longitude ?? null
+  const selectedLat = selectedMarker?.latitude ?? detail?.latitude ?? null
+  const selectedLng = selectedMarker?.longitude ?? detail?.longitude ?? null
   const boundaryQuery = useQuery({
     queryKey: ['building-boundary', selectedId],
     queryFn: () => fetchBuildingBoundary(selectedId!),
@@ -347,14 +328,12 @@ export function MapPage() {
     const map = mapRef.current
     if (mapState !== 'ready' || !map) return
     if (selectedId == null) {
-      clearShapes()
       centeredIdRef.current = null
       return
     }
     // 좌표를 알게 되면 옮긴다. 같은 단지로는 한 번만 옮긴다
     if (selectedLat == null || selectedLng == null || centeredIdRef.current === selectedId) return
     centeredIdRef.current = selectedId
-    clearShapes()
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
     const position = new kakao.maps.LatLng(selectedLat, selectedLng)
     // 배율을 바꿔야 하면 먼저 그 자리로 바로 옮긴다 (배율이 바뀌는 중에는 부드럽게 옮길 수 없다)
@@ -366,151 +345,40 @@ export function MapPage() {
     const projection = map.getProjection()
     const point = projection.containerPointFromCoords(position)
     map.panTo(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
-  }, [mapState, selectedId, selectedLat, selectedLng, clearShapes])
+  }, [mapState, selectedId, selectedLat, selectedLng])
 
-  // 고른 단지의 경계선. 경계가 없는 단지는 세대수에 비례한 크기의 원으로 대신한다
+  // 고른 단지의 강조. 경계가 있으면 마커 목록에 없는 건물이어도 경계선을 그린다.
+  // 경계가 없는 단지는 마커가 있을 때 세대수에 비례한 크기의 원으로 대신한다. 경계를 아직 모르거나 고른 단지가 없으면 지운다
   useEffect(() => {
-    if (mapState !== 'ready' || !selected || selectedBoundary === undefined) return
+    if (mapState !== 'ready') return
     if (selectedBoundary) showShapes(toPolygons(selectedBoundary))
-    else {
-      const radius = 70 + (Math.min(selected.householdCount ?? 0, 3000) / 3000) * 110
-      showShapes([new kakao.maps.Circle({ ...HIGHLIGHT, center: latLng(selected), radius })])
-    }
-  }, [mapState, selected, selectedBoundary, showShapes])
+    else if (selectedBoundary === null && selectedMarker) {
+      const radius = 70 + (Math.min(selectedMarker.householdCount ?? 0, 3000) / 3000) * 110
+      showShapes([new kakao.maps.Circle({ ...HIGHLIGHT, center: latLng(selectedMarker), radius })])
+    } else clearShapes()
+  }, [mapState, selectedMarker, selectedBoundary, showShapes, clearShapes])
 
-  // 필터 창은 바깥을 누르면 닫는다
-  useEffect(() => {
-    if (!openFilter) return
-    const close = () => setOpenFilter(null)
-    document.addEventListener('click', close)
-    return () => document.removeEventListener('click', close)
-  }, [openFilter])
-
-  const found = searchWord && word.trim() ? searchQuery.data : undefined
-  const hasHits = !!found && found.regions.length + found.buildings.length > 0
   /** 지역을 고르면 그 지역이 화면에 차는 배율로 옮긴다 */
   const goRegion = (region: SearchResult['regions'][number]) => {
     const map = mapRef.current
     if (!map) return
-    setShowResults(false)
-    setWord(region.name)
     select(null)
-    map.setLevel(REGION_ZOOM_TO[region.unit])
-    map.setCenter(new kakao.maps.LatLng(region.latitude, region.longitude))
+    zoomToRegion(map, region)
   }
-
-  const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
-  const toggle = (key: FilterKey) => (e: React.MouseEvent) => {
-    e.stopPropagation()
-    setOpenFilter(openFilter === key ? null : key)
-  }
-  const listFilter = (key: FilterKey, items: { label: string; todo?: boolean }[]) => (
-    <div className="filter">
-      <button className="chip" onClick={toggle(key)}>
-        {items[0].label}
-        <i>▾</i>
-      </button>
-      {openFilter === key && (
-        <div className="pop card" onClick={(e) => e.stopPropagation()}>
-          {items.map((item, i) => (
-            <button key={item.label} disabled={item.todo} className={i === 0 ? 'on' : ''}>
-              {item.label}
-              {i === 0 ? <span>✓</span> : <small>준비 중</small>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} />
       <div className="top">
-        <div className="card search">
-          <input
-            type="search"
-            placeholder="단지 이름이나 동 이름 검색"
-            autoComplete="off"
-            value={word}
-            onChange={(e) => {
-              setWord(e.target.value)
-              setShowResults(true)
-            }}
-          />
-          {showResults && hasHits && (
-            <div className="results">
-              {found.regions.map((r) => (
-                <button key={r.code} onClick={() => goRegion(r)}>
-                  <span>
-                    <i>지역</i>
-                    {r.name}
-                  </span>
-                  <small>{r.parentName}</small>
-                </button>
-              ))}
-              {found.buildings.map((b) => (
-                <button
-                  key={b.id}
-                  onClick={() => {
-                    setShowResults(false)
-                    setWord(b.name)
-                    select(b.id)
-                  }}
-                >
-                  <span>{b.name}</span>
-                  <small>
-                    {b.regionName ? `${b.regionName.split(' ').slice(1).join(' ')} ` : ''}
-                    {b.legalDongName}
-                  </small>
-                </button>
-              ))}
-            </div>
-          )}
-          {showResults && found && !hasHits && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
-        </div>
-        <div className="filters">
-          {listFilter('housing', HOUSING)}
-          {listFilter('deal', DEALS)}
-          <div className="filter">
-            <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>
-              <span>{pyLabel}</span>
-              <i>▾</i>
-            </button>
-            {openFilter === 'py' && (
-              <div className="pop card slider-pop" onClick={(e) => e.stopPropagation()}>
-                <div className="sl-head">
-                  <b>{filtering ? pyLabel : '전체 평수'}</b>
-                  <small>공급 평형 기준 (전용면적으로 추정)</small>
-                </div>
-                <div className="range">
-                  <div className="track">
-                    <div className="fill" style={{ left: `${(pyLo / PY_MAX) * 100}%`, right: `${100 - (pyHi / PY_MAX) * 100}%` }} />
-                  </div>
-                  <input type="range" min={0} max={PY_MAX} step={5} value={pyLo} onChange={(e) => setPyLo(Math.min(Number(e.target.value), pyHi - 5))} />
-                  <input type="range" min={0} max={PY_MAX} step={5} value={pyHi} onChange={(e) => setPyHi(Math.max(Number(e.target.value), pyLo + 5))} />
-                </div>
-                <div className="ticks">
-                  {PY_TICKS.map((t) => (
-                    <span key={t} style={{ left: `${(t / PY_MAX) * 100}%` }}>
-                      {t}
-                      {t === PY_MAX ? '+' : ''}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  className="sl-reset"
-                  onClick={() => {
-                    setPyLo(0)
-                    setPyHi(PY_MAX)
-                  }}
-                >
-                  전체 평수
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <SearchBox housingType={HOUSING_TYPE} onPickRegion={goRegion} onPickBuilding={select} />
+        <MapFilters
+          pyLo={pyLo}
+          pyHi={pyHi}
+          onPyChange={(lo, hi) => {
+            setPyLo(lo)
+            setPyHi(hi)
+          }}
+        />
       </div>
       {selectedId != null && (
         <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />

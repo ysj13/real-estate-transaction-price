@@ -9,7 +9,35 @@ export function formatAmount(manwon: number): string {
   return `${numberFormat.format(eok)}억 ${numberFormat.format(rest)}만`
 }
 
+/** '12.5억' 처럼 짧게 */
+export function wonShort(manwon: number): string {
+  return `${Number((manwon / 10000).toFixed(1))}억`
+}
+
+/** 만원 단위 금액을 100만원 단위로 반올림한다. 화면에 적는 평균 금액은 모두 이 단위다 */
+export function roundToMillion(manwon: number): number {
+  return Math.round(manwon / 100) * 100
+}
+
+/** '법정동 이름 + 지번' (예: 반포동 10). 지번이 없으면 법정동 이름만 */
+export function dongAndJibun(building: { legalDongName: string; jibun: string | null }): string {
+  return [building.legalDongName, building.jibun].filter(Boolean).join(' ')
+}
+
+/**
+ * 화면에 적는 건물 이름. 건물 이름을 보여 주는 곳은 모두 이 함수를 거친다.
+ * 대장에 건물명이 없는 건물(단독은 대부분)은 '법정동 이름 + 지번'으로 대신한다.
+ */
+export function buildingLabel(building: { name: string | null; legalDongName: string; jibun: string | null }): string {
+  return building.name || dongAndJibun(building)
+}
+
 /** 'YYYY-MM-DD' → 'YYYY.MM.DD' */
 export function formatDate(date: string): string {
   return date.replaceAll('-', '.')
+}
+
+/** Date → 'YYYY-MM' */
+export function yearMonthOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }

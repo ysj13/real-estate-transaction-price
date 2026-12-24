@@ -3,42 +3,63 @@ package com.realestate.transaction.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.RegionSummaryResponse;
 import com.realestate.transaction.dto.RegionUnit;
+import com.realestate.transaction.exception.BuildingNotFoundException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** 지도 마커 범위 조회. 적재된 수도권 데이터를 그대로 읽는다. */
+/**
+ * 지도 마커·지역 요약·경계 조회.
+ * 앞쪽 테스트는 적재된 수도권 자료를 그대로 읽는다. 뒤쪽 테스트는 없는 시군구 00000 에 건물을 만들어 넣고 끝나면 되돌린다.
+ * 만든 건물은 실제 건물이 없는 서해 위(위도 37.0~37.1, 경도 125.0~125.1)에 둔다.
+ */
 @SpringBootTest
+@Transactional
 class MapControllerTest {
+
+    private static final String SIGUNGU = "00000";
+    private static final BigDecimal SEA_SOUTH = number("37.0");
+    private static final BigDecimal SEA_WEST = number("125.0");
+    private static final BigDecimal SEA_NORTH = number("37.1");
+    private static final BigDecimal SEA_EAST = number("125.1");
+    private static final String BOUNDARY =
+            "{\"type\":\"MultiPolygon\",\"coordinates\":[[[[125.05,37.05],[125.06,37.05],[125.06,37.06],[125.05,37.05]]]]}";
 
     @Autowired
     MapController mapController;
+
+    @Autowired
+    JdbcTemplate jdbcTemplate;
 
     private static BigDecimal number(String value) {
         return new BigDecimal(value);
     }
 
     @Test
-    void 범위_안의_단지만_돌려준다() {
+    void 범위_안의_건물만_돌려준다() {
         BigDecimal south = number("37.49");
         BigDecimal west = number("127.02");
         BigDecimal north = number("37.51");
         BigDecimal east = number("127.04");
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east);
+        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, HousingType.APT);
 
         assertThat(markers).isNotEmpty();
         assertThat(markers).allSatisfy(marker -> {
             assertThat(marker.latitude()).isBetween(south, north);
             assertThat(marker.longitude()).isBetween(west, east);
-            assertThat(marker.name()).isNotBlank();
+            assertThat(marker.legalDongName()).isNotBlank();
         });
         assertThat(markers).extracting(MapMarkerResponse::id).doesNotHaveDuplicates();
         assertThat(markers).anySatisfy(marker -> assertThat(marker.areaPrices()).isNotEmpty());
@@ -46,34 +67,38 @@ class MapControllerTest {
 
     @Test
     void 건물이_없는_범위는_빈_목록이다() {
-        List<MapMarkerResponse> markers = mapController.getMarkers(number("37.0"), number("125.0"), number("37.1"), number("125.1"));
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT);
 
         assertThat(markers).isEmpty();
     }
 
     @Test
     void 꼭짓점이_뒤바뀌면_400() {
-        assertThatThrownBy(() -> mapController.getMarkers(number("37.51"), number("127.02"), number("37.49"), number("127.04")))
+        assertThatThrownBy(() -> mapController.getMarkers(
+                number("37.51"), number("127.02"), number("37.49"), number("127.04"), HousingType.APT))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> mapController.getMarkers(number("37.49"), number("127.04"), number("37.51"), number("127.02")))
+        assertThatThrownBy(() -> mapController.getMarkers(
+                number("37.49"), number("127.04"), number("37.51"), number("127.02"), HousingType.APT))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 범위가_너무_넓으면_400() {
-        assertThatThrownBy(() -> mapController.getMarkers(number("37.0"), number("127.0"), number("37.31"), number("127.1")))
+        assertThatThrownBy(() -> mapController.getMarkers(
+                number("37.0"), number("127.0"), number("37.31"), number("127.1"), HousingType.APT))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> mapController.getMarkers(number("37.0"), number("127.0"), number("37.1"), number("127.31")))
+        assertThatThrownBy(() -> mapController.getMarkers(
+                number("37.0"), number("127.0"), number("37.1"), number("127.31"), HousingType.APT))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 지역_요약은_단위가_커질수록_지역_수가_준다() {
-        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO);
-        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU);
-        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG);
+        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, HousingType.APT);
+        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.APT);
+        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, HousingType.APT);
 
         assertThat(sidos).isNotEmpty();
         assertThat(sigungus).hasSizeGreaterThan(sidos.size());
@@ -88,5 +113,121 @@ class MapControllerTest {
         // 가격이 있으면 어느 평형대의 가격인지도 함께 온다
         assertThat(sigungus).allSatisfy(region ->
                 assertThat(region.representativeArea() == null).isEqualTo(region.averageAmount() == null));
+    }
+
+    @Test
+    void 요청한_주거_형태의_좌표가_있는_건물만_돌려준다() {
+        long apartment = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        long officetel = insertBuilding("OFFI", "0000000000100010001", "테스트오피스텔", "37.05", "125.05", null);
+        long unnamedHouse = insertBuilding("DET", "0000000000100020000", null, "37.06", "125.06", null);
+        insertBuilding("APT", "0000000000100030000", "좌표없는아파트", null, null, null);
+
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT))
+                .extracting(MapMarkerResponse::id).containsExactly(apartment);
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.OFFI))
+                .extracting(MapMarkerResponse::id).containsExactly(officetel);
+        // 이름이 없는 건물도 마커로 나온다. 이름은 null 이고 화면이 법정동 이름과 지번으로 대신한다
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.DET))
+                .singleElement()
+                .satisfies(marker -> {
+                    assertThat(marker.id()).isEqualTo(unnamedHouse);
+                    assertThat(marker.name()).isNull();
+                    assertThat(marker.legalDongName()).isEqualTo("테스트동");
+                    assertThat(marker.jibun()).isEqualTo("1");
+                    assertThat(marker.areaPrices()).isEmpty();
+                });
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.ROW)).isEmpty();
+    }
+
+    @Test
+    void 전용면적마다_마지막으로_거래된_달의_평균과_거래_수를_붙인다() {
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertTrade(building, "2026-03-05", 10000, "84.5", false);
+        insertTrade(building, "2026-05-02", 12000, "84.5", false);
+        insertTrade(building, "2026-05-20", 14000, "84.5", false);
+        insertTrade(building, "2026-05-25", 99999, "84.5", true);
+        insertTrade(building, "2026-04-30", 8000, "59.9", false);
+        // 건물에 붙지 못한 거래는 어느 건물에도 세지 않는다
+        insertTrade(null, "2026-06-01", 77777, "84.5", false);
+
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT);
+
+        assertThat(markers).singleElement().satisfies(marker -> {
+            assertThat(marker.areaPrices()).hasSize(2);
+            MapMarkerResponse.AreaPrice small = marker.areaPrices().get(0);
+            assertThat(small.exclusiveArea()).isEqualByComparingTo("59.9");
+            assertThat(small.dealCount()).isEqualTo(1);
+            assertThat(small.avgAmount()).isEqualTo(8000);
+            assertThat(small.lastYearMonth()).isEqualTo("202604");
+            assertThat(small.lastDealCount()).isEqualTo(1);
+            MapMarkerResponse.AreaPrice large = marker.areaPrices().get(1);
+            assertThat(large.exclusiveArea()).isEqualByComparingTo("84.5");
+            assertThat(large.dealCount()).isEqualTo(3);
+            assertThat(large.avgAmount()).isEqualTo(13000);
+            assertThat(large.lastYearMonth()).isEqualTo("202605");
+            assertThat(large.lastDealCount()).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void 지역_요약은_요청한_주거_형태의_건물과_거래만_센다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        jdbcTemplate.update(
+                "insert into building_area_type (building_id, exclusive_area, household_count) values (?, 84.5, 100)", building);
+        String lastMonth = LocalDate.now().minusMonths(1).toString();
+        insertTrade(building, lastMonth, 10000, "84.5", false);
+        insertTrade(building, lastMonth, 12000, "84.5", false);
+        insertTrade(null, lastMonth, 77777, "84.5", false);
+
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.APT))
+                .filteredOn(region -> region.name().equals("테스트구"))
+                .singleElement()
+                .satisfies(region -> {
+                    assertThat(region.latitude()).isEqualByComparingTo("37.05");
+                    assertThat(region.longitude()).isEqualByComparingTo("125.05");
+                    assertThat(region.representativeArea()).isEqualTo(84);
+                    assertThat(region.averageAmount()).isEqualTo(11000);
+                });
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIDO, HousingType.APT))
+                .extracting(RegionSummaryResponse::name).contains("테스트도");
+        assertThat(mapController.getRegionSummaries(RegionUnit.DONG, HousingType.APT))
+                .extracting(RegionSummaryResponse::name).contains("테스트동");
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.OFFI))
+                .extracting(RegionSummaryResponse::name).doesNotContain("테스트구");
+    }
+
+    @Test
+    void 경계는_저장된_GeoJSON_을_돌려주고_없으면_null_이다() {
+        long withBoundary = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", BOUNDARY);
+        long withoutBoundary = insertBuilding("APT", "0000000000100020000", "경계없는아파트", "37.06", "125.06", null);
+
+        // DB 가 JSON 을 다시 적으면서 쉼표와 쌍점 뒤에 빈칸을 넣는다
+        assertThat(mapController.getBuildingBoundary(withBoundary).boundary().replace(" ", "")).isEqualTo(BOUNDARY);
+        assertThat(mapController.getBuildingBoundary(withoutBoundary).boundary()).isNull();
+    }
+
+    @Test
+    void 없는_건물의_경계를_물으면_건물이_없다는_예외가_난다() {
+        assertThatThrownBy(() -> mapController.getBuildingBoundary(-1L)).isInstanceOf(BuildingNotFoundException.class);
+    }
+
+    /** 시군구 00000 의 테스트동 1 번지에 건물 한 줄을 넣고 건물 번호를 돌려준다. 좌표와 경계는 null 이면 비워 둔다. */
+    private long insertBuilding(String housingType, String pnu, String name, String latitude, String longitude, String boundary) {
+        return jdbcTemplate.queryForObject("""
+                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
+                                      latitude, longitude, boundary)
+                values (?, ?, ?, ?, '00000', '테스트동', '1', cast(? as numeric), cast(? as numeric), cast(? as jsonb))
+                returning id
+                """, Long.class, housingType, pnu, name, SIGUNGU, latitude, longitude, boundary);
+    }
+
+    /** 아파트 매매 한 건을 넣는다. buildingId 가 null 이면 건물에 붙지 못한 거래다. */
+    private void insertTrade(Long buildingId, String dealDate, int dealAmount, String exclusiveArea, boolean isCanceled) {
+        jdbcTemplate.update("""
+                insert into sale_transaction (building_id, housing_type, sigungu_code, legal_dong_name, jibun, complex_name,
+                                              deal_date, deal_amount, exclusive_area, floor, is_canceled)
+                values (?, 'APT', ?, '테스트동', '1', '테스트', cast(? as date), ?, cast(? as numeric), 3, ?)
+                """, buildingId, SIGUNGU, dealDate, dealAmount, exclusiveArea, isCanceled);
     }
 }

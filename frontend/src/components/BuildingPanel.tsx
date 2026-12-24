@@ -1,36 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchBuilding, fetchRecentTrades } from '../api/client'
-import { formatAmount, formatDate } from '../format'
-import { groupAreas, PY, pyOf, SIMILAR_AREA } from '../mapUtil'
+import { fetchBuilding, fetchTrades } from '../api/client'
+import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
+import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, Trade } from '../types'
 import { TradeChart } from './TradeChart'
 
-/** 패널이 한 번에 받아 오는 거래 수. 백엔드 상한과 같다 */
-const TRADE_LIMIT = 1000
-
-const count = (value: number | null | undefined, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
+const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
 /** 전용면적을 소수 둘째 자리까지만 적는다 (59.8848 → 59.88, 84.9 → 84.9) */
 const areaText = (area: number) => String(Math.round(area * 100) / 100)
 
-/** 지번 주소와 도로명 주소. 둘 다 시도부터 적는다 (예: 서울특별시 서초구 반포동 10). 도로명이 없으면 null */
-function addresses(b: BuildingDetail): { jibun: string; road: string | null } {
-  const region = b.regionName ?? ''
-  return {
-    jibun: [region, b.legalDongName, b.jibun].filter(Boolean).join(' '),
-    road: b.roadAddress ? [region, b.roadAddress].filter(Boolean).join(' ') : null,
-  }
+/** 지번 주소. 시도부터 적는다 (예: 서울특별시 서초구 반포동 10). 도로명 주소는 받은 값이 이미 시도부터 적혀 있어 그대로 보여 준다 */
+function jibunAddress(b: BuildingDetail): string {
+  return [b.regionName, dongAndJibun(b)].filter(Boolean).join(' ')
 }
 
-/** 주소 아래 한 줄 요약: 세대수 | 준공(연차). 값이 없는 항목은 뺀다 */
+/** 주소 아래 한 줄 요약: 세대수 | 준공(연차). 준공은 사용승인일로 적는다. 값이 없는 항목은 뺀다 */
 function summary(b: BuildingDetail): string[] {
-  const year = b.approvedDate ? Number(b.approvedDate.slice(0, 4)) : b.buildYear
-  const built = b.approvedDate ? `${year}년 ${Number(b.approvedDate.slice(5, 7))}월` : b.buildYear != null ? `${b.buildYear}년` : null
+  const approved = b.approvedDate ? { year: Number(b.approvedDate.slice(0, 4)), month: Number(b.approvedDate.slice(5, 7)) } : null
   return [
     b.householdCount != null ? `${b.householdCount.toLocaleString('ko-KR')}세대` : null,
-    built && year != null ? `${built}(${new Date().getFullYear() - year + 1}년차)` : null,
+    approved ? `${approved.year}년 ${approved.month}월(${new Date().getFullYear() - approved.year + 1}년차)` : null,
   ].filter((v): v is string => v != null)
 }
 
@@ -45,16 +37,53 @@ function yearChange(valid: Trade[]): number | null {
   const [year, month] = valid[0].dealDate.slice(0, 7).split('-').map(Number)
   const now = average(byMonth.get(valid[0].dealDate.slice(0, 7))!)
   for (const back of [12, 11, 13, 10, 14]) {
-    const d = new Date(year, month - 1 - back, 1)
-    const before = byMonth.get(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+    const before = byMonth.get(yearMonthOf(new Date(year, month - 1 - back, 1)))
     if (before) return ((now - average(before)) / average(before)) * 100
   }
   return null
 }
 
+interface AreaChoice {
+  areas: number[]
+  /** '84㎡' */
+  areaLabel: string
+  /** '34평 · 전용 84㎡' */
+  label: string
+  households: number
+}
+
+/** 고를 수 있는 평형 목록. 묶어 볼 때는 비슷한 면적 묶음, 아니면 면적 하나씩 */
+function areaChoices(exclusiveAreas: number[], areaTypes: BuildingDetail['areaTypes'], grouped: boolean): AreaChoice[] {
+  const groups = grouped ? groupAreas(exclusiveAreas, (a) => a) : exclusiveAreas.map((a) => [a])
+  // 대장의 평형을 실거래 전용면적 중 가장 가까운 것(1㎡ 미만)에 붙인다. 두 자료의 전용면적은 소수점 아래가 조금 다르다.
+  // 1㎡ 기준은 백엔드 BuildingService.matchesTrades 와 같아야 한다
+  const typesByArea = new Map<number, BuildingDetail['areaTypes']>()
+  for (const type of areaTypes) {
+    let nearest: number | null = null
+    for (const a of exclusiveAreas) {
+      const gap = Math.abs(a - type.exclusiveArea)
+      if (gap < SIMILAR_AREA && (nearest == null || gap < Math.abs(nearest - type.exclusiveArea))) nearest = a
+    }
+    if (nearest != null) typesByArea.set(nearest, [...(typesByArea.get(nearest) ?? []), type])
+  }
+  return groups.map((areas) => {
+    const types = areas.flatMap((a) => typesByArea.get(a) ?? [])
+    // 평수는 세대가 가장 많은 타입의 공급면적으로 내고, 대장에 공급면적이 없으면 전용면적으로 어림한다
+    const main = types.filter((type) => type.supplyArea != null).sort((x, y) => y.householdCount - x.householdCount)[0]
+    // 묶어 볼 때는 소수점 아래를 버린 값 하나로 적는다 (84.51~84.87 → 84). 묶음끼리는 1㎡ 이상 떨어져 있어 겹치지 않는다
+    const areaLabel = grouped ? `${Math.floor(areas[0])}㎡` : `${areaText(areas[0])}㎡`
+    return {
+      areas,
+      areaLabel,
+      label: `${pyOf(areas[0], main?.supplyArea)}평 · 전용 ${areaLabel}`,
+      households: types.reduce((sum, type) => sum + type.householdCount, 0),
+    }
+  })
+}
+
 interface Props {
   buildingId: number
-  /** 보여 줄 전용면적. 없으면 단지의 첫 면적 */
+  /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 단지의 첫 면적 */
   area: number | null
   onAreaChange: (area: number) => void
   onClose: () => void
@@ -73,8 +102,8 @@ function CloseIcon() {
 export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
   const tradesQuery = useQuery({
-    queryKey: ['trades', buildingId, TRADE_LIMIT],
-    queryFn: () => fetchRecentTrades(buildingId, TRADE_LIMIT),
+    queryKey: ['trades', buildingId],
+    queryFn: () => fetchTrades(buildingId),
   })
   const [more, setMore] = useState({ key: '', shown: 5 })
   // 타입만 다른 같은 평형(84.9 · 84.99 …)을 하나로 본다. 끄면 전용면적마다 따로 본다
@@ -86,7 +115,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const barRef = useRef<HTMLDivElement>(null)
 
   const b = building.data
-  const selectedArea = area ?? b?.exclusiveAreas[0] ?? null
+  // 건물 정보를 받은 뒤에는 그 건물에 없는 면적을 없는 값으로 본다
+  const selectedArea = (area != null && (!b || b.exclusiveAreas.includes(area)) ? area : b?.exclusiveAreas[0]) ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 면적이 바뀌면 다시 5건부터
   const listKey = `${buildingId}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
@@ -134,41 +164,16 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     }
   }, [picking])
 
-  // 고를 수 있는 평형 목록. 묶어 볼 때는 비슷한 면적 묶음, 아니면 면적 하나씩
-  const similar = groupAreas(b?.exclusiveAreas ?? [], (a) => a)
-  const choices = grouped ? similar : (b?.exclusiveAreas ?? []).map((a) => [a])
-  const current = choices.find((g) => selectedArea != null && g.includes(selectedArea)) ?? null
-  // 묶어 볼 때는 소수점 아래를 버린 값 하나로 적는다 (84.51~84.87 → 84). 묶음끼리는 1㎡ 이상 떨어져 있어 겹치지 않는다
-  const areaLabel = (g: number[]) => (grouped ? `${Math.floor(g[0])}㎡` : `${areaText(g[0])}㎡`)
-  // 대장의 평형을 실거래 전용면적 중 가장 가까운 것(1㎡ 미만)에 붙인다. 두 자료의 전용면적은 소수점 아래가 조금 다르다
-  const typesByArea = new Map<number, BuildingDetail['areaTypes']>()
-  for (const type of b?.areaTypes ?? []) {
-    let nearest: number | null = null
-    for (const a of b?.exclusiveAreas ?? []) {
-      const gap = Math.abs(a - type.exclusiveArea)
-      if (gap < SIMILAR_AREA && (nearest == null || gap < Math.abs(nearest - type.exclusiveArea))) nearest = a
-    }
-    if (nearest != null) typesByArea.set(nearest, [...(typesByArea.get(nearest) ?? []), type])
-  }
-  const typesOf = (g: number[]) => g.flatMap((a) => typesByArea.get(a) ?? [])
-  const householdsOf = (g: number[]) => typesOf(g).reduce((sum, type) => sum + type.householdCount, 0)
-  // 평수는 세대가 가장 많은 타입의 공급면적으로 내고, 대장에 공급면적이 없으면 전용면적으로 어림한다
-  const pyeongOf = (g: number[]) => {
-    const main = typesOf(g)
-      .filter((type) => type.supplyArea != null)
-      .sort((x, y) => y.householdCount - x.householdCount)[0]
-    return main ? Math.round(main.supplyArea! / PY) : pyOf(g[0])
-  }
-  const choiceLabel = (g: number[]) => `${pyeongOf(g)}평 · 전용 ${areaLabel(g)}`
-  const trades = (tradesQuery.data ?? []).filter((t) => current?.includes(t.exclusiveArea))
+  const choices = areaChoices(b?.exclusiveAreas ?? [], b?.areaTypes ?? [], grouped)
+  const current = choices.find((c) => selectedArea != null && c.areas.includes(selectedArea)) ?? null
+  const trades = (tradesQuery.data ?? []).filter((t) => current?.areas.includes(t.exclusiveArea))
+  // 한 건물로 묶인 단지가 여럿이면 거래마다 어느 단지의 거래인지 적는다. 단지명이 한 가지뿐이면 적지 않는다
+  const showsComplexName = new Set((tradesQuery.data ?? []).map((t) => t.complexName).filter(Boolean)).size > 1
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
   // 가장 최근에 거래가 있었던 달의 평균 (해제 거래 제외, 100만원 단위 반올림)
-  const monthAverage = last
-    ? Math.round(average(valid.filter((t) => t.dealDate.slice(0, 7) === last.dealDate.slice(0, 7))) / 100) * 100
-    : null
+  const monthAverage = last ? roundToMillion(average(valid.filter((t) => t.dealDate.slice(0, 7) === last.dealDate.slice(0, 7)))) : null
   const change = yearChange(valid)
-  const address = b ? addresses(b) : null
 
   return (
     <>
@@ -189,8 +194,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             {/* 1. 건물명 */}
             <div className="p-head">
               <div>
-                <div className="p-name">{b.name}</div>
-                <div className="p-addr">{address?.jibun}</div>
+                <div className="p-name">{buildingLabel(b)}</div>
+                <div className="p-addr">{jibunAddress(b)}</div>
                 {summary(b).length > 0 && <div className="p-sub">{summary(b).join(' | ')}</div>}
               </div>
               <button className="close" aria-label="닫기" onClick={onClose}>
@@ -208,32 +213,32 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               {current && (
                 <div className="area-pick" ref={pickRef}>
                   <button className="area-btn" aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                    {choiceLabel(current)}
+                    {current.label}
                     <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
                       <path d={picking ? 'M1 5l4-4 4 4' : 'M1 1l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
                   {picking && (
                     <div className="area-pop" role="listbox" aria-label="전용면적">
-                      {similar.some((g) => g.length > 1) && (
+                      {groupAreas(b.exclusiveAreas, (a) => a).some((g) => g.length > 1) && (
                         <label className="similar">
                           <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
                           유사면적 묶기
                         </label>
                       )}
-                      {choices.map((g) => (
+                      {choices.map((c) => (
                         <button
-                          key={g[0]}
+                          key={c.areas[0]}
                           role="option"
-                          aria-selected={g === current}
-                          className={g === current ? 'on' : ''}
+                          aria-selected={c === current}
+                          className={c === current ? 'on' : ''}
                           onClick={() => {
-                            onAreaChange(g[0])
+                            onAreaChange(c.areas[0])
                             setPicking(false)
                           }}
                         >
-                          {choiceLabel(g)}
-                          {householdsOf(g) > 0 && <small>{householdsOf(g).toLocaleString()}세대</small>}
+                          {c.label}
+                          {c.households > 0 && <small>{c.households.toLocaleString()}세대</small>}
                         </button>
                       ))}
                     </div>
@@ -281,6 +286,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                             <td className="k">
                               {formatDate(t.dealDate)}
                               {t.isCanceled && <span className="tag">해제</span>}
+                              {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
                             </td>
                             <td>{areaText(t.exclusiveArea)}㎡</td>
                             <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
@@ -298,7 +304,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </>
               ) : (
                 <div className="empty-box">
-                  {current == null ? '거래가 없습니다.' : `전용 ${areaLabel(current)}는 거래가 없습니다.`}
+                  {current == null ? '거래가 없습니다.' : `전용 ${current.areaLabel}는 거래가 없습니다.`}
                 </div>
               ))}
 
@@ -308,7 +314,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
               <tbody>
                 <tr>
                   <td className="k">도로명 주소</td>
-                  <td className="v">{address?.road ?? '-'}</td>
+                  <td className="v">{b.roadAddress ?? '-'}</td>
                 </tr>
                 <tr>
                   <td className="k">사용승인일</td>
@@ -320,6 +326,12 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                     {count(b.householdCount, '세대')} · {count(b.dongCount, '동')}
                   </td>
                 </tr>
+                {b.maxFloor != null && (
+                  <tr>
+                    <td className="k">최고 층수</td>
+                    <td className="v">{b.maxFloor}층</td>
+                  </tr>
+                )}
                 <tr>
                   <td className="k">주차대수</td>
                   <td className="v">{count(b.parkingCount, '대')}</td>

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
-import { formatAmount } from '../format'
-import { wonShort } from '../mapUtil'
+import { formatAmount, roundToMillion, wonShort, yearMonthOf } from '../format'
 import type { Trade } from '../types'
 
 const PERIODS: [number, string][] = [
@@ -20,8 +19,6 @@ const PRICE_BOTTOM = 150
 const VOLUME_TOP = 162
 const VOLUME_BASE = 196
 const H = 218
-
-const yearMonthOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 
 /** 이번 달까지 거꾸로 count 개월. count 가 0이면 첫 거래 달부터 (적어도 12개월) */
 function monthsFor(count: number, firstYearMonth: string | undefined): string[] {
@@ -152,7 +149,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
               <b>{chart.months[i].replace('-', '.')}</b>
               {chart.avgs[i] === null
                 ? '거래 없음'
-                : `${formatAmount(Math.round(chart.avgs[i]! / 100) * 100)} · 실거래 ${chart.counts[i]}건`}
+                : `${formatAmount(roundToMillion(chart.avgs[i]!))} · 실거래 ${chart.counts[i]}건`}
             </div>
           )}
           <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block' }}>

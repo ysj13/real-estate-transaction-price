@@ -7,13 +7,16 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 단지 상세 정보.
+ * 건물 상세 정보.
+ * name 은 대장의 건물명이고 없으면 null.
  * regionName 은 시도와 시군구 이름(예: 서울특별시 서초구)이고, 수집 대상에 없는 시군구면 null.
- * 세대수·동수·주차대수·사용승인일·용적률·건폐율은 대장(없으면 K-apt) 값이고, 없으면 null.
+ * roadAddress 는 시도부터 적힌 도로명 주소다 (예: 서울특별시 송파구 송파대로 345 (가락동)).
+ * 사용승인일·세대수·동수·최고 층수·주차대수·용적률·건폐율은 건축물대장 값이고, 없으면 null.
  * exclusiveAreas 는 실거래에 나온 전용면적(㎡)을 중복 없이 작은 순으로 모은 값이다. 거래가 없으면 빈 목록.
- * areaTypes 는 건축물대장의 평형별 세대수와 공급면적이다. 대장에서 못 찾았거나 대장의 전용면적이 실거래와 맞지 않는 단지는 빈 목록.
+ * areaTypes 는 건축물대장의 평형별 세대수와 공급면적이다. 평형이 없거나 대장의 전용면적이 실거래와 맞지 않는 건물은 빈 목록.
+ * 거래가 없는 건물은 견줄 실거래가 없으므로 대장의 평형을 그대로 준다.
  * 대장의 전용면적은 실거래의 전용면적과 소수점 아래가 조금 다를 수 있다.
- * latitude·longitude 는 지도 마커 좌표(WGS84)이고, 좌표를 못 찾은 단지는 null.
+ * latitude·longitude 는 지도 마커 좌표(WGS84)이고, 좌표를 못 찾은 건물은 null.
  */
 public record BuildingDetailResponse(
         Long id,
@@ -22,10 +25,10 @@ public record BuildingDetailResponse(
         String legalDongName,
         String jibun,
         String roadAddress,
-        Integer buildYear,
         LocalDate approvedDate,
         Integer householdCount,
         Integer dongCount,
+        Integer maxFloor,
         Integer parkingCount,
         BigDecimal floorAreaRatio,
         BigDecimal buildingCoverageRatio,
@@ -44,7 +47,7 @@ public record BuildingDetailResponse(
     }
 
     public static BuildingDetailResponse of(Building building, String regionName, List<BigDecimal> exclusiveAreas,
-                                            List<AreaType> areaTypes, BigDecimal latitude, BigDecimal longitude) {
+                                            List<AreaType> areaTypes) {
         return new BuildingDetailResponse(
                 building.getId(),
                 building.getName(),
@@ -52,17 +55,17 @@ public record BuildingDetailResponse(
                 building.getLegalDongName(),
                 building.getJibun(),
                 building.getRoadAddress(),
-                building.getBuildYear(),
                 building.getApprovedDate(),
                 building.getHouseholdCount(),
                 building.getDongCount(),
+                building.getMaxFloor(),
                 building.getParkingCount(),
                 building.getFloorAreaRatio(),
                 building.getBuildingCoverageRatio(),
                 exclusiveAreas,
                 areaTypes,
-                latitude,
-                longitude
+                building.getLatitude(),
+                building.getLongitude()
         );
     }
 }

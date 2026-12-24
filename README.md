@@ -1,7 +1,7 @@
 # 부동산 실거래가 조회 (real-estate-transaction-price)
 
-국토교통부 실거래가 공개 데이터를 수집해 아파트 단지별 실거래가를 지도에 보여 주는 서비스입니다.
-지금은 수도권(서울·경기·인천)의 아파트 매매만 다룹니다.
+건축물대장으로 건물을 만들고, 국토교통부 실거래가 공개 데이터를 수집해 건물별 실거래가를 지도에 보여 주는 서비스입니다.
+지금 거래는 수도권(서울·경기·인천)의 아파트 매매만 수집합니다. 연립·다세대, 오피스텔, 단독·다가구는 건물만 적재되어 있고 거래 수집은 아직입니다.
 
 ## 기술 스택
 
@@ -25,23 +25,59 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 3. `backend` 에서 `./gradlew bootRun` (8080). 스키마는 Flyway 가 만듭니다.
 4. `frontend/.env.local` 에 `VITE_KAKAO_MAP_KEY`(카카오맵 JavaScript 키)를 적고 `npm install`, `npm run dev` (5173).
 
+## 데이터 구조
+
+건물 한 줄은 건축물대장의 필지 + 주거 형태입니다.
+
+- 주거 형태는 아파트(`APT`), 연립·다세대(`ROW`), 오피스텔(`OFFI`), 단독·다가구(`DET`) 네 가지입니다.
+- 같은 공동주택코드를 가진 필지는 한 건물로 묶습니다.
+- 거래는 지번으로 만든 필지 번호 + 주거 형태가 같은 건물에 붙습니다. 그런 건물을 찾지 못하면 건물을 비워 둡니다.
+
+| 테이블 | 내용 |
+|---|---|
+| `building` | 건물. 필지 + 주거 형태마다 한 줄 (건물명, 주소, 좌표, 경계, 세대수·동수·최고 층수·주차대수·사용승인일·용적률·건폐율) |
+| `building_parcel` | 건물에 속한 필지. 거래의 필지 번호 + 주거 형태로 건물을 찾는 표 |
+| `building_area_type` | 건물의 평형. 전용면적마다 공급면적과 세대수 |
+| `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다 |
+| `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번) |
+| `raw.api_response` | 실거래가 API 응답 원본 |
+| `collection_target`, `collection_job` | 수집 대상 시군구, 시군구 + 계약월 단위의 수집 작업 |
+
+실거래의 단지 일련번호로 건물을 만들던 옛 테이블은 `legacy` 스키마에 있고, 코드는 읽지 않습니다.
+
 ## 화면이 쓰는 API
 
 | API | 내용 |
 |---|---|
-| `GET /api/map/markers` | 화면 범위 안의 단지 마커와 전용면적별 거래 요약 |
-| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약 |
-| `GET /api/map/buildings/{id}/boundary` | 단지 경계 |
-| `GET /api/buildings/{id}` | 단지 기본정보 |
-| `GET /api/buildings/{id}/trades` | 단지의 실거래 목록 |
-| `GET /api/search` | 단지·지역 이름 검색 |
+| `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingType` 의 건물만 (기본 `APT`) |
+| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingType` 의 건물만 (기본 `APT`) |
+| `GET /api/map/buildings/{id}/boundary` | 건물 경계 |
+| `GET /api/buildings/{id}` | 건물 기본정보 (최고 층수 `maxFloor`, 세대수·동수·주차대수·사용승인일, 평형) |
+| `GET /api/buildings/{id}/trades` | 건물의 실거래 전부 (계약일 최신순). 거래마다 실거래에 적힌 단지명 `complexName` 이 있습니다 |
+| `GET /api/search` | 건물·지역 이름 검색. `housingType` 의 건물만 (기본 `APT`) |
 
-수집과 적재는 `/api/admin/*` 관리용 API 로 수동 실행합니다 (인증이 없으므로 개발 PC 에서만 씁니다).
+## 적재와 수집
+
+`/api/admin/*` 관리용 API 로 수동 실행합니다 (인증이 없으므로 개발 PC 에서만 씁니다).
+건물이 있어야 거래가 붙으므로 아래 순서로 돌립니다. `directory` 는 서버에서 본 폴더 경로입니다.
+
+| 순서 | API | 하는 일 |
+|---|---|---|
+| 1 | `POST /api/admin/register/source/load?directory=` | 건축물대장 파일을 대장 원본 테이블에 넣습니다. 폴더에 `recap-title.zip`, `title.zip`, `exclusive-area.zip`, `attached-jibun.zip` |
+| 2 | `POST /api/admin/building/load?directory=` | 대장 원본으로 건물·필지·평형을 만듭니다. 폴더에 공동주택가격정보 `AL_D167_*.zip` |
+| 3 | `POST /api/admin/building/shapes/load?directory=` | 건물의 좌표와 경계를 채웁니다. 폴더에 연속지적도형정보 `AL_D002_*.zip`. 모든 필지가 폴더에 있는 시도에 속한 건물만 비우고 다시 채우므로 시도 파일을 한 폴더에 모아 두고 돌립니다 |
+| 4 | `POST /api/admin/collection/jobs?from=&to=`, `POST /api/admin/collection/run` | 계약월 범위(`yyyyMM`)의 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
+| 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재한 뒤에 돌립니다 |
+
+모두 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).
 
 ## 데이터 출처
 
 | 자료 | 출처 |
 |---|---|
-| 아파트 매매 실거래가 | 국토교통부 (공공데이터포털 아파트 매매 실거래가 상세 자료) |
-| 세대수·동수·주차대수·사용승인일·평형 | 건축물대장 (건축데이터 민간개방 파일), K-apt 공동주택관리정보시스템 |
-| 좌표·필지 경계 | 브이월드 (디지털 트윈국토) |
+| 건물·평형 | 건축물대장 파일 (건축데이터 민간개방 시스템) |
+| 필지 묶기 (공동주택코드) | 브이월드 공동주택가격정보 파일 |
+| 좌표·경계 | 브이월드 연속지적도형정보 파일 |
+| 아파트 매매 실거래가 | 국토교통부 실거래가 API (공공데이터포털 아파트 매매 실거래가 상세 자료) |
+
+K-apt 공동주택관리정보시스템과 브이월드 지오코딩 API 는 쓰지 않습니다.

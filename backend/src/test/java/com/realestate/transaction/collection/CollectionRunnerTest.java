@@ -6,6 +6,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.realestate.transaction.collection.CollectionJobStore.FailedJob;
+import com.realestate.transaction.collection.TradeApplyService.ApplyResult;
 import java.time.YearMonth;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,7 @@ class CollectionRunnerTest {
     @Test
     void 성공하면_건수와_함께_성공으로_기록한다() {
         collectionRunner.enqueue(MONTH, MONTH);
-        given(tradeApplyService.apply("00000", "209912")).willReturn(7);
+        given(tradeApplyService.apply("00000", "209912")).willReturn(new ApplyResult(7, 3));
 
         String reason = collectionRunner.runPendingJobs();
 
@@ -82,12 +84,28 @@ class CollectionRunnerTest {
     @Test
     void 다시_만들면_성공했던_작업도_대기로_돌아간다() {
         collectionRunner.enqueue(MONTH, MONTH);
+        given(tradeApplyService.apply("00000", "209912")).willReturn(new ApplyResult(0, 0));
         collectionRunner.runPendingJobs();
         assertThat(statusOf("209912")).isEqualTo("SUCCEEDED");
 
         collectionRunner.enqueue(MONTH, MONTH);
 
         assertThat(statusOf("209912")).isEqualTo("PENDING");
+    }
+
+    @Test
+    void 실패한_작업을_보여_주고_다시_대기로_돌린다() {
+        collectionRunner.enqueue(MONTH, MONTH);
+        jdbcTemplate.update(
+                "update collection_job set status = 'FAILED', error_message = '테스트 오류' where sigungu_code = '00000'");
+
+        assertThat(collectionRunner.jobCounts()).containsKey("FAILED");
+        assertThat(collectionRunner.failedJobs(50)).contains(new FailedJob("00000", "209912", "테스트 오류"));
+
+        collectionRunner.retryFailed();
+
+        assertThat(statusOf("209912")).isEqualTo("PENDING");
+        assertThat(collectionRunner.failedJobs(50)).doesNotContain(new FailedJob("00000", "209912", "테스트 오류"));
     }
 
     private String statusOf(String dealYearMonth) {
