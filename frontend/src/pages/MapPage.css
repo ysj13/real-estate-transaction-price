@@ -114,6 +114,10 @@
 .map-screen .dk.none b { color: #9aa1ab; }
 /* 지도 위 마커 조각의 틀. 크기가 없고, 안의 내용이 좌표를 기준으로 스스로 자리를 잡는다 */
 .map-screen .ov { position: relative; width: 0; height: 0; }
+/* 새로 생긴 조각은 서서히 나타나고, 없어지는 조각은 서서히 사라진다 (시간은 MapPage.tsx 의 FADE_MS 와 같다) */
+.map-screen .ov.in { animation: ov-in .3s ease; }
+.map-screen .ov.out { opacity: 0; transition: opacity .3s ease; pointer-events: none; }
+@keyframes ov-in { from { opacity: 0; } }
 .map-screen .bundle-pop { position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); width: 250px; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; cursor: default; }
 .map-screen .bl { max-height: 300px; overflow-y: auto; padding: 6px; font-family: inherit; }
 .map-screen .bl-head { padding: 10px 10px 6px; font-size: 14px; font-weight: 800; color: var(--text); }

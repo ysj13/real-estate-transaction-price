@@ -86,12 +86,25 @@ const toPolygons = (b: Boundary) =>
       new naver.maps.Polygon({ ...HIGHLIGHT, paths: rings.map((ring) => ring.map(([lng, lat]) => new naver.maps.LatLng(lat, lng))) }),
   )
 
-/** 좌표 한 점에 붙는 마커 조각을 만든다. 크기가 없는 틀 안에 내용을 넣어 내용이 스스로 자리를 잡게 한다 */
-function overlayElement(html: string, onClick: () => void): HTMLElement {
+/** 마커 조각이 서서히 사라지는 데 걸리는 시간 (ms). MapPage.css 의 .ov.out 과 같아야 한다 */
+const FADE_MS = 300
+
+/**
+ * 지도에 올라 있는 마커 조각 하나.
+ * 다시 그릴 때 같은 조각은 그대로 두므로, 그때마다 달라지는 순서(zIndex)와 누름 동작은 여기에 적어 두고 바꿔 끼운다
+ */
+interface Drawn {
+  overlay: naver.maps.Marker
+  el: HTMLElement
+  zIndex: number
+  onClick: (e: MouseEvent) => void
+}
+
+/** 좌표 한 점에 붙는 마커 조각을 만든다. 크기가 없는 틀 안에 내용을 넣어 내용이 스스로 자리를 잡게 한다. 새로 만든 조각은 서서히 나타난다 */
+function overlayElement(html: string): HTMLElement {
   const el = document.createElement('div')
-  el.className = 'ov'
+  el.className = 'ov in'
   el.innerHTML = html
-  el.addEventListener('click', onClick)
   return el
 }
 
@@ -143,8 +156,8 @@ export function MapPage() {
 
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<naver.maps.Map | null>(null)
-  /** 지금 지도에 올라가 있는 마커들 / 강조선들 */
-  const overlaysRef = useRef<naver.maps.Overlay[]>([])
+  /** 지금 지도에 올라가 있는 마커 조각들 (열쇠는 자리와 내용) / 강조선들 */
+  const overlaysRef = useRef(new Map<string, Drawn>())
   const shapesRef = useRef<naver.maps.Overlay[]>([])
   /** 지도를 이미 옮겨 준 단지 id. 범위를 다시 조회해도 같은 단지로 또 옮기지 않게 한다 */
   const centeredIdRef = useRef<number | null>(null)
@@ -240,33 +253,45 @@ export function MapPage() {
     return () => {
       canceled = true
       window.clearTimeout(settle)
-      overlaysRef.current = []
+      overlaysRef.current = new Map()
       shapesRef.current = []
       mapRef.current = null
       map?.destroy()
     }
   }, [])
 
-  // 지금 배율과 필터에 맞게 마커를 다시 그린다
+  // 지금 배율과 필터에 맞게 마커를 다시 그린다.
+  // 달라진 조각만 넣고 뺀다: 같은 자리에 같은 내용인 조각은 그대로 두고, 새 조각은 서서히 나타나고, 없어진 조각은 서서히 사라진 뒤 지도에서 내린다
   useEffect(() => {
     const map = mapRef.current
     if (mapState !== 'ready' || !map) return
-    overlaysRef.current.forEach((o) => o.setMap(null))
-    overlaysRef.current = []
+    const before = overlaysRef.current
+    const next = new Map<string, Drawn>()
 
-    /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다 */
-    const put = (position: naver.maps.LatLng, html: string, zIndex: number, onClick: () => void) => {
-      const el = overlayElement(html, onClick)
+    /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다. 새로 만들었으면 그 조각을, 이미 있던 조각이면 null 을 돌려준다 */
+    const put = (position: naver.maps.LatLng, html: string, zIndex: number, onClick: (e: MouseEvent) => void) => {
+      const key = `${position.lat()},${position.lng()}|${html}`
+      const kept = before.get(key)
+      if (kept) {
+        kept.onClick = onClick
+        if (kept.zIndex !== zIndex) kept.overlay.setZIndex(zIndex)
+        kept.zIndex = zIndex
+        next.set(key, kept)
+        return null
+      }
+      const el = overlayElement(html)
       const overlay = new naver.maps.Marker({ map, position, icon: { content: el, anchor: new naver.maps.Point(0, 0) }, zIndex })
+      const drawn: Drawn = { overlay, el, zIndex, onClick }
+      el.addEventListener('click', (e) => drawn.onClick(e))
       el.addEventListener('mouseenter', () => overlay.setZIndex(3000))
-      el.addEventListener('mouseleave', () => overlay.setZIndex(zIndex))
-      overlaysRef.current.push(overlay)
+      el.addEventListener('mouseleave', () => overlay.setZIndex(drawn.zIndex))
+      next.set(key, drawn)
       return el
     }
 
     // 넓은 배율: 단지 대신 지역 요약을 그린다. 화면 범위 안에 중심이 있는 지역만 올린다
-    if (!showsBuildings) {
-      if (!regions || !bounds) return
+    if (showsBuildings) drawBuildings()
+    else if (regions && bounds) {
       regions.forEach((region) => {
         if (region.unit !== regionUnit) return
         if (region.latitude < Number(bounds.swLat) || region.latitude > Number(bounds.neLat)) return
@@ -279,49 +304,57 @@ export function MapPage() {
           zoomToRegion(map, region),
         )
       })
-      return
     }
 
-    // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
-    // 고른 단지의 마커는 다른 마커 위로 올린다. 묶음 목록이 떠 있는 동안에는 그 묶음을 올린다
-    const placed: Placed[] = bundles.map((members) => ({
-      selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
-      members,
-    }))
-    // 고른 단지가 어느 묶음에도 없으면(평수 조건에 걸러졌으면) 따로 그린다
-    if (selectedMarker && !bundles.some((members) => members.some((x) => x.marker.id === selectedId)))
-      placed.push({ selected: openBundle == null, out: selectedMarker.areaPrices.length > 0, members: [{ marker: selectedMarker, stat: null }] })
-
-    // 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 주소 줄을 따로 두지 않는다
-    const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(buildingLabel(m))}</b>${m.name ? `<span>${escapeHtml(dongAndJibun(m))}</span>` : ''}</div>`
-
-    placed.forEach(({ selected, out, members }) => {
-      const { marker: m, stat: st } = members[0]
-      const zIndex = selected ? 2000 : 1000
-      if (members.length === 1) {
-        const body = st ? `<span>${pyOf(st.area)}평</span><b>${wonShort(st.price)}</b>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
-        put(latLng(m), `<div class="mk ${st || out ? '' : 'none'}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
-        return
-      }
-      // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
-      const html = `<div class="mk ${st ? '' : 'none'}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
-      put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
-      if (openBundle !== m.id) return
-
-      // 묶인 단지 목록
-      const rows = members
-        .map(({ marker, stat: s }, i) => {
-          const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
-          return `<button data-i="${i}"><span><b>${escapeHtml(buildingLabel(marker))}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
-        })
-        .join('')
-      const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, () => {})
-      list.querySelectorAll('button').forEach((button) => {
-        button.addEventListener('click', () => select(members[Number(button.dataset.i)].marker.id))
-      })
-      // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
-      ;['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
+    before.forEach((drawn, key) => {
+      if (next.has(key)) return
+      drawn.el.classList.add('out')
+      window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
     })
+    overlaysRef.current = next
+
+    // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
+    function drawBuildings() {
+      // 고른 단지의 마커는 다른 마커 위로 올린다. 묶음 목록이 떠 있는 동안에는 그 묶음을 올린다
+      const placed: Placed[] = bundles.map((members) => ({
+        selected: openBundle == null ? members.some((x) => x.marker.id === selectedId) : members[0].marker.id === openBundle,
+        members,
+      }))
+      // 고른 단지가 어느 묶음에도 없으면(평수 조건에 걸러졌으면) 따로 그린다
+      if (selectedMarker && !bundles.some((members) => members.some((x) => x.marker.id === selectedId)))
+        placed.push({ selected: openBundle == null, out: selectedMarker.areaPrices.length > 0, members: [{ marker: selectedMarker, stat: null }] })
+
+      // 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 주소 줄을 따로 두지 않는다
+      const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(buildingLabel(m))}</b>${m.name ? `<span>${escapeHtml(dongAndJibun(m))}</span>` : ''}</div>`
+
+      placed.forEach(({ selected, out, members }) => {
+        const { marker: m, stat: st } = members[0]
+        const zIndex = selected ? 2000 : 1000
+        if (members.length === 1) {
+          const body = st ? `<span>${pyOf(st.area)}평</span><b>${wonShort(st.price)}</b>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
+          put(latLng(m), `<div class="mk ${st || out ? '' : 'none'}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
+          return
+        }
+        // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
+        const html = `<div class="mk ${st ? '' : 'none'}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
+        put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
+        if (openBundle !== m.id) return
+
+        // 묶인 단지 목록
+        const rows = members
+          .map(({ marker, stat: s }, i) => {
+            const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
+            return `<button data-i="${i}"><span><b>${escapeHtml(buildingLabel(marker))}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
+          })
+          .join('')
+        const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, (e) => {
+          const button = (e.target as HTMLElement).closest<HTMLElement>('button')
+          if (button) select(members[Number(button.dataset.i)].marker.id)
+        })
+        // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
+        if (list) ['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
+      })
+    }
   }, [mapState, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
