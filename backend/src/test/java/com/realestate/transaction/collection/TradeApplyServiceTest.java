@@ -74,6 +74,34 @@ class TradeApplyServiceTest {
     }
 
     @Test
+    void 건물의_평형_가운데_전용면적이_가장_가까운_평형에_붙는다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        // 거래의 전용면적은 46.51 이다
+        insertAreaType(buildingId, "46.20");
+        insertAreaType(buildingId, "47.00");
+        insertAreaType(buildingId, "84.90");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(linkedAreaOf(buildingId)).isEqualTo("46.20");
+    }
+
+    @Test
+    void 전용면적이_1제곱미터_안쪽인_평형이_없으면_건물에만_붙고_평형은_비운다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        insertAreaType(buildingId, "47.51");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(2, 1));
+        assertThat(linkedAreaOf(buildingId)).isNull();
+    }
+
+    @Test
     void 대표_필지가_아닌_필지의_거래도_그_건물에_붙는다() {
         long buildingId = insertBuilding(APARTMENT, "0000010700100010000");
         insertParcel("0000010700100010000", APARTMENT, buildingId);
@@ -275,6 +303,21 @@ class TradeApplyServiceTest {
 
         tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
         assertThat(heldAdvisoryLocks()).isEqualTo(before + 2);
+    }
+
+    /** 그 건물에 붙은 거래의 평형 전용면적. 평형에 붙지 못했으면 null. */
+    private String linkedAreaOf(long buildingId) {
+        return jdbcTemplate.queryForObject("""
+                select (select t.exclusive_area::text from building_area_type t where t.id = s.building_area_type_id)
+                from sale_transaction s
+                where s.building_id = ?
+                """, String.class, buildingId);
+    }
+
+    private void insertAreaType(long buildingId, String exclusiveArea) {
+        jdbcTemplate.update("""
+                insert into building_area_type (building_id, exclusive_area, household_count) values (?, cast(? as numeric), 10)
+                """, buildingId, exclusiveArea);
     }
 
     /** 이 테스트의 트랜잭션(연결)이 잡고 있는 권고 잠금(advisory lock) 수. 묶음 잠금이 이것이다. */

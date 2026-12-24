@@ -39,7 +39,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `building` | 건물. 필지 + 주거 형태마다 한 줄 (건물명, 주소, 좌표, 경계, 세대수·동수·최고 층수·주차대수·사용승인일·용적률·건폐율) |
 | `building_parcel` | 건물에 속한 필지. 거래의 필지 번호로 건물을 찾는 표 |
 | `building_area_type` | 건물의 평형. 전용면적마다 공급면적과 세대수 |
-| `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다 |
+| `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다. 붙은 건물(`building_id`)과 그 건물의 평형(`building_area_type_id`)을 가리킵니다 |
 | `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번) |
 | `raw.api_response` | 실거래가 API 응답 원본 |
 | `collection_target`, `collection_job` | 수집 대상 시군구, 시군구 + 계약월 단위의 수집 작업 |
@@ -66,7 +66,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | 2 | `POST /api/admin/building/load?directory=` | 대장 원본으로 건물·필지·평형을 만듭니다. 폴더에 공동주택가격정보 `AL_D167_*.zip` |
 | 3 | `POST /api/admin/building/shapes/load?directory=` | 건물의 좌표와 경계를 채웁니다. 폴더에 연속지적도형정보 `AL_D002_*.zip`. 모든 필지가 폴더에 있는 시도에 속한 건물만 비우고 다시 채우므로 시도 파일을 한 폴더에 모아 두고 돌립니다 |
 | 4 | `POST /api/admin/collection/jobs?housingType=&from=&to=`, `POST /api/admin/collection/run` | 한 주거 형태(`APT`, `OFFI`, `ROW`)의 계약월 범위(`yyyyMM`) 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
-| 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재한 뒤에 돌립니다 |
+| 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재하면 거래의 건물·평형 연결이 비므로 그 뒤에 돌립니다 |
 
 모두 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).
 

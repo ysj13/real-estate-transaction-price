@@ -61,51 +61,39 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
 
     /**
      * 법정동의 평형대(전용면적의 정수 부분, 예: 84)별 세대수와 가격 합. 그 주거 형태의 좌표가 있는 건물만 센다.
-     * 세대수는 건축물대장 기준(building_area_type)인데, 대장과 실거래의 전용면적이 다르게 적힌 건물이 있어서
-     * 대장의 평형을 그 건물 실거래 중 가장 가까운 전용면적(1㎡ 미만 차이)에 맞춘 뒤 센다. 맞는 거래가 없는 평형은 세지 않는다.
-     * 가격은 since 이후 거래를 건물별로 평균한 값이다. 해제된 거래와 건물에 붙지 못한 거래는 뺀다.
-     * 거래는 붙은 건물의 주거 형태로 고른다. 거래를 받은 API 의 주거 형태는 건물과 다를 수 있어서 보지 않는다.
-     * 세대수만 있고 거래가 없는 평형대는 pricedCount 가 0, 거래만 있고 대장에 없는 평형대는 households 가 0 이다.
+     * 평형대는 세대수와 가격 모두 건축물대장의 전용면적(building_area_type)으로 정한다. 거래는 넣을 때 붙여 둔 평형을 따라간다.
+     * 세대수는 대장의 평형별 세대수를 그대로 더한 값이라 거래가 한 번도 없는 평형도 센다.
+     * 가격은 since 이후 거래를 건물별로 평균한 값이다. 해제된 거래와 평형에 붙지 못한 거래는 뺀다.
+     * 세대수만 있고 거래가 없는 평형대는 pricedCount 가 0 이고 amountSum 이 null 이다.
      */
     @Query(nativeQuery = true, value = """
             with households as (
-                select b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int) as band,
+                select b.sigungu_code, b.legal_dong_code, cast(floor(t.exclusive_area) as int) as band,
                        sum(t.household_count) as households
                 from building_area_type t
                 join building b on b.id = t.building_id
-                join lateral (
-                    select s.exclusive_area
-                    from sale_transaction s
-                    where s.building_id = t.building_id
-                      and s.exclusive_area > t.exclusive_area - 1 and s.exclusive_area < t.exclusive_area + 1
-                    order by abs(s.exclusive_area - t.exclusive_area)
-                    limit 1
-                ) near on true
                 where b.housing_type in (:housingTypes) and b.latitude is not null
-                group by b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int)
+                group by b.sigungu_code, b.legal_dong_code, cast(floor(t.exclusive_area) as int)
             ),
             building_price as (
-                select b.id, b.sigungu_code, b.legal_dong_code, cast(floor(s.exclusive_area) as int) as band,
+                select b.id, b.sigungu_code, b.legal_dong_code, cast(floor(t.exclusive_area) as int) as band,
                        avg(s.deal_amount) as amount
                 from sale_transaction s
-                join building b on b.id = s.building_id
+                join building_area_type t on t.id = s.building_area_type_id
+                join building b on b.id = t.building_id
                 where b.housing_type in (:housingTypes) and b.latitude is not null
-                  and not s.is_canceled and s.exclusive_area is not null and s.deal_date >= :since
-                group by b.id, cast(floor(s.exclusive_area) as int)
+                  and not s.is_canceled and s.deal_date >= :since
+                group by b.id, cast(floor(t.exclusive_area) as int)
             ),
             price as (
                 select sigungu_code, legal_dong_code, band, count(*) as priced_count, sum(amount) as amount_sum
                 from building_price
                 group by sigungu_code, legal_dong_code, band
             )
-            select coalesce(h.sigungu_code, p.sigungu_code) as "sigunguCode",
-                   coalesce(h.legal_dong_code, p.legal_dong_code) as "legalDongCode",
-                   coalesce(h.band, p.band) as "band",
-                   coalesce(h.households, 0) as "households",
-                   coalesce(p.priced_count, 0) as "pricedCount",
-                   p.amount_sum as "amountSum"
+            select h.sigungu_code as "sigunguCode", h.legal_dong_code as "legalDongCode", h.band as "band",
+                   h.households as "households", coalesce(p.priced_count, 0) as "pricedCount", p.amount_sum as "amountSum"
             from households h
-            full outer join price p
+            left join price p
               on p.sigungu_code = h.sigungu_code and p.legal_dong_code = h.legal_dong_code and p.band = h.band
             """)
     List<DongAreaBandRow> findDongAreaBands(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since);

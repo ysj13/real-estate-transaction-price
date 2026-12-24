@@ -182,6 +182,8 @@ class MapControllerTest {
         insertTrade(building, lastMonth, 10000, "84.5", false);
         insertTrade(building, lastMonth, 12000, "84.5", false);
         insertTrade(null, lastMonth, 77777, "84.5", false);
+        // 대장에 없는 평형의 거래는 평형에 붙지 못해 요약에 들어가지 않는다
+        insertTrade(building, lastMonth, 99999, "59.9", false);
 
         assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT)))
                 .filteredOn(region -> region.name().equals("테스트구"))
@@ -225,12 +227,19 @@ class MapControllerTest {
                 """, Long.class, housingType, pnu, name, SIGUNGU, latitude, longitude, boundary);
     }
 
-    /** 아파트 매매 한 건을 넣는다. buildingId 가 null 이면 건물에 붙지 못한 거래다. */
+    /**
+     * 아파트 매매 한 건을 넣는다. buildingId 가 null 이면 건물에 붙지 못한 거래다.
+     * 그 건물에 전용면적이 같은 평형이 있으면 그 평형에 붙이고, 없으면 평형 없이 넣는다.
+     */
     private void insertTrade(Long buildingId, String dealDate, int dealAmount, String exclusiveArea, boolean isCanceled) {
         jdbcTemplate.update("""
-                insert into sale_transaction (building_id, housing_type, sigungu_code, legal_dong_name, jibun, complex_name,
-                                              deal_date, deal_amount, exclusive_area, floor, is_canceled)
-                values (?, 'APT', ?, '테스트동', '1', '테스트', cast(? as date), ?, cast(? as numeric), 3, ?)
-                """, buildingId, SIGUNGU, dealDate, dealAmount, exclusiveArea, isCanceled);
+                insert into sale_transaction (building_id, building_area_type_id, housing_type, sigungu_code, legal_dong_name,
+                                              jibun, complex_name, deal_date, deal_amount, exclusive_area, floor, is_canceled)
+                select sale.building_id,
+                       (select id from building_area_type t
+                        where t.building_id = sale.building_id and t.exclusive_area = sale.exclusive_area),
+                       'APT', ?, '테스트동', '1', '테스트', cast(? as date), ?, sale.exclusive_area, 3, ?
+                from (values (cast(? as bigint), cast(? as numeric))) sale (building_id, exclusive_area)
+                """, SIGUNGU, dealDate, dealAmount, isCanceled, buildingId, exclusiveArea);
     }
 }

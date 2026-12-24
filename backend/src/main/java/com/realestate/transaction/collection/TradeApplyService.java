@@ -25,7 +25,10 @@ import tools.jackson.databind.json.JsonMapper;
  *       여럿이면 거래를 받은 API 의 주거 형태와 같은 건물이다. 찾지 못하면 건물 없이 넣는다 (building_id 가 NULL).</li>
  *   <li>건물의 주거 형태는 건축물대장이 정하고 거래의 주거 형태는 받은 API 가 정해서, 붙은 건물과 거래의 주거 형태가
  *       다를 수 있다 (대장은 아파트인데 연립·다세대 API 로 거래가 오는 5층 건물 등).</li>
- *   <li>건물은 만들지도 고치지도 않는다. 건물은 건축물대장으로만 만든다.</li>
+ *   <li>건물에 붙은 거래는 그 건물의 평형(building_area_type)에도 붙인다. 전용면적이 거래와 1㎡ 미만으로 다른 평형 중
+ *       가장 가까운 것이고, 그런 평형이 없으면 평형 없이 넣는다 (building_area_type_id 가 NULL).
+ *       건축물대장과 실거래의 전용면적이 조금 다르게 적힌 건물이 있어서 같은 값이 아니라 가까운 값으로 찾는다.</li>
+ *   <li>건물과 평형은 만들지도 고치지도 않는다. 둘 다 건축물대장으로만 만든다.</li>
  *   <li>거래는 고유 번호가 없어서 시군구 + 계약월 단위로 지우고 다시 넣는다.
  *       같은 묶음을 두 곳에서 한꺼번에 반영해도 거래가 두 벌 들어가지 않게 묶음 단위 잠금을 잡고 한다.</li>
  * </ul>
@@ -135,30 +138,42 @@ public class TradeApplyService {
         return found;
     }
 
+    /**
+     * 거래를 넣는다. 평형은 넣는 문장 안에서 그 거래의 건물과 전용면적으로 찾는다.
+     * 가까운 정도가 같은 평형이 둘이면 전용면적이 작은 쪽이다.
+     */
     private void insertSales(String housingType, String sigunguCode, List<SaleRow> sales, Map<String, Long> buildingIds) {
         jdbcTemplate.batchUpdate("""
-                insert into sale_transaction (building_id, housing_type, sigungu_code, legal_dong_name, jibun,
-                                              complex_name, deal_date, deal_amount, exclusive_area,
+                insert into sale_transaction (building_id, building_area_type_id, housing_type, sigungu_code,
+                                              legal_dong_name, jibun, complex_name, deal_date, deal_amount, exclusive_area,
                                               dong, floor, build_year, deal_type,
                                               is_canceled, canceled_date, registered_date)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                select sale.building_id,
+                       (select t.id
+                        from building_area_type t
+                        where t.building_id = sale.building_id
+                          and t.exclusive_area > sale.exclusive_area - 1 and t.exclusive_area < sale.exclusive_area + 1
+                        order by abs(t.exclusive_area - sale.exclusive_area), t.exclusive_area
+                        limit 1),
+                       ?, ?, ?, ?, ?, ?, ?, sale.exclusive_area, ?, ?, ?, ?, ?, ?, ?
+                from (values (cast(? as bigint), cast(? as numeric))) sale (building_id, exclusive_area)
                 """, sales, BATCH_SIZE, (ps, sale) -> {
-            ps.setObject(1, buildingIds.get(sale.pnu()), Types.BIGINT);
-            ps.setString(2, housingType);
-            ps.setString(3, sigunguCode);
-            ps.setString(4, sale.legalDongName());
-            ps.setString(5, sale.jibun());
-            ps.setString(6, sale.complexName());
-            ps.setDate(7, Date.valueOf(sale.dealDate()));
-            ps.setInt(8, sale.dealAmount());
-            ps.setBigDecimal(9, sale.exclusiveArea());
-            ps.setString(10, sale.dong());
-            ps.setObject(11, sale.floor(), Types.INTEGER);
-            ps.setObject(12, sale.buildYear(), Types.INTEGER);
-            ps.setString(13, sale.dealType());
-            ps.setBoolean(14, sale.canceled());
-            ps.setDate(15, sale.canceledDate() == null ? null : Date.valueOf(sale.canceledDate()));
-            ps.setDate(16, sale.registeredDate() == null ? null : Date.valueOf(sale.registeredDate()));
+            ps.setString(1, housingType);
+            ps.setString(2, sigunguCode);
+            ps.setString(3, sale.legalDongName());
+            ps.setString(4, sale.jibun());
+            ps.setString(5, sale.complexName());
+            ps.setDate(6, Date.valueOf(sale.dealDate()));
+            ps.setInt(7, sale.dealAmount());
+            ps.setString(8, sale.dong());
+            ps.setObject(9, sale.floor(), Types.INTEGER);
+            ps.setObject(10, sale.buildYear(), Types.INTEGER);
+            ps.setString(11, sale.dealType());
+            ps.setBoolean(12, sale.canceled());
+            ps.setDate(13, sale.canceledDate() == null ? null : Date.valueOf(sale.canceledDate()));
+            ps.setDate(14, sale.registeredDate() == null ? null : Date.valueOf(sale.registeredDate()));
+            ps.setObject(15, buildingIds.get(sale.pnu()), Types.BIGINT);
+            ps.setBigDecimal(16, sale.exclusiveArea());
         });
     }
 }
