@@ -347,9 +347,9 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
 
             {/* 5. 부가 정보 / 6. 호재 (항목 미정) */}
             <h3>주변 정보</h3>
-            <div className="todo">학군 · 교통 · 병원 · 편의시설 (항목 미정)</div>
+            <div className="todo">학군 · 교통 · 병원 · 편의시설 (준비 중)</div>
             <h3>호재 · 관련 정보</h3>
-            <div className="todo">항목 미정</div>
+            <div className="todo">준비 중</div>
           </>
         )}
       </aside>
