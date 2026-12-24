@@ -9,13 +9,15 @@ import java.nio.ByteOrder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
  * 브이월드 연속지적도형정보 파일(AL_D002_시도_날짜.zip)을 읽는다.
- * zip 안에 도형 파일(.shp)과 속성 파일(.dbf)이 있고, 도형 파일의 n번째 레코드와 속성 파일의 n번째 레코드가 한 필지다.
+ * zip 안에 도형 파일(.shp)과 속성 파일(.dbf)이 이름이 같은 한 쌍으로 있고, 도형 파일의 n번째 레코드와 속성 파일의 n번째 레코드가 한 필지다.
+ * 필지가 많은 시도는 100만 레코드씩 여러 쌍으로 나뉘어 있어서(경기도는 6쌍) zip 안의 쌍을 모두 읽는다.
  * 시도 하나에 필지가 수백만이라 압축을 풀지 않고 두 파일을 나란히 흘려 읽는다.
  * <ul>
  *   <li>도형 파일: 100바이트 머리 뒤로 레코드가 이어진다. 레코드는 8바이트 머리(레코드 번호, 내용 길이. 큰 자리부터)와
@@ -27,6 +29,8 @@ final class ParcelShapeFileReader {
 
     private static final Charset CHARSET = Charset.forName("MS949");
     private static final String PNU_FIELD = "A1";
+    private static final String SHAPE_EXTENSION = ".shp";
+    private static final String ATTRIBUTE_EXTENSION = ".dbf";
     private static final int SHAPE_FILE_CODE = 9994;
     private static final int SHAPE_HEADER_BYTES = 100;
     private static final int NULL_SHAPE = 0;
@@ -47,75 +51,25 @@ final class ParcelShapeFileReader {
      * @param onShape 필지 번호와 고리들을 받는다. 고리 하나는 미터 좌표를 x, y, x, y 순서로 늘어놓은 것이다.
      *                false 를 돌려주면 거기서 멈춘다
      * @return 읽은 레코드 수
-     * @throws IllegalArgumentException zip 안에 두 파일이 없거나 읽을 수 없는 꼴일 때
+     * @throws IllegalArgumentException zip 안에 도형 파일이 없거나, 짝이 되는 속성 파일이 없거나, 읽을 수 없는 꼴일 때
      */
     static long readEach(Path zip, BiPredicate<String, double[][]> onShape) {
-        try (ZipFile file = new ZipFile(zip.toFile(), CHARSET);
-             DataInputStream shapes = open(file, ".shp", zip);
-             DataInputStream attributes = open(file, ".dbf", zip)) {
-            byte[] header = attributes.readNBytes(ATTRIBUTE_HEADER_BYTES);
-            if (header.length < ATTRIBUTE_HEADER_BYTES) {
-                throw new IllegalArgumentException("속성 파일의 머리가 잘렸습니다: " + zip);
+        try (ZipFile file = new ZipFile(zip.toFile(), CHARSET)) {
+            List<? extends ZipEntry> shapeEntries = file.stream()
+                    .filter(e -> !e.isDirectory() && e.getName().toLowerCase().endsWith(SHAPE_EXTENSION))
+                    .toList();
+            if (shapeEntries.isEmpty()) {
+                throw new IllegalArgumentException("zip 안에 " + SHAPE_EXTENSION + " 파일이 없습니다: " + zip);
             }
-            ByteBuffer headerValues = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-            long recordCount = Integer.toUnsignedLong(headerValues.getInt(4));
-            int headerLength = Short.toUnsignedInt(headerValues.getShort(8));
-            int recordLength = Short.toUnsignedInt(headerValues.getShort(10));
-
-            // 칸 정의를 차례로 읽어 필지 번호 칸이 레코드의 어디에 있는지 계산한다. 레코드의 첫 바이트는 지워진 표시다
-            int consumed = ATTRIBUTE_HEADER_BYTES;
-            int fieldOffset = 1;
-            int pnuOffset = -1;
-            int pnuLength = 0;
-            byte[] field = new byte[FIELD_BYTES];
-            while (true) {
-                int first = attributes.readUnsignedByte();
-                consumed++;
-                if (first == FIELDS_END) {
-                    break;
-                }
-                field[0] = (byte) first;
-                attributes.readFully(field, 1, FIELD_BYTES - 1);
-                consumed += FIELD_BYTES - 1;
-                int fieldLength = Byte.toUnsignedInt(field[FIELD_LENGTH_AT]);
-                if (fieldName(field).equals(PNU_FIELD)) {
-                    pnuOffset = fieldOffset;
-                    pnuLength = fieldLength;
-                }
-                fieldOffset += fieldLength;
-            }
-            if (pnuOffset < 0 || pnuOffset + pnuLength > recordLength) {
-                throw new IllegalArgumentException("속성 파일에 필지 번호 칸(" + PNU_FIELD + ")이 없습니다: " + zip);
-            }
-            attributes.skipNBytes(headerLength - consumed);
-
-            byte[] shapeHeader = shapes.readNBytes(SHAPE_HEADER_BYTES);
-            if (shapeHeader.length < SHAPE_HEADER_BYTES || ByteBuffer.wrap(shapeHeader).getInt(0) != SHAPE_FILE_CODE) {
-                throw new IllegalArgumentException("도형 파일이 아닙니다: " + zip);
-            }
-
-            byte[] attribute = new byte[recordLength];
-            byte[] content = new byte[1 << 12];
             long records = 0;
-            while (records < recordCount) {
-                attributes.readFully(attribute);
-                shapes.readInt();
-                int contentLength = shapes.readInt() * 2;
-                if (content.length < contentLength) {
-                    content = new byte[contentLength];
-                }
-                shapes.readFully(content, 0, contentLength);
-                records++;
-                if (attribute[0] == DELETED) {
-                    continue;
-                }
-                double[][] rings = rings(ByteBuffer.wrap(content, 0, contentLength).order(ByteOrder.LITTLE_ENDIAN), zip);
-                if (rings == null) {
-                    continue;
-                }
-                String pnu = new String(attribute, pnuOffset, pnuLength, CHARSET).trim();
-                if (!onShape.test(pnu, rings)) {
-                    break;
+            for (ZipEntry shapeEntry : shapeEntries) {
+                try (DataInputStream shapes = open(file, shapeEntry);
+                     DataInputStream attributes = open(file, attributeEntryOf(file, shapeEntry, zip))) {
+                    PairRead read = readPair(shapes, attributes, onShape, zip);
+                    records += read.records();
+                    if (read.isStopped()) {
+                        break;
+                    }
                 }
             }
             return records;
@@ -124,12 +78,96 @@ final class ParcelShapeFileReader {
         }
     }
 
-    private static DataInputStream open(ZipFile file, String extension, Path zip) throws IOException {
-        ZipEntry entry = file.stream()
-                .filter(e -> !e.isDirectory() && e.getName().toLowerCase().endsWith(extension))
+    /**
+     * 도형 파일과 속성 파일 한 쌍을 읽은 결과.
+     *
+     * @param isStopped 받는 쪽이 false 를 돌려줘서 끝까지 읽지 않고 멈췄는지
+     */
+    private record PairRead(long records, boolean isStopped) {
+    }
+
+    /** 도형 파일과 이름이 같은 속성 파일. */
+    private static ZipEntry attributeEntryOf(ZipFile file, ZipEntry shapeEntry, Path zip) {
+        String shapeName = shapeEntry.getName();
+        String attributeName = shapeName.substring(0, shapeName.length() - SHAPE_EXTENSION.length()) + ATTRIBUTE_EXTENSION;
+        return file.stream()
+                .filter(e -> e.getName().equalsIgnoreCase(attributeName))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("zip 안에 " + extension + " 파일이 없습니다: " + zip));
+                .orElseThrow(() -> new IllegalArgumentException("zip 안에 " + attributeName + " 파일이 없습니다: " + zip));
+    }
+
+    private static DataInputStream open(ZipFile file, ZipEntry entry) throws IOException {
         return new DataInputStream(new BufferedInputStream(file.getInputStream(entry), 1 << 16));
+    }
+
+    private static PairRead readPair(DataInputStream shapes, DataInputStream attributes,
+                                     BiPredicate<String, double[][]> onShape, Path zip) throws IOException {
+        byte[] header = attributes.readNBytes(ATTRIBUTE_HEADER_BYTES);
+        if (header.length < ATTRIBUTE_HEADER_BYTES) {
+            throw new IllegalArgumentException("속성 파일의 머리가 잘렸습니다: " + zip);
+        }
+        ByteBuffer headerValues = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        long recordCount = Integer.toUnsignedLong(headerValues.getInt(4));
+        int headerLength = Short.toUnsignedInt(headerValues.getShort(8));
+        int recordLength = Short.toUnsignedInt(headerValues.getShort(10));
+
+        // 칸 정의를 차례로 읽어 필지 번호 칸이 레코드의 어디에 있는지 계산한다. 레코드의 첫 바이트는 지워진 표시다
+        int consumed = ATTRIBUTE_HEADER_BYTES;
+        int fieldOffset = 1;
+        int pnuOffset = -1;
+        int pnuLength = 0;
+        byte[] field = new byte[FIELD_BYTES];
+        while (true) {
+            int first = attributes.readUnsignedByte();
+            consumed++;
+            if (first == FIELDS_END) {
+                break;
+            }
+            field[0] = (byte) first;
+            attributes.readFully(field, 1, FIELD_BYTES - 1);
+            consumed += FIELD_BYTES - 1;
+            int fieldLength = Byte.toUnsignedInt(field[FIELD_LENGTH_AT]);
+            if (fieldName(field).equals(PNU_FIELD)) {
+                pnuOffset = fieldOffset;
+                pnuLength = fieldLength;
+            }
+            fieldOffset += fieldLength;
+        }
+        if (pnuOffset < 0 || pnuOffset + pnuLength > recordLength) {
+            throw new IllegalArgumentException("속성 파일에 필지 번호 칸(" + PNU_FIELD + ")이 없습니다: " + zip);
+        }
+        attributes.skipNBytes(headerLength - consumed);
+
+        byte[] shapeHeader = shapes.readNBytes(SHAPE_HEADER_BYTES);
+        if (shapeHeader.length < SHAPE_HEADER_BYTES || ByteBuffer.wrap(shapeHeader).getInt(0) != SHAPE_FILE_CODE) {
+            throw new IllegalArgumentException("도형 파일이 아닙니다: " + zip);
+        }
+
+        byte[] attribute = new byte[recordLength];
+        byte[] content = new byte[1 << 12];
+        long records = 0;
+        while (records < recordCount) {
+            attributes.readFully(attribute);
+            shapes.readInt();
+            int contentLength = shapes.readInt() * 2;
+            if (content.length < contentLength) {
+                content = new byte[contentLength];
+            }
+            shapes.readFully(content, 0, contentLength);
+            records++;
+            if (attribute[0] == DELETED) {
+                continue;
+            }
+            double[][] rings = rings(ByteBuffer.wrap(content, 0, contentLength).order(ByteOrder.LITTLE_ENDIAN), zip);
+            if (rings == null) {
+                continue;
+            }
+            String pnu = new String(attribute, pnuOffset, pnuLength, CHARSET).trim();
+            if (!onShape.test(pnu, rings)) {
+                return new PairRead(records, true);
+            }
+        }
+        return new PairRead(records, false);
     }
 
     /** 칸 이름은 11바이트이고 남는 자리는 0 으로 채워져 있다. */

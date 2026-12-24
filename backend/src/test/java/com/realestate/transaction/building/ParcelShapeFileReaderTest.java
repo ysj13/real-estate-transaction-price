@@ -95,6 +95,61 @@ class ParcelShapeFileReaderTest {
     }
 
     @Test
+    void zip_안에_도형과_속성이_여러_쌍이면_모든_쌍을_읽는다() throws IOException {
+        Path zip = zip(directory.resolve("AL_D002_00_20260101.zip"), List.of(
+                List.of(new Parcel("0000000000100010000", square(200_000, 600_000, 10))),
+                List.of(new Parcel("0000000000100020000", square(200_100, 600_000, 10)),
+                        new Parcel("0000000000100030000", square(200_200, 600_000, 10))),
+                List.of(new Parcel("0000000000100040000", square(200_300, 600_000, 10)))));
+
+        List<String> parcels = new ArrayList<>();
+        List<double[][]> shapes = new ArrayList<>();
+        long records = ParcelShapeFileReader.readEach(zip, (pnu, rings) -> {
+            parcels.add(pnu);
+            shapes.add(rings);
+            return true;
+        });
+
+        assertThat(records).isEqualTo(4);
+        assertThat(parcels).containsExactlyInAnyOrder("0000000000100010000", "0000000000100020000",
+                "0000000000100030000", "0000000000100040000");
+        // 필지 번호와 도형이 같은 쌍에서 나왔는지: 쌍이 어긋나면 다른 필지의 도형이 붙는다
+        assertThat(shapes.get(parcels.indexOf("0000000000100010000"))[0]).containsExactly(square(200_000, 600_000, 10));
+        assertThat(shapes.get(parcels.indexOf("0000000000100030000"))[0]).containsExactly(square(200_200, 600_000, 10));
+        assertThat(shapes.get(parcels.indexOf("0000000000100040000"))[0]).containsExactly(square(200_300, 600_000, 10));
+    }
+
+    @Test
+    void 받는_쪽이_false_를_돌려주면_다음_쌍도_읽지_않는다() throws IOException {
+        Path zip = zip(directory.resolve("AL_D002_00_20260101.zip"), List.of(
+                List.of(new Parcel("0000000000100010000", square(200_000, 600_000, 10))),
+                List.of(new Parcel("0000000000100020000", square(200_100, 600_000, 10)))));
+
+        long records = ParcelShapeFileReader.readEach(zip, (pnu, rings) -> false);
+
+        assertThat(records).isEqualTo(1);
+    }
+
+    @Test
+    void 도형_파일과_이름이_같은_속성_파일이_없으면_예외() throws IOException {
+        Path zip = directory.resolve("AL_D002_00_20260101.zip");
+        List<Parcel> parcels = List.of(new Parcel("0000000000100010000", square(200_000, 600_000, 10)));
+        try (OutputStream out = Files.newOutputStream(zip);
+             ZipOutputStream entries = new ZipOutputStream(out)) {
+            entries.putNextEntry(new ZipEntry("AL_D002_00_20260101.shp"));
+            entries.write(shapeFile(parcels));
+            entries.closeEntry();
+            entries.putNextEntry(new ZipEntry("AL_D002_00_20260101(2).dbf"));
+            entries.write(attributeFile(parcels, "A1"));
+            entries.closeEntry();
+        }
+
+        assertThatThrownBy(() -> ParcelShapeFileReader.readEach(zip, (pnu, rings) -> true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("AL_D002_00_20260101.dbf");
+    }
+
+    @Test
     void zip_안에_도형_파일이_없으면_예외() throws IOException {
         Path zip = directory.resolve("AL_D002_00_20260101.zip");
         try (OutputStream out = Files.newOutputStream(zip);
@@ -135,17 +190,34 @@ class ParcelShapeFileReaderTest {
 
     /** 실제 파일처럼 zip 안에 같은 이름의 도형 파일과 속성 파일을 넣는다. */
     static Path zip(Path zip, Parcel... parcels) throws IOException {
+        return zip(zip, List.of(List.of(parcels)));
+    }
+
+    /**
+     * 필지가 많은 시도의 파일처럼 zip 안에 도형 파일과 속성 파일을 여러 쌍 넣는다.
+     * 실제 파일은 둘째 쌍부터 이름 뒤에 (2), (3) 이 붙고, 번호가 붙은 쌍이 붙지 않은 쌍보다 앞에 들어 있다.
+     *
+     * @param pairs 쌍마다 들어갈 필지. 첫 묶음이 번호가 붙지 않은 쌍이다
+     */
+    static Path zip(Path zip, List<List<Parcel>> pairs) throws IOException {
         String name = zip.getFileName().toString().replace(".zip", "");
         try (OutputStream out = Files.newOutputStream(zip);
              ZipOutputStream entries = new ZipOutputStream(out)) {
-            entries.putNextEntry(new ZipEntry(name + ".dbf"));
-            entries.write(attributeFile(List.of(parcels), "A1"));
-            entries.closeEntry();
-            entries.putNextEntry(new ZipEntry(name + ".shp"));
-            entries.write(shapeFile(List.of(parcels)));
-            entries.closeEntry();
+            for (int i = 1; i < pairs.size(); i++) {
+                putPair(entries, name + "(" + (i + 1) + ")", pairs.get(i));
+            }
+            putPair(entries, name, pairs.get(0));
         }
         return zip;
+    }
+
+    private static void putPair(ZipOutputStream entries, String name, List<Parcel> parcels) throws IOException {
+        entries.putNextEntry(new ZipEntry(name + ".dbf"));
+        entries.write(attributeFile(parcels, "A1"));
+        entries.closeEntry();
+        entries.putNextEntry(new ZipEntry(name + ".shp"));
+        entries.write(shapeFile(parcels));
+        entries.closeEntry();
     }
 
     /** 도형 파일. 100바이트 머리 뒤에 레코드마다 머리(큰 자리부터)와 내용(작은 자리부터)을 적는다. */
