@@ -78,7 +78,25 @@ declare namespace naver.maps {
     setMap(map: Map | null): void
   }
 
+  /** 시선: pan 은 북쪽이 0도인 방위(시계 방향), tilt 는 올려다보는 각도, fov 는 화각 */
+  interface PanoramaPov {
+    pan: number
+    tilt: number
+    fov: number
+  }
+  /** 거리뷰. panorama 모듈을 불러와야 쓸 수 있다 */
+  class Panorama {
+    /** position 에서 가장 가까운 장면을 띄운다 */
+    constructor(container: HTMLElement, options: { position: LatLng; pov: PanoramaPov; flightSpot?: boolean; aroundControl?: boolean; zoomControl?: boolean })
+    setPosition(position: LatLng): void
+    setPov(pov: PanoramaPov): void
+    /** 지금 장면. coord 는 찍은 자리(x 경도, y 위도), photodate 는 촬영 일시 (YYYY-MM-DD ...) */
+    getLocation(): { coord: { x: number; y: number }; photodate: string }
+  }
+
   namespace Event {
     function addListener(target: Map, type: 'click' | 'bounds_changed', handler: () => void): void
+    /** 장면을 띄우려 할 때마다 온다. status 가 'OK' 가 아니면 그 자리에 거리뷰가 없다 */
+    function addListener(target: Panorama, type: 'pano_status', handler: (status: string) => void): void
   }
 }

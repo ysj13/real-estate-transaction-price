@@ -6,7 +6,7 @@ export const naverStyleId: string | undefined = import.meta.env.VITE_NAVER_MAP_S
 /**
  * 네이버 지도 SDK 를 한 번만 불러온다. 키는 frontend/.env.local 의 VITE_NAVER_MAP_CLIENT_ID (Client ID).
  * 네이버 클라우드 콘솔의 Web 서비스 URL 에 지금 주소가 등록돼 있지 않으면 인증에 실패한다.
- * 맞춤 스타일은 GL 방식 지도에서만 되므로 gl 모듈을 같이 불러온다.
+ * 맞춤 스타일은 GL 방식 지도에서만 되므로 gl 모듈을, 거리뷰를 쓰려고 panorama 모듈을 같이 불러온다.
  */
 export function loadNaverMaps(): Promise<void> {
   loading ??= new Promise<void>((resolve, reject) => {
@@ -23,7 +23,7 @@ export function loadNaverMaps(): Promise<void> {
     hooks.__naverMapsReady = () => resolve()
     hooks.navermap_authFailure = () => fail('네이버 지도 인증에 실패했습니다 (Client ID 또는 Web 서비스 URL 확인)')
     const script = document.createElement('script')
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${key}&callback=__naverMapsReady&submodules=gl`
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${key}&callback=__naverMapsReady&submodules=gl,panorama`
     script.onerror = () => fail('네이버 지도 SDK 를 불러오지 못했습니다')
     document.head.appendChild(script)
   })

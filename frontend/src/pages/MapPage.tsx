@@ -6,7 +6,9 @@ import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
-import { buildingLabel, dongAndJibun, wonShort } from '../format'
+import { StreetCard } from '../components/StreetCard'
+import type { StreetCardTarget } from '../components/StreetCard'
+import { buildingLabel, wonShort } from '../format'
 import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { bundleByDistance, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
@@ -25,6 +27,8 @@ const SIGUNGU_ZOOM = 8.5
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 14, DONG: 16 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
+/** 마커에 마우스를 이만큼(ms) 올려 두면 거리뷰 카드를 띄운다 */
+const HOVER_DELAY = 250
 /** 묶음 기준 거리는 마커 폭의 이 비율이다. 중심 단지에서 그 거리 안의 단지를 한 마커로 묶는다 */
 const BUNDLE_RATIO = 0.85
 /** 마커 폭을 재지 못했을 때 쓰는 값(px) */
@@ -156,6 +160,10 @@ export function MapPage() {
   /** 목록이 떠 있는 묶음의 대표 단지 id */
   const [openBundle, setOpenBundle] = useState<number | null>(null)
 
+  /** 거리뷰 카드를 띄울 건물과 자리. 마커나 묶음 목록의 줄에 마우스를 올리면 생긴다 */
+  const [hovered, setHovered] = useState<StreetCardTarget | null>(null)
+  const hoverTimer = useRef(0)
+
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<naver.maps.Map | null>(null)
   /** 지금 지도에 올라가 있는 마커 조각들 (열쇠는 자리와 내용) / 강조선들 */
@@ -191,6 +199,17 @@ export function MapPage() {
     },
     [byId, pyLo, pyHi, navigate],
   )
+
+  /** 단지 마커나 묶음 목록의 줄에 마우스를 잠깐 올려 두면 그 건물의 거리뷰 카드를 띄우고, 벗어나면 내린다 */
+  const hover = (e?: React.MouseEvent) => {
+    const el = (e?.target as HTMLElement | undefined)?.closest<HTMLElement>('[data-building]')
+    const marker = el ? byId.get(Number(el.dataset.building)) : undefined
+    window.clearTimeout(hoverTimer.current)
+    if (!el || !marker) return setHovered(null)
+    if (marker.id === hovered?.marker.id) return
+    const target = { marker, anchor: el.getBoundingClientRect(), list: el.closest('.bundle-pop')?.getBoundingClientRect() ?? null }
+    hoverTimer.current = window.setTimeout(() => setHovered(target), HOVER_DELAY)
+  }
 
   // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 마커 폭이 그 배율에서 덮는 거리에서 나와서 확대하면 묶음이 풀린다
   const bundles = useMemo(() => {
@@ -241,6 +260,7 @@ export function MapPage() {
           )
         }
         naver.maps.Event.addListener(created, 'bounds_changed', () => {
+          setHovered(null) // 지도가 움직이면 카드가 가리키던 자리가 어긋난다
           window.clearTimeout(settle)
           settle = window.setTimeout(sync, SETTLE_MS)
         })
@@ -326,15 +346,13 @@ export function MapPage() {
       if (selectedMarker && !bundles.some((members) => members.some((x) => x.marker.id === selectedId)))
         placed.push({ selected: openBundle == null, out: selectedMarker.areaPrices.length > 0, members: [{ marker: selectedMarker, stat: null }] })
 
-      // 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 주소 줄을 따로 두지 않는다
-      const tip = (m: MapMarker) => `<div class="mk-tip"><b>${escapeHtml(buildingLabel(m))}</b>${m.name ? `<span>${escapeHtml(dongAndJibun(m))}</span>` : ''}</div>`
-
       placed.forEach(({ selected, out, members }) => {
         const { marker: m, stat: st } = members[0]
         const zIndex = selected ? 2000 : 1000
         if (members.length === 1) {
           const body = st ? `<span>${pyOf(st.area)}평</span><b>${wonShort(st.price)}</b>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
-          put(latLng(m), `<div class="mk ${st || out ? '' : 'none'}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
+          // data-building 이 있는 조각에 마우스를 올리면 그 건물의 거리뷰 카드가 뜬다
+          put(latLng(m), `<div class="mk ${st || out ? '' : 'none'}" data-building="${m.id}">${body}</div>`, st ? zIndex : zIndex - 500, () => select(m.id))
           return
         }
         // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
@@ -346,7 +364,7 @@ export function MapPage() {
         const rows = members
           .map(({ marker, stat: s }, i) => {
             const households = marker.householdCount == null ? '' : ` · ${marker.householdCount.toLocaleString('ko-KR')}세대`
-            return `<button data-i="${i}"><span><b>${escapeHtml(buildingLabel(marker))}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
+            return `<button data-i="${i}" data-building="${marker.id}"><span><b>${escapeHtml(buildingLabel(marker))}</b><small>${s ? `${pyOf(s.area)}평` : '거래 없음'}${households}</small></span><em>${s ? wonShort(s.price) : ''}</em></button>`
           })
           .join('')
         const list = put(latLng(m), `<div class="bundle-pop"><div class="bl"><div class="bl-head">${members.length}개 단지</div>${rows}</div></div>`, 2500, (e) => {
@@ -421,7 +439,8 @@ export function MapPage() {
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
-      <div className="mp-map" ref={mapEl} />
+      <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
+      <StreetCard target={hovered} />
       <div className="top">
         <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
