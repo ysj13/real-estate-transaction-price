@@ -27,14 +27,14 @@ export interface MapBounds {
   neLng: string
 }
 
-/** 범위 안에 있는 그 주거 형태 건물의 지도 마커. 범위가 너무 넓으면 백엔드가 거절한다. */
-export function fetchMapMarkers(bounds: MapBounds, housingType: HousingType, signal?: AbortSignal): Promise<MapMarker[]> {
-  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingType })}`, signal)
+/** 범위 안에 있는 그 주거 형태들 건물의 지도 마커. 범위가 너무 넓으면 백엔드가 거절한다. */
+export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], signal?: AbortSignal): Promise<MapMarker[]> {
+  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(',') })}`, signal)
 }
 
-/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태의 건물이 있는 그 단위의 지역을 전부 돌려준다. */
-export function fetchRegionSummaries(unit: RegionUnit, housingType: HousingType): Promise<RegionSummary[]> {
-  return get(`/map/region-summaries?${new URLSearchParams({ unit, housingType })}`)
+/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. */
+export function fetchRegionSummaries(unit: RegionUnit, housingTypes: HousingType[]): Promise<RegionSummary[]> {
+  return get(`/map/region-summaries?${new URLSearchParams({ unit, housingTypes: housingTypes.join(',') })}`)
 }
 
 /** 건물 경계. 지도에서 고른 건물을 선으로 강조할 때 쓴다. */
@@ -42,7 +42,7 @@ export function fetchBuildingBoundary(id: number): Promise<BuildingBoundary> {
   return get(`/map/buildings/${id}/boundary`)
 }
 
-/** 그 주거 형태의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. */
-export function fetchSearch(word: string, housingType: HousingType, signal?: AbortSignal): Promise<SearchResult> {
-  return get(`/search?${new URLSearchParams({ q: word, housingType })}`, signal)
+/** 그 주거 형태들의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. */
+export function fetchSearch(word: string, housingTypes: HousingType[], signal?: AbortSignal): Promise<SearchResult> {
+  return get(`/search?${new URLSearchParams({ q: word, housingTypes: housingTypes.join(',') })}`, signal)
 }

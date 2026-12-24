@@ -11,6 +11,7 @@ import com.realestate.transaction.exception.BuildingNotFoundException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -53,7 +54,7 @@ class MapControllerTest {
         BigDecimal north = number("37.51");
         BigDecimal east = number("127.04");
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, HousingType.APT);
+        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, Set.of(HousingType.APT));
 
         assertThat(markers).isNotEmpty();
         assertThat(markers).allSatisfy(marker -> {
@@ -67,7 +68,7 @@ class MapControllerTest {
 
     @Test
     void 건물이_없는_범위는_빈_목록이다() {
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT);
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT));
 
         assertThat(markers).isEmpty();
     }
@@ -75,30 +76,30 @@ class MapControllerTest {
     @Test
     void 꼭짓점이_뒤바뀌면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.51"), number("127.02"), number("37.49"), number("127.04"), HousingType.APT))
+                number("37.51"), number("127.02"), number("37.49"), number("127.04"), Set.of(HousingType.APT)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.49"), number("127.04"), number("37.51"), number("127.02"), HousingType.APT))
+                number("37.49"), number("127.04"), number("37.51"), number("127.02"), Set.of(HousingType.APT)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 범위가_너무_넓으면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.31"), number("127.1"), HousingType.APT))
+                number("37.0"), number("127.0"), number("37.31"), number("127.1"), Set.of(HousingType.APT)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.1"), number("127.31"), HousingType.APT))
+                number("37.0"), number("127.0"), number("37.1"), number("127.31"), Set.of(HousingType.APT)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 지역_요약은_단위가_커질수록_지역_수가_준다() {
-        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, HousingType.APT);
-        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.APT);
-        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, HousingType.APT);
+        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT));
+        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT));
+        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT));
 
         assertThat(sidos).isNotEmpty();
         assertThat(sigungus).hasSizeGreaterThan(sidos.size());
@@ -122,12 +123,15 @@ class MapControllerTest {
         long unnamedRowHouse = insertBuilding("ROW", "0000000000100020000", null, "37.06", "125.06", null);
         insertBuilding("APT", "0000000000100030000", "좌표없는아파트", null, null, null);
 
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT)))
                 .extracting(MapMarkerResponse::id).containsExactly(apartment);
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.OFFI))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.OFFI)))
                 .extracting(MapMarkerResponse::id).containsExactly(officetel);
+        // 주거 형태를 여러 개 고르면 고른 형태의 건물이 모두 나온다
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT, HousingType.OFFI)))
+                .extracting(MapMarkerResponse::id).containsExactlyInAnyOrder(apartment, officetel);
         // 이름이 없는 건물도 마커로 나온다. 이름은 null 이고 화면이 법정동 이름과 지번으로 대신한다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.ROW))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.ROW)))
                 .singleElement()
                 .satisfies(marker -> {
                     assertThat(marker.id()).isEqualTo(unnamedRowHouse);
@@ -149,7 +153,7 @@ class MapControllerTest {
         // 건물에 붙지 못한 거래는 어느 건물에도 세지 않는다
         insertTrade(null, "2026-06-01", 77777, "84.5", false);
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT);
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT));
 
         assertThat(markers).singleElement().satisfies(marker -> {
             assertThat(marker.areaPrices()).hasSize(2);
@@ -179,7 +183,7 @@ class MapControllerTest {
         insertTrade(building, lastMonth, 12000, "84.5", false);
         insertTrade(null, lastMonth, 77777, "84.5", false);
 
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.APT))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT)))
                 .filteredOn(region -> region.name().equals("테스트구"))
                 .singleElement()
                 .satisfies(region -> {
@@ -188,11 +192,11 @@ class MapControllerTest {
                     assertThat(region.representativeArea()).isEqualTo(84);
                     assertThat(region.averageAmount()).isEqualTo(11000);
                 });
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIDO, HousingType.APT))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT)))
                 .extracting(RegionSummaryResponse::name).contains("테스트도");
-        assertThat(mapController.getRegionSummaries(RegionUnit.DONG, HousingType.APT))
+        assertThat(mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT)))
                 .extracting(RegionSummaryResponse::name).contains("테스트동");
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, HousingType.OFFI))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.OFFI)))
                 .extracting(RegionSummaryResponse::name).doesNotContain("테스트구");
     }
 

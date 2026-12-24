@@ -96,8 +96,8 @@ function overlayElement(html: string, onClick: () => void): HTMLElement {
 }
 
 export function MapPage() {
-  /** 지도와 검색이 조회하는 주거 형태. 필터에서 고른다 */
-  const [housingType, setHousingType] = useState<HousingType>('APT')
+  /** 지도와 검색이 조회하는 주거 형태들. 필터에서 여러 개를 고른다 */
+  const [housingTypes, setHousingTypes] = useState<HousingType[]>(['APT'])
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
   const [zoom, setZoom] = useState(START_ZOOM)
   const [markerWidth, setMarkerWidth] = useState(DEFAULT_MARKER_WIDTH)
@@ -107,8 +107,8 @@ export function MapPage() {
   const showsBuildings = zoom >= BUILDING_ZOOM
   // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
   const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds, housingType],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingType, signal),
+    queryKey: ['map-markers', bounds, housingTypes],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -117,8 +117,8 @@ export function MapPage() {
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
   const regionUnit: RegionUnit | null = showsBuildings ? null : zoom >= DONG_ZOOM ? 'DONG' : zoom >= SIGUNGU_ZOOM ? 'SIGUNGU' : 'SIDO'
   const regionQuery = useQuery({
-    queryKey: ['region-summaries', regionUnit, housingType],
-    queryFn: () => fetchRegionSummaries(regionUnit!, housingType),
+    queryKey: ['region-summaries', regionUnit, housingTypes],
+    queryFn: () => fetchRegionSummaries(regionUnit!, housingTypes),
     enabled: regionUnit != null,
     staleTime: Infinity,
   })
@@ -383,13 +383,13 @@ export function MapPage() {
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} />
       <div className="top">
-        <SearchBox housingType={housingType} onPickRegion={goRegion} onPickBuilding={select} />
+        <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
-          housingType={housingType}
-          onHousingTypeChange={(next) => {
-            // 열어 둔 건물은 앞서 보던 주거 형태의 것이라 닫는다
+          housingTypes={housingTypes}
+          onHousingTypesChange={(next) => {
+            // 열어 둔 건물이 고른 주거 형태에서 빠질 수 있어 닫는다
             select(null)
-            setHousingType(next)
+            setHousingTypes(next)
           }}
           pyLo={pyLo}
           pyHi={pyHi}

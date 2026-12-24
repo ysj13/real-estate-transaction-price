@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -28,17 +29,18 @@ public class BuildingService {
     private final SaleTransactionRepository saleTransactionRepository;
 
     /**
-     * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태의 건물을 돌려주고,
+     * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태들의 건물을 돌려주고,
      * 건물마다 전용면적별 거래 요약을 붙인다. 거래가 없는 건물도 돌려준다. 범위 검증은 부르는 쪽에서 한다.
      */
     public List<MapMarkerResponse> findMapMarkers(
             BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude,
-            HousingType housingType) {
+            Set<HousingType> housingTypes) {
+        Set<String> names = HousingType.names(housingTypes);
         List<Building> buildings = buildingRepository.findInBounds(
-                housingType.name(), southLatitude, westLongitude, northLatitude, eastLongitude);
+                names, southLatitude, westLongitude, northLatitude, eastLongitude);
 
         Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = saleTransactionRepository
-                .findAreaPricesInBounds(housingType.name(), southLatitude, westLongitude, northLatitude, eastLongitude)
+                .findAreaPricesInBounds(names, southLatitude, westLongitude, northLatitude, eastLongitude)
                 .stream()
                 .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
                         row -> new MapMarkerResponse.AreaPrice(

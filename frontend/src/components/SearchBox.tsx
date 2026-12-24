@@ -4,13 +4,13 @@ import { fetchSearch } from '../api/client'
 import type { HousingType, SearchResult } from '../types'
 
 interface Props {
-  housingType: HousingType
+  housingTypes: HousingType[]
   onPickRegion: (region: SearchResult['regions'][number]) => void
   onPickBuilding: (id: number) => void
 }
 
 /** 지도 위의 검색창. 단지 이름이나 지역 이름으로 찾고, 고른 지역이나 단지를 알려 준다 */
-export function SearchBox({ housingType, onPickRegion, onPickBuilding }: Props) {
+export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props) {
   const [word, setWord] = useState('')
   /** 입력이 잠깐 멈췄을 때의 검색어. 글자마다 조회하지 않으려고 따로 둔다 */
   const [searchWord, setSearchWord] = useState('')
@@ -19,8 +19,8 @@ export function SearchBox({ housingType, onPickRegion, onPickBuilding }: Props) 
     return () => clearTimeout(timer)
   }, [word])
   const searchQuery = useQuery({
-    queryKey: ['search', searchWord, housingType],
-    queryFn: ({ signal }) => fetchSearch(searchWord, housingType, signal),
+    queryKey: ['search', searchWord, housingTypes],
+    queryFn: ({ signal }) => fetchSearch(searchWord, housingTypes, signal),
     enabled: searchWord.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

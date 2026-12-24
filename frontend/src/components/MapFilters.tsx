@@ -24,15 +24,16 @@ const PY_TICKS = [10, 20, 30, 40, 50, 60]
 type FilterKey = 'housing' | 'deal' | 'py'
 
 interface Props {
-  housingType: HousingType
-  onHousingTypeChange: (housingType: HousingType) => void
+  /** 고른 주거 형태들. 하나 이상 */
+  housingTypes: HousingType[]
+  onHousingTypesChange: (housingTypes: HousingType[]) => void
   pyLo: number
   pyHi: number
   onPyChange: (lo: number, hi: number) => void
 }
 
-/** 지도 위의 필터: 주거 형태, 거래 유형, 평수 범위 */
-export function MapFilters({ housingType, onHousingTypeChange, pyLo, pyHi, onPyChange }: Props) {
+/** 지도 위의 필터: 주거 형태(여러 개), 거래 유형, 평수 범위 */
+export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
   const filtering = isPyFiltered(pyLo, pyHi)
 
@@ -44,6 +45,9 @@ export function MapFilters({ housingType, onHousingTypeChange, pyLo, pyHi, onPyC
     return () => document.removeEventListener('click', close)
   }, [openFilter])
 
+  // 주거 형태 단추의 글자: 하나면 그 이름, 여럿이면 첫 이름과 나머지 개수 (아파트 외 1)
+  const pickedHousing = HOUSING.filter((choice) => housingTypes.includes(choice.value))
+  const housingLabel = pickedHousing.length > 1 ? `${pickedHousing[0].label} 외 ${pickedHousing.length - 1}` : pickedHousing[0]?.label
   const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
   const toggle = (key: FilterKey) => (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -79,7 +83,36 @@ export function MapFilters({ housingType, onHousingTypeChange, pyLo, pyHi, onPyC
 
   return (
     <div className="filters">
-      {listFilter('housing', HOUSING, housingType, onHousingTypeChange)}
+      <div className="filter">
+        <button className="chip" onClick={toggle('housing')}>
+          {housingLabel}
+          <i>▾</i>
+        </button>
+        {openFilter === 'housing' && (
+          <div className="pop card" onClick={(e) => e.stopPropagation()}>
+            {HOUSING.map((choice) => {
+              const checked = housingTypes.includes(choice.value)
+              return (
+                <label key={choice.value}>
+                  {/* 하나는 늘 골라 두어야 해서 마지막 남은 하나는 끌 수 없다 */}
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={checked && housingTypes.length === 1}
+                    onChange={() =>
+                      // 고른 순서와 상관없이 목록 순서로 넘긴다. 같은 조합이면 같은 조회가 된다
+                      onHousingTypesChange(
+                        HOUSING.map((c) => c.value).filter((value) => (value === choice.value ? !checked : housingTypes.includes(value))),
+                      )
+                    }
+                  />
+                  {choice.label}
+                </label>
+              )
+            })}
+          </div>
+        )}
+      </div>
       {listFilter('deal', DEALS, 'SALE', () => {})}
       <div className="filter">
         <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>

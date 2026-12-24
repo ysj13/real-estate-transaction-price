@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 법정동별 집계를 지역(시도, 시군구, 법정동)으로 더해 지역마다 대표 평형대와 가격을 고른다. */
 @Service
@@ -28,17 +29,18 @@ public class RegionSummaryService {
     private final BuildingRepository buildingRepository;
 
     /**
-     * 지역 요약 목록. 그 주거 형태 건물의 법정동별 집계를 unit 에 맞게 더한다. 가격은 오늘부터 1년 전까지의 거래를 쓴다.
+     * 지역 요약 목록. 그 주거 형태들 건물의 법정동별 집계를 unit 에 맞게 더한다. 가격은 오늘부터 1년 전까지의 거래를 쓴다.
      * 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이다 (RegionSummaryResponse 참고).
      * 지역 수가 정해져 있어(수도권은 시도 3, 시군구 80여 개, 법정동 1천여 개) 범위 없이 전부 돌려준다.
      */
-    public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit, HousingType housingType) {
+    public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit, Set<HousingType> housingTypes) {
+        Set<String> names = HousingType.names(housingTypes);
         Map<String, RegionSum> sums = new LinkedHashMap<>();
-        for (DongAggregateRow row : buildingRepository.findDongAggregates(housingType.name())) {
+        for (DongAggregateRow row : buildingRepository.findDongAggregates(names)) {
             String code = regionCode(unit, row.getSigunguCode(), row.getLegalDongCode());
             sums.computeIfAbsent(code, key -> new RegionSum(regionName(unit, row))).add(row);
         }
-        for (DongAreaBandRow row : buildingRepository.findDongAreaBands(housingType.name(), LocalDate.now().minusYears(1))) {
+        for (DongAreaBandRow row : buildingRepository.findDongAreaBands(names, LocalDate.now().minusYears(1))) {
             RegionSum sum = sums.get(regionCode(unit, row.getSigunguCode(), row.getLegalDongCode()));
             if (sum != null) {
                 sum.add(row);

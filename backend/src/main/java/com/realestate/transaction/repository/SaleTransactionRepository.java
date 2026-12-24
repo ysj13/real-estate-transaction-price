@@ -3,6 +3,7 @@ package com.realestate.transaction.repository;
 import com.realestate.transaction.domain.SaleTransaction;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -32,7 +33,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
                 select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_date) as last_date
                 from sale_transaction s
                 join building b on b.id = s.building_id
-                where b.housing_type = :housingType
+                where b.housing_type in (:housingTypes)
                   and b.latitude between :southLatitude and :northLatitude
                   and b.longitude between :westLongitude and :eastLongitude
                   and not s.is_canceled and s.exclusive_area is not null
@@ -48,7 +49,7 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             order by a.building_id, a.exclusive_area
             """)
     List<AreaPriceRow> findAreaPricesInBounds(
-            @Param("housingType") String housingType,
+            @Param("housingTypes") Set<String> housingTypes,
             @Param("southLatitude") BigDecimal southLatitude,
             @Param("westLongitude") BigDecimal westLongitude,
             @Param("northLatitude") BigDecimal northLatitude,

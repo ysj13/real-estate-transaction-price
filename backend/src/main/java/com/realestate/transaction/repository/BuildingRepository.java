@@ -5,22 +5,23 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 건물 조회. 주거 형태(housingType)는 HousingType 의 이름으로 받는다. */
+/** 건물 조회. 주거 형태(housingTypes)는 HousingType 의 이름들로 받는다. */
 public interface BuildingRepository extends JpaRepository<Building, Long> {
 
     /** 좌표가 사각형 범위 안에 있는 그 주거 형태의 건물들. 경계선 위의 건물도 포함한다. 좌표가 없는 건물은 빠진다. */
     @Query("""
             select b from Building b
-            where b.housingType = :housingType
+            where b.housingType in :housingTypes
               and b.latitude between :southLatitude and :northLatitude
               and b.longitude between :westLongitude and :eastLongitude
             """)
     List<Building> findInBounds(
-            @Param("housingType") String housingType,
+            @Param("housingTypes") Set<String> housingTypes,
             @Param("southLatitude") BigDecimal southLatitude,
             @Param("westLongitude") BigDecimal westLongitude,
             @Param("northLatitude") BigDecimal northLatitude,
@@ -53,10 +54,10 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                    count(*) as "buildingCount", sum(b.latitude) as "latitudeSum", sum(b.longitude) as "longitudeSum"
             from building b
             left join collection_target t on t.sigungu_code = b.sigungu_code
-            where b.housing_type = :housingType and b.latitude is not null
+            where b.housing_type in (:housingTypes) and b.latitude is not null
             group by b.sigungu_code, b.legal_dong_code
             """)
-    List<DongAggregateRow> findDongAggregates(@Param("housingType") String housingType);
+    List<DongAggregateRow> findDongAggregates(@Param("housingTypes") Set<String> housingTypes);
 
     /**
      * 법정동의 평형대(전용면적의 정수 부분, 예: 84)별 세대수와 가격 합. 그 주거 형태의 좌표가 있는 건물만 센다.
@@ -79,13 +80,13 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                     order by abs(s.exclusive_area - t.exclusive_area)
                     limit 1
                 ) near on true
-                where b.housing_type = :housingType and b.latitude is not null
+                where b.housing_type in (:housingTypes) and b.latitude is not null
                 group by b.sigungu_code, b.legal_dong_code, cast(floor(near.exclusive_area) as int)
             ),
             building_price as (
                 select s.building_id, cast(floor(s.exclusive_area) as int) as band, avg(s.deal_amount) as amount
                 from sale_transaction s
-                where s.building_id is not null and s.housing_type = :housingType
+                where s.building_id is not null and s.housing_type in (:housingTypes)
                   and not s.is_canceled and s.exclusive_area is not null and s.deal_date >= :since
                 group by s.building_id, cast(floor(s.exclusive_area) as int)
             ),
@@ -93,7 +94,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                 select b.sigungu_code, b.legal_dong_code, p.band, count(*) as priced_count, sum(p.amount) as amount_sum
                 from building_price p
                 join building b on b.id = p.building_id
-                where b.housing_type = :housingType and b.latitude is not null
+                where b.housing_type in (:housingTypes) and b.latitude is not null
                 group by b.sigungu_code, b.legal_dong_code, p.band
             )
             select coalesce(h.sigungu_code, p.sigungu_code) as "sigunguCode",
@@ -106,7 +107,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
             full outer join price p
               on p.sigungu_code = h.sigungu_code and p.legal_dong_code = h.legal_dong_code and p.band = h.band
             """)
-    List<DongAreaBandRow> findDongAreaBands(@Param("housingType") String housingType, @Param("since") LocalDate since);
+    List<DongAreaBandRow> findDongAreaBands(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since);
 
     /** findAreaTypes 의 한 줄. supplyArea 는 없으면 null. */
     interface AreaTypeRow {
