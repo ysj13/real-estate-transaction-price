@@ -29,10 +29,9 @@
 .map-screen .pop button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
 .map-screen .pop button:hover, .map-screen .pop label:hover { background: var(--bg); }
 .map-screen .pop label { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; white-space: nowrap; cursor: pointer; }
-.map-screen .pop button.on { font-weight: 700; }
-.map-screen .pop button span { color: var(--text); }
-.map-screen .pop button:disabled { color: #b6bbc3; cursor: default; background: none; }
-.map-screen .pop button small { font-size: 11px; color: #b6bbc3; }
+.map-screen .pop label small { margin-left: auto; padding-left: 16px; font-size: 11px; color: #b6bbc3; }
+.map-screen .pop label.todo-choice { color: #b6bbc3; cursor: default; }
+.map-screen .pop label.todo-choice:hover { background: none; }
 .map-screen .slider-pop { width: 300px; padding: 16px 18px 14px; }
 .map-screen .sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
 .map-screen .sl-head small { color: var(--sub); font-size: 11px; }

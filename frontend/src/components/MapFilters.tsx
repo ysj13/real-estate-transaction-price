@@ -45,75 +45,50 @@ export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onP
     return () => document.removeEventListener('click', close)
   }, [openFilter])
 
-  // 주거 형태 단추의 글자: 하나면 그 이름, 여럿이면 첫 이름과 나머지 개수 (아파트 외 1)
-  const pickedHousing = HOUSING.filter((choice) => housingTypes.includes(choice.value))
-  const housingLabel = pickedHousing.length > 1 ? `${pickedHousing[0].label} 외 ${pickedHousing.length - 1}` : pickedHousing[0]?.label
   const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
   const toggle = (key: FilterKey) => (e: React.MouseEvent) => {
     e.stopPropagation()
     setOpenFilter(openFilter === key ? null : key)
   }
-  /** 하나를 고르는 목록 필터. 고르면 창을 닫는다 */
-  const listFilter = <T extends string>(key: FilterKey, choices: Choice<T>[], picked: T, onPick: (value: T) => void) => (
-    <div className="filter">
-      <button className="chip" onClick={toggle(key)}>
-        {choices.find((choice) => choice.value === picked)?.label}
-        <i>▾</i>
-      </button>
-      {openFilter === key && (
-        <div className="pop card" onClick={(e) => e.stopPropagation()}>
-          {choices.map((choice) => (
-            <button
-              key={choice.value}
-              disabled={choice.todo}
-              className={choice.value === picked ? 'on' : ''}
-              onClick={() => {
-                onPick(choice.value)
-                setOpenFilter(null)
-              }}
-            >
-              {choice.label}
-              {choice.value === picked ? <span>✓</span> : choice.todo && <small>준비 중</small>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-
-  return (
-    <div className="filters">
+  /** 여러 개를 고르는 체크박스 필터. 고른 값은 목록 순서로 넘긴다 (같은 조합이면 같은 조회가 된다) */
+  const checkFilter = <T extends string>(key: FilterKey, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void) => {
+    const on = choices.filter((choice) => picked.includes(choice.value))
+    return (
       <div className="filter">
-        <button className="chip" onClick={toggle('housing')}>
-          {housingLabel}
+        <button className="chip" onClick={toggle(key)}>
+          {/* 하나면 그 이름, 여럿이면 첫 이름과 나머지 개수 (아파트 외 1) */}
+          {on.length > 1 ? `${on[0].label} 외 ${on.length - 1}` : on[0]?.label}
           <i>▾</i>
         </button>
-        {openFilter === 'housing' && (
+        {openFilter === key && (
           <div className="pop card" onClick={(e) => e.stopPropagation()}>
-            {HOUSING.map((choice) => {
-              const checked = housingTypes.includes(choice.value)
+            {choices.map((choice) => {
+              const checked = picked.includes(choice.value)
+              // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 끌 수 없다
+              const locked = choice.todo || (checked && picked.length === 1)
               return (
-                <label key={choice.value}>
-                  {/* 하나는 늘 골라 두어야 해서 마지막 남은 하나는 끌 수 없다 */}
+                <label key={choice.value} className={choice.todo ? 'todo-choice' : ''}>
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={checked && housingTypes.length === 1}
-                    onChange={() =>
-                      // 고른 순서와 상관없이 목록 순서로 넘긴다. 같은 조합이면 같은 조회가 된다
-                      onHousingTypesChange(
-                        HOUSING.map((c) => c.value).filter((value) => (value === choice.value ? !checked : housingTypes.includes(value))),
-                      )
-                    }
+                    disabled={locked}
+                    onChange={() => onChange(choices.map((c) => c.value).filter((v) => (v === choice.value ? !checked : picked.includes(v))))}
                   />
                   {choice.label}
+                  {choice.todo && <small>준비 중</small>}
                 </label>
               )
             })}
           </div>
         )}
       </div>
-      {listFilter('deal', DEALS, 'SALE', () => {})}
+    )
+  }
+
+  return (
+    <div className="filters">
+      {checkFilter('housing', HOUSING, housingTypes, onHousingTypesChange)}
+      {checkFilter('deal', DEALS, ['SALE'], () => {})}
       <div className="filter">
         <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>
           <span>{pyLabel}</span>
