@@ -72,7 +72,7 @@ function boundsOfMap(map: naver.maps.Map): MapBounds {
   return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
 /** 고른 단지의 경계선. 지도 위에는 상징색을 쓰지 않아 마커와 같은 먹색이고, 지도를 가리지 않게 반쯤 비친다 */
-const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 3, strokeOpacity: 0.55, fillColor: '#191919', fillOpacity: 0.06 }
+const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 3, strokeOpacity: 0.38, fillColor: '#191919', fillOpacity: 0.05 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
 /** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
 function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
