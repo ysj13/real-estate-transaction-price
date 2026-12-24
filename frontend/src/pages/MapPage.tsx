@@ -160,8 +160,10 @@ export function MapPage() {
   /** 목록이 떠 있는 묶음의 대표 단지 id */
   const [openBundle, setOpenBundle] = useState<number | null>(null)
 
-  /** 거리뷰 카드를 띄울 건물과 자리. 마커나 묶음 목록의 줄에 마우스를 올리면 생긴다 */
+  /** 마우스를 올려 둔 건물과 그 조각(단지 마커 또는 묶음 목록의 줄). 거리뷰 카드를 띄운다 */
   const [hovered, setHovered] = useState<StreetCardTarget | null>(null)
+  /** 고른 단지의 마커 조각. 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
+  const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
   const hoverTimer = useRef(0)
 
   const mapEl = useRef<HTMLDivElement>(null)
@@ -207,8 +209,7 @@ export function MapPage() {
     window.clearTimeout(hoverTimer.current)
     if (!el || !marker) return setHovered(null)
     if (marker.id === hovered?.marker.id) return
-    const target = { marker, anchor: el.getBoundingClientRect(), list: el.closest('.bundle-pop')?.getBoundingClientRect() ?? null }
-    hoverTimer.current = window.setTimeout(() => setHovered(target), HOVER_DELAY)
+    hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), HOVER_DELAY)
   }
 
   // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 마커 폭이 그 배율에서 덮는 거리에서 나와서 확대하면 묶음이 풀린다
@@ -260,7 +261,6 @@ export function MapPage() {
           )
         }
         naver.maps.Event.addListener(created, 'bounds_changed', () => {
-          setHovered(null) // 지도가 움직이면 카드가 가리키던 자리가 어긋난다
           window.clearTimeout(settle)
           settle = window.setTimeout(sync, SETTLE_MS)
         })
@@ -334,6 +334,7 @@ export function MapPage() {
       window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
     })
     overlaysRef.current = next
+    setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"]`))
 
     // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
     function drawBuildings() {
@@ -440,7 +441,8 @@ export function MapPage() {
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
-      <StreetCard target={hovered} />
+      {/* 다른 마커에 올리면 그 건물의 카드를, 아니면 고른 단지의 카드를 띄운다 */}
+      <StreetCard target={hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null)} map={mapState === 'ready' ? mapRef.current : null} />
       <div className="top">
         <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters

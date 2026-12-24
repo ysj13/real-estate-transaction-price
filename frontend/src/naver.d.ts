@@ -95,8 +95,10 @@ declare namespace naver.maps {
   }
 
   namespace Event {
-    function addListener(target: Map, type: 'click' | 'bounds_changed', handler: () => void): void
+    /** 돌려주는 값은 removeListener 에 넘겨 듣기를 그만둘 때 쓴다 */
+    function addListener(target: Map, type: 'click' | 'bounds_changed', handler: () => void): object
     /** 장면을 띄우려 할 때마다 온다. status 가 'OK' 가 아니면 그 자리에 거리뷰가 없다 */
-    function addListener(target: Panorama, type: 'pano_status', handler: (status: string) => void): void
+    function addListener(target: Panorama, type: 'pano_status', handler: (status: string) => void): object
+    function removeListener(listener: object): void
   }
 }
