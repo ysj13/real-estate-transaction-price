@@ -13,9 +13,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class TradeCollectService {
 
-    /** raw.api_response.source 와 collection_job.source 에 넣는 값 */
-    public static final String SOURCE = "MOLIT_APARTMENT_TRADE";
-
     private final MolitTradeClient molitTradeClient;
     private final RawStore rawStore;
 
@@ -23,19 +20,19 @@ public class TradeCollectService {
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     /**
-     * 한 시군구의 한 계약월을 받아 원본으로 저장한다. 이미 있던 그 달의 원본은 새로 받은 것으로 바뀐다.
+     * 한 API 에서 한 시군구의 한 계약월을 받아 원본으로 저장한다. 이미 있던 그 달의 원본은 새로 받은 것으로 바뀐다.
      * API 호출은 트랜잭션 밖에서 하고, 저장만 트랜잭션으로 묶는다 (호출이 실패하면 기존 원본은 그대로다).
      *
      * @return 저장한 건수
      * @throws MolitDailyLimitExceededException 하루 호출 한도를 넘었을 때
      * @throws MolitApiException 그 밖의 호출 오류
      */
-    public int collect(String sigunguCode, String dealYearMonth) {
-        List<AptTradeItem> items = molitTradeClient.fetch(sigunguCode, dealYearMonth);
+    public int collect(TradeSource source, String sigunguCode, String dealYearMonth) {
+        List<TradeItem> items = molitTradeClient.fetch(source, sigunguCode, dealYearMonth);
         List<String> payloads = items.stream()
                 .map(jsonMapper::writeValueAsString)
                 .toList();
-        return rawStore.replace(SOURCE, requestKeyOf(sigunguCode, dealYearMonth), payloads);
+        return rawStore.replace(source.name(), requestKeyOf(sigunguCode, dealYearMonth), payloads);
     }
 
     /** 원본의 조회 조건. 예: 11680-202610 */

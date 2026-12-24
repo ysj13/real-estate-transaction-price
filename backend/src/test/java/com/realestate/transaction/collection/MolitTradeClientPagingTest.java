@@ -17,7 +17,7 @@ class MolitTradeClientPagingTest {
     void 한_쪽에_다_들어오면_한_번만_부른다() {
         List<Integer> calls = new ArrayList<>();
 
-        List<AptTradeItem> items = client.fetchAllPages(pageNo -> {
+        List<TradeItem> items = client.fetchAllPages(pageNo -> {
             calls.add(pageNo);
             return page(2, 2);
         });
@@ -30,7 +30,7 @@ class MolitTradeClientPagingTest {
     void 전체_건수만큼_모일_때까지_다음_쪽을_받는다() {
         List<Integer> calls = new ArrayList<>();
 
-        List<AptTradeItem> items = client.fetchAllPages(pageNo -> {
+        List<TradeItem> items = client.fetchAllPages(pageNo -> {
             calls.add(pageNo);
             return page(pageNo < 3 ? 2 : 1, 5);
         });

@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 실거래가 응답 항목(문자열)을 서비스 테이블에 넣을 값으로 바꾼다. DB 를 쓰지 않아 테스트하기 쉽다.
@@ -19,6 +21,22 @@ final class TradeItemConverter {
     private static final Set<String> PARCEL_LAND_CODES = Set.of("1", "2");
     /** 본번이 없을 때 자리만 채워 오는 값 */
     private static final String NO_MAIN_NUMBER = "0000";
+    /** 필지를 가리키는 지번: 본번, 본번-부번, 앞에 산이 붙은 것. 예: 144, 144-1, 산36-10 */
+    private static final Pattern JIBUN = Pattern.compile("(산)?\\s*(\\d{1,4})(?:-(\\d{1,4}))?");
+    private static final String LAND = "1";
+    private static final String MOUNTAIN = "2";
+
+    /** 법정동 이름으로 법정동 코드를 찾는 방법. 변환이 DB 를 모르게 하려고 밖에서 받는다. */
+    @FunctionalInterface
+    interface LegalDongCodeFinder {
+
+        /** 그 시군구에서 그 이름인 법정동의 코드 5자리. 없으면 null. */
+        String codeOf(String sigunguCode, String legalDongName);
+    }
+
+    /** 필지 번호의 뒤 9자리 재료: 필지 구분 1 + 본번 4 + 부번 4. */
+    private record Lot(String landCode, String mainNumber, String subNumber) {
+    }
 
     private TradeItemConverter() {
     }
@@ -51,14 +69,15 @@ final class TradeItemConverter {
 
     /**
      * @param requestedSigunguCode 수집할 때 요청한 시군구 코드. 항목에 sggCd 가 없을 때 필지 번호를 만드는 데 대신 쓴다.
+     * @param legalDongCodeFinder  항목에 법정동 코드가 없을 때 법정동 이름으로 코드를 찾는 방법
      */
-    static SaleRow toSaleRow(AptTradeItem item, String requestedSigunguCode) {
+    static SaleRow toSaleRow(TradeItem item, String requestedSigunguCode, LegalDongCodeFinder legalDongCodeFinder) {
         String canceledType = clean(item.cdealType());
         return new SaleRow(
-                pnuOf(item, requestedSigunguCode),
+                pnuOf(item, requestedSigunguCode, legalDongCodeFinder),
                 required(item.umdNm(), "umdNm", item),
                 clean(item.jibun()),
-                clean(item.aptNm()),
+                complexNameOf(item),
                 LocalDate.of(
                         Integer.parseInt(required(item.dealYear(), "dealYear", item)),
                         Integer.parseInt(required(item.dealMonth(), "dealMonth", item)),
@@ -77,7 +96,9 @@ final class TradeItemConverter {
 
     /**
      * 필지 번호 19자리: 시군구 5 + 법정동 5 + 필지 구분 1 + 본번 4 + 부번 4.
-     * 시군구는 항목의 sggCd 를 쓰고 없으면 요청한 코드를 쓴다. 필지 구분은 받은 그대로 넣는다.
+     * 시군구는 항목의 sggCd 를 쓰고 없으면 요청한 코드를 쓴다.
+     * 법정동 코드와 필지 구분·본번·부번은 항목이 주면 그 값을 쓰고, 주지 않는 API 면 법정동 이름과 지번에서 읽는다.
+     * 두 방법은 같은 필지 번호를 낸다 (둘 다 주는 아파트 원본 96만 건으로 확인).
      * 다음 경우에는 null 이다 (그 거래는 건물에 붙지 않는다).
      * <ul>
      *   <li>재료가 하나라도 없거나 다 붙인 것이 19자리가 아닐 때</li>
@@ -85,25 +106,58 @@ final class TradeItemConverter {
      *       건축물대장 쪽(RegisterSourceRows.pnuOf)과 같은 규칙이다.</li>
      * </ul>
      */
-    static String pnuOf(AptTradeItem item, String requestedSigunguCode) {
+    static String pnuOf(TradeItem item, String requestedSigunguCode, LegalDongCodeFinder legalDongCodeFinder) {
         String sigunguCode = orElse(clean(item.sggCd()), requestedSigunguCode);
-        String legalDongCode = clean(item.umdCd());
-        String landCode = clean(item.landCd());
-        String mainNumber = fourDigits(item.bonbun());
-        String subNumber = fourDigits(item.bubun());
-        if (sigunguCode == null || legalDongCode == null || landCode == null || mainNumber == null || subNumber == null) {
+        String legalDongCode = legalDongCodeOf(item, sigunguCode, legalDongCodeFinder);
+        Lot lot = lotOf(item);
+        if (sigunguCode == null || legalDongCode == null || lot == null) {
             return null;
         }
-        if (!PARCEL_LAND_CODES.contains(landCode) || mainNumber.equals(NO_MAIN_NUMBER)) {
+        if (!PARCEL_LAND_CODES.contains(lot.landCode()) || lot.mainNumber().equals(NO_MAIN_NUMBER)) {
             return null;
         }
-        String pnu = sigunguCode + legalDongCode + landCode + mainNumber + subNumber;
+        String pnu = sigunguCode + legalDongCode + lot.landCode() + lot.mainNumber() + lot.subNumber();
         return pnu.length() == 19 ? pnu : null;
     }
 
+    private static String legalDongCodeOf(TradeItem item, String sigunguCode, LegalDongCodeFinder legalDongCodeFinder) {
+        String code = clean(item.umdCd());
+        String name = clean(item.umdNm());
+        if (code != null || sigunguCode == null || name == null) {
+            return code;
+        }
+        return legalDongCodeFinder.codeOf(sigunguCode, name);
+    }
+
+    /** 필지 구분·본번·부번. 항목에 셋 다 없으면 지번에서 읽는다. 재료가 모자라거나 지번이 필지를 가리키지 않으면 null. */
+    private static Lot lotOf(TradeItem item) {
+        String landCode = clean(item.landCd());
+        String mainNumber = clean(item.bonbun());
+        String subNumber = clean(item.bubun());
+        if (landCode == null && mainNumber == null && subNumber == null) {
+            return lotOfJibun(clean(item.jibun()));
+        }
+        String main = fourDigits(mainNumber);
+        String sub = fourDigits(subNumber);
+        return landCode == null || main == null || sub == null ? null : new Lot(landCode, main, sub);
+    }
+
+    private static Lot lotOfJibun(String jibun) {
+        Matcher matcher = jibun == null ? null : JIBUN.matcher(jibun);
+        if (matcher == null || !matcher.matches()) {
+            return null;
+        }
+        String subNumber = matcher.group(3) == null ? "0" : matcher.group(3);
+        return new Lot(matcher.group(1) == null ? LAND : MOUNTAIN, fourDigits(matcher.group(2)), fourDigits(subNumber));
+    }
+
+    /** 단지명. API 마다 필드 이름이 다르고 한 항목에는 하나만 온다. */
+    private static String complexNameOf(TradeItem item) {
+        return orElse(clean(item.aptNm()), clean(item.offiNm()));
+    }
+
     /** 본번·부번을 앞을 0 으로 채운 네 자리로 맞춘다. 비었거나 숫자가 아니면 null. */
-    private static String fourDigits(String value) {
-        String cleaned = clean(value);
+    private static String fourDigits(String cleaned) {
         if (cleaned == null || !cleaned.matches("\\d{1,9}")) {
             return null;
         }
@@ -118,11 +172,11 @@ final class TradeItemConverter {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private static String required(String value, String fieldName, AptTradeItem item) {
+    private static String required(String value, String fieldName, TradeItem item) {
         String cleaned = clean(value);
         if (cleaned == null) {
-            throw new IllegalArgumentException("필수 값 " + fieldName + " 이 없습니다: aptSeq=" + item.aptSeq()
-                    + ", aptNm=" + item.aptNm() + ", 계약일=" + item.dealYear() + "-" + item.dealMonth() + "-" + item.dealDay());
+            throw new IllegalArgumentException("필수 값 " + fieldName + " 이 없습니다: 단지명=" + complexNameOf(item)
+                    + ", 지번=" + item.jibun() + ", 계약일=" + item.dealYear() + "-" + item.dealMonth() + "-" + item.dealDay());
         }
         return cleaned;
     }

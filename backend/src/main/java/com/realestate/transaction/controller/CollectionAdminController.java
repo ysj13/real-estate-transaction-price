@@ -3,16 +3,19 @@ package com.realestate.transaction.controller;
 import com.realestate.transaction.collection.CollectionJobStore.FailedJob;
 import com.realestate.transaction.collection.CollectionRunner;
 import com.realestate.transaction.collection.TradeReapplyRunner;
+import com.realestate.transaction.domain.HousingType;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 수집을 수동으로 실행하는 관리용 API.
@@ -35,18 +38,28 @@ public class CollectionAdminController {
     public record RetryResponse(int retried) {
     }
 
-    public record StatusResponse(boolean running, String lastStopReason, Map<String, Integer> jobCounts,
+    public record StatusResponse(boolean running, String lastStopReason,
+                                 Map<String, Map<String, Integer>> jobCounts,
                                  List<FailedJob> failedJobs) {
     }
 
     public record ReapplyStatusResponse(boolean running, TradeReapplyRunner.Progress progress) {
     }
 
-    /** 계약월 범위(양 끝 포함)의 작업을 대기로 만든다. 예: POST /api/admin/collection/jobs?from=202201&to=202612 */
+    /**
+     * 한 주거 형태의 계약월 범위(양 끝 포함) 작업을 대기로 만든다.
+     * 예: POST /api/admin/collection/jobs?housingType=OFFI&from=202201&to=202612
+     * 거래를 받지 않는 주거 형태이거나 시작 월이 끝 월보다 늦으면 400.
+     */
     @PostMapping("/jobs")
-    public EnqueueResponse enqueue(@RequestParam @DateTimeFormat(pattern = "yyyyMM") YearMonth from,
+    public EnqueueResponse enqueue(@RequestParam HousingType housingType,
+                                   @RequestParam @DateTimeFormat(pattern = "yyyyMM") YearMonth from,
                                    @RequestParam @DateTimeFormat(pattern = "yyyyMM") YearMonth to) {
-        return new EnqueueResponse(collectionRunner.enqueue(from, to));
+        try {
+            return new EnqueueResponse(collectionRunner.enqueue(housingType, from, to));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     /** 대기 작업 실행을 시작한다. 이미 돌고 있으면 started 가 false 다. */

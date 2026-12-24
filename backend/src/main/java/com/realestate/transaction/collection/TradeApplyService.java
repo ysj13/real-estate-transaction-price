@@ -1,7 +1,6 @@
 package com.realestate.transaction.collection;
 
 import com.realestate.transaction.collection.TradeItemConverter.SaleRow;
-import com.realestate.transaction.domain.HousingType;
 import java.sql.Date;
 import java.sql.Types;
 import java.time.LocalDate;
@@ -34,7 +33,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class TradeApplyService {
 
-    private static final String HOUSING_TYPE = HousingType.APT.name();
     private static final DateTimeFormatter YEAR_MONTH = DateTimeFormatter.ofPattern("yyyyMM");
     private static final int BATCH_SIZE = 500;
 
@@ -53,26 +51,30 @@ public class TradeApplyService {
     }
 
     /**
-     * 한 시군구의 한 계약월 원본을 거래 테이블에 반영한다. 여러 번 실행해도 결과가 같다.
+     * 한 API 에서 받은 한 시군구의 한 계약월 원본을 거래 테이블에 반영한다. 거래의 주거 형태는 그 API 의 것이다. 여러 번 실행해도 결과가 같다.
      * 원본이 0건이면 그 달의 거래를 모두 지운다 (실제로 거래가 없는 달).
      *
+     * @param source        원본을 받은 API
      * @param sigunguCode   수집할 때 요청한 시군구 코드. sale_transaction.sigungu_code 에 넣는다
      * @param dealYearMonth 계약년월 (YYYYMM)
      * @throws IllegalStateException 원본에 그 계약월이 아닌 거래가 있을 때 (그 달을 지우고 다시 넣는 기준이 깨진다)
      */
     @Transactional
-    public ApplyResult apply(String sigunguCode, String dealYearMonth) {
+    public ApplyResult apply(TradeSource source, String sigunguCode, String dealYearMonth) {
         YearMonth month = YearMonth.parse(dealYearMonth, YEAR_MONTH);
         LocalDate monthStart = month.atDay(1);
         LocalDate nextMonthStart = month.plusMonths(1).atDay(1);
 
         String requestKey = TradeCollectService.requestKeyOf(sigunguCode, dealYearMonth);
-        lockBatch(requestKey);
-        List<String> payloads = rawStore.findPayloads(TradeCollectService.SOURCE, requestKey);
+        String housingType = source.housingType().name();
+        lockBatch(requestKey + "-" + housingType);
+        List<String> payloads = rawStore.findPayloads(source.name(), requestKey);
+        LegalDongCodes legalDongCodes = new LegalDongCodes(jdbcTemplate);
         List<SaleRow> sales = new ArrayList<>(payloads.size());
         Set<String> pnus = new HashSet<>();
         for (String payload : payloads) {
-            SaleRow sale = TradeItemConverter.toSaleRow(jsonMapper.readValue(payload, AptTradeItem.class), sigunguCode);
+            SaleRow sale = TradeItemConverter.toSaleRow(
+                    jsonMapper.readValue(payload, TradeItem.class), sigunguCode, legalDongCodes::codeOf);
             if (sale.dealDate().isBefore(monthStart) || !sale.dealDate().isBefore(nextMonthStart)) {
                 throw new IllegalStateException("원본에 요청한 계약월이 아닌 거래가 있습니다: " + sigunguCode + " "
                         + dealYearMonth + ", 계약일=" + sale.dealDate() + ", 단지명=" + sale.complexName());
@@ -83,12 +85,12 @@ public class TradeApplyService {
             }
         }
 
-        Map<String, Long> buildingIds = findBuildingIds(pnus);
+        Map<String, Long> buildingIds = findBuildingIds(housingType, pnus);
         jdbcTemplate.update("""
                 delete from sale_transaction
                 where sigungu_code = ? and housing_type = ? and deal_date >= ? and deal_date < ?
-                """, sigunguCode, HOUSING_TYPE, Date.valueOf(monthStart), Date.valueOf(nextMonthStart));
-        insertSales(sigunguCode, sales, buildingIds);
+                """, sigunguCode, housingType, Date.valueOf(monthStart), Date.valueOf(nextMonthStart));
+        insertSales(housingType, sigunguCode, sales, buildingIds);
 
         int linkedCount = (int) sales.stream().filter(sale -> buildingIds.containsKey(sale.pnu())).count();
         return new ApplyResult(sales.size(), linkedCount);
@@ -99,13 +101,12 @@ public class TradeApplyService {
      * 잠금은 이 트랜잭션이 끝나면 저절로 풀린다. 원본을 읽기 전에 잡으므로, 뒤에 온 쪽은 앞 트랜잭션이 커밋한 뒤의
      * 원본과 거래를 보고 지우고 다시 넣는다 (문장마다 그때까지 커밋된 것을 보는 기본 격리 수준 read committed 기준).
      */
-    private void lockBatch(String requestKey) {
-        String lockKey = requestKey + "-" + HOUSING_TYPE;
+    private void lockBatch(String lockKey) {
         jdbcTemplate.query("select pg_advisory_xact_lock(hashtext(?))", rs -> { }, lockKey);
     }
 
     /** 필지 번호 → 그 필지에 있는 이 주거 형태의 건물. 건물이 없는 필지는 결과에 없다. */
-    private Map<String, Long> findBuildingIds(Set<String> pnus) {
+    private Map<String, Long> findBuildingIds(String housingType, Set<String> pnus) {
         Map<String, Long> found = new HashMap<>();
         if (pnus.isEmpty()) {
             return found;
@@ -113,7 +114,7 @@ public class TradeApplyService {
         jdbcTemplate.query(
                 "select pnu, building_id from building_parcel where housing_type = ? and pnu = any(?)",
                 ps -> {
-                    ps.setString(1, HOUSING_TYPE);
+                    ps.setString(1, housingType);
                     ps.setArray(2, ps.getConnection().createArrayOf("varchar", pnus.toArray()));
                 },
                 rs -> {
@@ -122,7 +123,7 @@ public class TradeApplyService {
         return found;
     }
 
-    private void insertSales(String sigunguCode, List<SaleRow> sales, Map<String, Long> buildingIds) {
+    private void insertSales(String housingType, String sigunguCode, List<SaleRow> sales, Map<String, Long> buildingIds) {
         jdbcTemplate.batchUpdate("""
                 insert into sale_transaction (building_id, housing_type, sigungu_code, legal_dong_name, jibun,
                                               complex_name, deal_date, deal_amount, exclusive_area,
@@ -131,7 +132,7 @@ public class TradeApplyService {
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, sales, BATCH_SIZE, (ps, sale) -> {
             ps.setObject(1, buildingIds.get(sale.pnu()), Types.BIGINT);
-            ps.setString(2, HOUSING_TYPE);
+            ps.setString(2, housingType);
             ps.setString(3, sigunguCode);
             ps.setString(4, sale.legalDongName());
             ps.setString(5, sale.jibun());

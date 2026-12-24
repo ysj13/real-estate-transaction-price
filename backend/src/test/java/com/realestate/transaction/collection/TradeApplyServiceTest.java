@@ -25,6 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 class TradeApplyServiceTest {
 
     private static final String SIGUNGU_CODE = "00000";
+    private static final TradeSource SOURCE = TradeSource.MOLIT_APARTMENT_TRADE;
+    private static final TradeSource OFFICETEL_SOURCE = TradeSource.MOLIT_OFFICETEL_TRADE;
     private static final String DEAL_YEAR_MONTH = "202610";
     private static final String PREVIOUS_YEAR_MONTH = "202609";
     private static final String APARTMENT = HousingType.APT.name();
@@ -48,7 +50,7 @@ class TradeApplyServiceTest {
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
         saveRaw(DEAL_YEAR_MONTH, testItems());
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(2, 1));
         Map<String, Object> row = jdbcTemplate.queryForMap("""
@@ -78,7 +80,7 @@ class TradeApplyServiceTest {
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
         saveRaw(DEAL_YEAR_MONTH, testItems());
 
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(countOf("sale_transaction where building_id = " + buildingId)).isEqualTo(1);
     }
@@ -87,7 +89,7 @@ class TradeApplyServiceTest {
     void 필지가_없으면_건물_없이_넣는다() {
         saveRaw(DEAL_YEAR_MONTH, testItems());
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(2, 0));
         assertThat(countOf("sale_transaction where sigungu_code = '00000' and building_id is null")).isEqualTo(2);
@@ -100,10 +102,45 @@ class TradeApplyServiceTest {
         insertParcel(FIRST_PNU, officetel, buildingId);
         saveRaw(DEAL_YEAR_MONTH, testItems());
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result.linkedCount()).isZero();
         assertThat(countOf("sale_transaction where building_id = " + buildingId)).isZero();
+    }
+
+    @Test
+    void 오피스텔_거래는_법정동_이름과_지번으로_오피스텔_건물에_붙는다() {
+        String officetel = HousingType.OFFI.name();
+        // 삼성동 144-1. 법정동 이름은 건물에 있는 이름으로 찾는다
+        String pnu = "0000010500101440001";
+        long buildingId = insertBuilding(officetel, pnu, "삼성동");
+        insertParcel(pnu, officetel, buildingId);
+        long apartmentId = insertBuilding(APARTMENT, pnu, "삼성동");
+        insertParcel(pnu, APARTMENT, apartmentId);
+        rawStore.replace(OFFICETEL_SOURCE.name(), TradeCollectService.requestKeyOf(SIGUNGU_CODE, "202611"),
+                officetelItems().stream().map(jsonMapper::writeValueAsString).toList());
+
+        ApplyResult result = tradeApplyService.apply(OFFICETEL_SOURCE, SIGUNGU_CODE, "202611");
+
+        assertThat(result).isEqualTo(new ApplyResult(2, 1));
+        assertThat(jdbcTemplate.queryForMap(
+                "select housing_type, complex_name, jibun from sale_transaction where building_id = ?", buildingId))
+                .containsEntry("housing_type", "OFFI")
+                .containsEntry("complex_name", "삼성동 현대위버포레 오피스텔")
+                .containsEntry("jibun", "144-1");
+        assertThat(countOf("sale_transaction where building_id = " + apartmentId)).isZero();
+        assertThat(countOf("sale_transaction where sigungu_code = '00000' and housing_type = 'OFFI' and building_id is null"))
+                .isEqualTo(1); // 역삼동은 건물에 없는 법정동이라 붙지 않는다
+    }
+
+    @Test
+    void 한_API_를_반영해도_같은_시군구_같은_달의_다른_주거_형태_거래는_그대로다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        tradeApplyService.apply(OFFICETEL_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(countOf("sale_transaction where sigungu_code = '00000' and housing_type = 'APT'")).isEqualTo(2);
     }
 
     @Test
@@ -112,7 +149,7 @@ class TradeApplyServiceTest {
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
         saveRaw(DEAL_YEAR_MONTH, List.of(with(testItems().getFirst(), Map.of("bonbun", " "))));
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(1, 0));
         assertThat(countOf("sale_transaction where sigungu_code = '00000' and building_id is null")).isEqualTo(1);
@@ -126,7 +163,7 @@ class TradeApplyServiceTest {
         saveRaw(DEAL_YEAR_MONTH, List.of(
                 with(testItems().getFirst(), Map.of("landCd", "3", "bonbun", "0000", "bubun", "0000"))));
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(1, 0));
         assertThat(countOf("sale_transaction where building_id = " + buildingId)).isZero();
@@ -135,9 +172,9 @@ class TradeApplyServiceTest {
     @Test
     void 같은_달을_다시_반영하면_지우고_다시_넣어서_건수가_늘지_않는다() {
         saveRaw(DEAL_YEAR_MONTH, testItems());
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result.saleCount()).isEqualTo(2);
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
@@ -146,11 +183,11 @@ class TradeApplyServiceTest {
     @Test
     void 건물이_새로_생긴_뒤에_다시_반영하면_그_건물에_붙는다() {
         saveRaw(DEAL_YEAR_MONTH, testItems());
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
         long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
 
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(2, 1));
         assertThat(countOf("sale_transaction where building_id = " + buildingId)).isEqualTo(1);
@@ -160,10 +197,10 @@ class TradeApplyServiceTest {
     @Test
     void 원본이_0건이면_그_달의_거래를_모두_지운다() {
         saveRaw(DEAL_YEAR_MONTH, testItems());
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         saveRaw(DEAL_YEAR_MONTH, List.of());
-        ApplyResult result = tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(result).isEqualTo(new ApplyResult(0, 0));
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isZero();
@@ -172,23 +209,23 @@ class TradeApplyServiceTest {
     @Test
     void 다른_달의_거래는_건드리지_않는다() {
         // 9월 말일과 10월 첫날·말일의 거래. 달의 경계에서 옆 달 것을 지우지 않는지 본다
-        AptTradeItem item = testItems().getFirst();
+        TradeItem item = testItems().getFirst();
         saveRaw(PREVIOUS_YEAR_MONTH, List.of(with(item, Map.of("dealMonth", "9", "dealDay", "30"))));
         saveRaw(DEAL_YEAR_MONTH, List.of(with(item, Map.of("dealDay", "1")), with(item, Map.of("dealDay", "31"))));
-        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(3);
 
         saveRaw(DEAL_YEAR_MONTH, List.of());
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(jdbcTemplate.queryForList(
                 "select deal_date::text from sale_transaction where sigungu_code = '00000'", String.class))
                 .containsExactly("2026-09-30");
 
         saveRaw(DEAL_YEAR_MONTH, List.of(with(item, Map.of("dealDay", "1"))));
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
 
         assertThat(jdbcTemplate.queryForList(
                 "select deal_date::text from sale_transaction where sigungu_code = '00000' order by deal_date",
@@ -199,11 +236,11 @@ class TradeApplyServiceTest {
     @Test
     void 원본에_요청한_계약월이_아닌_거래가_있으면_예외를_던지고_아무것도_바꾸지_않는다() {
         saveRaw(DEAL_YEAR_MONTH, testItems());
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         saveRaw(DEAL_YEAR_MONTH, List.of(with(testItems().getFirst(), Map.of("dealMonth", "9"))));
 
-        assertThatThrownBy(() -> tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH))
+        assertThatThrownBy(() -> tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("계약월");
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
@@ -213,11 +250,11 @@ class TradeApplyServiceTest {
     void 반영하면_트랜잭션이_끝날_때까지_묶음마다_잠금을_하나씩_잡고_있다() {
         long before = heldAdvisoryLocks();
 
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-        tradeApplyService.apply(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
         assertThat(heldAdvisoryLocks()).isEqualTo(before + 1);
 
-        tradeApplyService.apply(SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
         assertThat(heldAdvisoryLocks()).isEqualTo(before + 2);
     }
 
@@ -228,11 +265,15 @@ class TradeApplyServiceTest {
 
     /** 건물 한 줄을 넣는다. 꼭 있어야 하는 칸만 채운다. */
     private long insertBuilding(String housingType, String pnu) {
+        return insertBuilding(housingType, pnu, "테스트동");
+    }
+
+    private long insertBuilding(String housingType, String pnu, String legalDongName) {
         return jdbcTemplate.queryForObject("""
                 insert into building (housing_type, pnu, sigungu_code, legal_dong_code, legal_dong_name)
-                values (?, ?, ?, ?, '테스트동')
+                values (?, ?, ?, ?, ?)
                 returning id
-                """, Long.class, housingType, pnu, SIGUNGU_CODE, pnu.substring(5, 10));
+                """, Long.class, housingType, pnu, SIGUNGU_CODE, pnu.substring(5, 10), legalDongName);
     }
 
     private void insertParcel(String pnu, String housingType, long buildingId) {
@@ -240,15 +281,24 @@ class TradeApplyServiceTest {
                 pnu, housingType, buildingId);
     }
 
-    private void saveRaw(String dealYearMonth, List<AptTradeItem> items) {
-        rawStore.replace(TradeCollectService.SOURCE, TradeCollectService.requestKeyOf(SIGUNGU_CODE, dealYearMonth),
+    private void saveRaw(String dealYearMonth, List<TradeItem> items) {
+        rawStore.replace(SOURCE.name(), TradeCollectService.requestKeyOf(SIGUNGU_CODE, dealYearMonth),
                 items.stream().map(jsonMapper::writeValueAsString).toList());
     }
 
     /** 실제 응답 두 건(2026년 10월)의 시군구 코드만 테스트용(00000)으로 바꾼다. 필지 번호가 00000 으로 시작하게 된다. */
-    private List<AptTradeItem> testItems() {
-        try (InputStream in = getClass().getResourceAsStream("/molit/apt-trade-two-items.xml")) {
-            return new AptTradeResponseParser().parsePage(in.readAllBytes()).items().stream()
+    private List<TradeItem> testItems() {
+        return itemsOf("apt-trade-two-items.xml");
+    }
+
+    /** 실제 오피스텔 응답 두 건(2026년 11월, 삼성동 144-1 과 역삼동 702-10). */
+    private List<TradeItem> officetelItems() {
+        return itemsOf("offi-trade-two-items.xml");
+    }
+
+    private List<TradeItem> itemsOf(String name) {
+        try (InputStream in = getClass().getResourceAsStream("/molit/" + name)) {
+            return new TradeResponseParser().parsePage(in.readAllBytes()).items().stream()
                     .map(item -> with(item, Map.of("sggCd", SIGUNGU_CODE)))
                     .toList();
         } catch (IOException e) {
@@ -258,10 +308,10 @@ class TradeApplyServiceTest {
 
     /** 항목의 일부 필드만 바꾼 복사본. */
     @SuppressWarnings("unchecked")
-    private AptTradeItem with(AptTradeItem item, Map<String, String> changes) {
+    private TradeItem with(TradeItem item, Map<String, String> changes) {
         Map<String, Object> fields = jsonMapper.convertValue(item, Map.class);
         fields.putAll(changes);
-        return jsonMapper.convertValue(fields, AptTradeItem.class);
+        return jsonMapper.convertValue(fields, TradeItem.class);
     }
 
     private long countOf(String tableAndCondition) {

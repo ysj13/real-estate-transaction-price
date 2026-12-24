@@ -8,7 +8,7 @@ import tools.jackson.dataformat.xml.annotation.JacksonXmlProperty;
  * 실거래가 API 응답 전체. XML 구조 그대로다.
  * {@code <response><header>...</header><body><items><item>...</item></items>...</body></response>}
  */
-public record AptTradeResponse(Header header, Body body) {
+public record TradeResponse(Header header, Body body) {
 
     /** resultCode 000 이 성공. */
     public record Header(String resultCode, String resultMsg) {
@@ -22,12 +22,12 @@ public record AptTradeResponse(Header header, Body body) {
     public record Items(
             @JacksonXmlElementWrapper(useWrapping = false)
             @JacksonXmlProperty(localName = "item")
-            List<AptTradeItem> item
+            List<TradeItem> item
     ) {
     }
 
     /** 항목 목록. 없으면 빈 목록. */
-    public List<AptTradeItem> itemList() {
+    public List<TradeItem> itemList() {
         if (body == null || body.items() == null || body.items().item() == null) {
             return List.of();
         }

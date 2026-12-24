@@ -22,6 +22,7 @@ class TradeCollectServiceTest {
     private static final String SIGUNGU_CODE = "00000";
     private static final String DEAL_YEAR_MONTH = "202610";
     private static final String REQUEST_KEY = "00000-202610";
+    private static final TradeSource SOURCE = TradeSource.MOLIT_APARTMENT_TRADE;
 
     @Autowired
     private TradeCollectService tradeCollectService;
@@ -34,12 +35,12 @@ class TradeCollectServiceTest {
 
     @Test
     void 받은_항목을_필드_이름과_값_그대로_원본에_넣는다() {
-        given(molitTradeClient.fetch(SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
+        given(molitTradeClient.fetch(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
 
-        int count = tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        int count = tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
         assertThat(count).isEqualTo(2);
-        List<String> payloads = rawStore.findPayloads(TradeCollectService.SOURCE, REQUEST_KEY);
+        List<String> payloads = rawStore.findPayloads(SOURCE.name(), REQUEST_KEY);
         assertThat(payloads).hasSize(2);
         assertThat(payloads.getFirst())
                 .contains("\"aptSeq\": \"11680-456\"")
@@ -50,39 +51,39 @@ class TradeCollectServiceTest {
 
     @Test
     void 명세에_없던_필드도_원본에_남는다() {
-        given(molitTradeClient.fetch(SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-new-field.xml"));
+        given(molitTradeClient.fetch(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-new-field.xml"));
 
-        tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(rawStore.findPayloads(TradeCollectService.SOURCE, REQUEST_KEY))
+        assertThat(rawStore.findPayloads(SOURCE.name(), REQUEST_KEY))
                 .singleElement().asString().contains("\"newField\": \"새 값\"");
     }
 
     @Test
     void 같은_달을_두_번_수집해도_행_수가_같다() {
-        given(molitTradeClient.fetch(SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
+        given(molitTradeClient.fetch(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
 
-        tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-        tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(rawStore.findPayloads(TradeCollectService.SOURCE, REQUEST_KEY)).hasSize(2);
+        assertThat(rawStore.findPayloads(SOURCE.name(), REQUEST_KEY)).hasSize(2);
     }
 
     @Test
     void 호출이_실패하면_기존_원본은_그대로_남는다() {
-        given(molitTradeClient.fetch(SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
-        tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH);
-        given(molitTradeClient.fetch(SIGUNGU_CODE, DEAL_YEAR_MONTH))
+        given(molitTradeClient.fetch(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH)).willReturn(items("apt-trade-two-items.xml"));
+        tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        given(molitTradeClient.fetch(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH))
                 .willThrow(new MolitDailyLimitExceededException("서비스 요청제한횟수 초과에러"));
 
-        assertThatThrownBy(() -> tradeCollectService.collect(SIGUNGU_CODE, DEAL_YEAR_MONTH))
+        assertThatThrownBy(() -> tradeCollectService.collect(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH))
                 .isInstanceOf(MolitDailyLimitExceededException.class);
-        assertThat(rawStore.findPayloads(TradeCollectService.SOURCE, REQUEST_KEY)).hasSize(2);
+        assertThat(rawStore.findPayloads(SOURCE.name(), REQUEST_KEY)).hasSize(2);
     }
 
-    private List<AptTradeItem> items(String name) {
+    private List<TradeItem> items(String name) {
         try (InputStream in = getClass().getResourceAsStream("/molit/" + name)) {
-            return new AptTradeResponseParser().parsePage(in.readAllBytes()).items();
+            return new TradeResponseParser().parsePage(in.readAllBytes()).items();
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }

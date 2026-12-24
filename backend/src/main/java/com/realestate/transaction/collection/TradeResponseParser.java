@@ -11,7 +11,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
  * - 정상 경로: {@code <response>} (header 의 resultCode 로 성공 여부를 본다)
  * - 공공데이터포털 관문에서 막힌 경우: {@code <OpenAPI_ServiceResponse>} (키 오류, 호출 한도 초과 등)
  */
-class AptTradeResponseParser {
+class TradeResponseParser {
 
     private static final String SUCCESS_CODE = "000";
     private static final String GATEWAY_ERROR_ROOT = "OpenAPI_ServiceResponse";
@@ -19,7 +19,7 @@ class AptTradeResponseParser {
     private final XmlMapper xmlMapper = XmlMapper.builder().build();
 
     /** 응답 한 쪽. totalCount 는 조건에 맞는 전체 건수라 items 보다 클 수 있다. */
-    record Page(List<AptTradeItem> items, int totalCount) {
+    record Page(List<TradeItem> items, int totalCount) {
     }
 
     /**
@@ -34,7 +34,7 @@ class AptTradeResponseParser {
             throw toException(error.cmmMsgHeader().returnReasonCode(), error.cmmMsgHeader().returnAuthMsg());
         }
 
-        AptTradeResponse response = read(xml, AptTradeResponse.class);
+        TradeResponse response = read(xml, TradeResponse.class);
         if (response.header() == null) {
             throw new MolitApiException(null, "응답에 header 가 없습니다");
         }

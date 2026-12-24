@@ -9,21 +9,34 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** 저장해 둔 실제 응답(src/test/resources/molit)으로 파싱을 확인한다. API 를 부르지 않는다. */
-class AptTradeResponseParserTest {
+class TradeResponseParserTest {
 
-    private final AptTradeResponseParser parser = new AptTradeResponseParser();
+    private final TradeResponseParser parser = new TradeResponseParser();
 
     @Test
     void 항목을_받은_문자열_그대로_읽는다() {
-        List<AptTradeItem> items = parser.parsePage(load("apt-trade-two-items.xml")).items();
+        List<TradeItem> items = parser.parsePage(load("apt-trade-two-items.xml")).items();
 
         assertThat(items).hasSize(2);
-        AptTradeItem first = items.getFirst();
+        TradeItem first = items.getFirst();
         assertThat(first.aptNm()).isEqualTo("압구정화이트빌");
         assertThat(first.aptSeq()).isEqualTo("11680-456");
         assertThat(first.sggCd()).isEqualTo("11680");
         assertThat(first.dealAmount()).isEqualTo("60,000"); // 쉼표를 지우지 않는다
         assertThat(first.aptDong()).isEqualTo(" ");          // 빈 값은 공백 한 칸 그대로
+    }
+
+    @Test
+    void 오피스텔_응답은_단지명을_offiNm_으로_주고_법정동_코드와_본번_부번은_주지_않는다() {
+        TradeItem first = parser.parsePage(load("offi-trade-two-items.xml")).items().getFirst();
+
+        assertThat(first.offiNm()).isEqualTo("삼성동 현대위버포레 오피스텔");
+        assertThat(first.sggNm()).isEqualTo("강남구");
+        assertThat(first.jibun()).isEqualTo("144-1");
+        assertThat(first.aptNm()).isNull();
+        assertThat(first.umdCd()).isNull();
+        assertThat(first.bonbun()).isNull();
+        assertThat(first.unknownFields()).isNullOrEmpty();
     }
 
     @Test
@@ -33,7 +46,7 @@ class AptTradeResponseParserTest {
 
     @Test
     void 명세에_없던_필드는_따로_담아_둔다() {
-        AptTradeItem item = parser.parsePage(load("apt-trade-new-field.xml")).items().getFirst();
+        TradeItem item = parser.parsePage(load("apt-trade-new-field.xml")).items().getFirst();
 
         assertThat(item.umdNm()).isNotBlank();
         assertThat(item.unknownFields()).containsEntry("newField", "새 값");
@@ -46,7 +59,7 @@ class AptTradeResponseParserTest {
 
     @Test
     void 한_쪽만_온_응답은_전체_건수를_따로_알려_준다() {
-        AptTradeResponseParser.Page page = parser.parsePage(load("apt-trade-partial.xml"));
+        TradeResponseParser.Page page = parser.parsePage(load("apt-trade-partial.xml"));
 
         assertThat(page.items()).hasSize(2);
         assertThat(page.totalCount()).isEqualTo(180);
