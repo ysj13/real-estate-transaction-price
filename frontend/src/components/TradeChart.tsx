@@ -35,7 +35,7 @@ function monthsFor(count: number, firstYearMonth: string | undefined): string[] 
 
 /**
  * 한 전용면적의 실거래가 그래프.
- * 위는 시세(월 평균 곡선 + 개별 거래 점 + 최고·최저), 아래는 월별 거래량 막대. 해제된 거래는 뺀다.
+ * 위는 시세(월 평균 곡선 + 개별 거래 점), 아래는 월별 거래량 막대. 해제된 거래는 뺀다.
  */
 export function TradeChart({ trades }: { trades: Trade[] }) {
   const [period, setPeriod] = useState(36)
@@ -103,14 +103,6 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
       dots: ok.map((t) => ({ id: t.id, x: tradeX(t), y: y(t.dealAmount) })),
       bars: counts.map((count, i) => ({ x: x(i) - barWidth / 2, h: (count / maxCount) * (VOLUME_BASE - VOLUME_TOP) })),
       barWidth,
-      high: (() => {
-        const t = ok.find((v) => v.dealAmount === max)!
-        return { x: tradeX(t), y: y(max) }
-      })(),
-      low: (() => {
-        const t = ok.find((v) => v.dealAmount === min)!
-        return { x: tradeX(t), y: y(min) }
-      })(),
       xs: months.map((_, i) => x(i)),
       ys: avgs.map((v) => (v === null ? null : y(v))),
       xLabels,
@@ -124,7 +116,6 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
     setHover(Math.max(0, Math.min(chart.months.length - 1, Math.floor((px - LEFT) / chart.slot))))
   }
   const i = chart && hover !== null && hover < chart.months.length ? hover : null
-  const labelX = (v: number) => Math.max(LEFT + 12, Math.min(W - 12, v))
 
   return (
     <>
@@ -176,14 +167,6 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
             ))}
             <path d={chart.path} fill="none" style={{ stroke: ACCENT }} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
             {chart.onlyPoint && <circle cx={chart.onlyPoint[0]} cy={chart.onlyPoint[1]} r={3} style={{ fill: ACCENT }} />}
-            <circle cx={chart.high.x} cy={chart.high.y} r={4} fill="#dc2626" stroke="#fff" strokeWidth={1.5} />
-            <text x={labelX(chart.high.x)} y={chart.high.y - 8} fontSize={11} fill="#dc2626" textAnchor="middle">
-              최고
-            </text>
-            <circle cx={chart.low.x} cy={chart.low.y} r={4} fill="#2563eb" stroke="#fff" strokeWidth={1.5} />
-            <text x={labelX(chart.low.x)} y={chart.low.y + 15} fontSize={11} fill="#2563eb" textAnchor="middle">
-              최저
-            </text>
             {i !== null && chart.ys[i] !== null && (
               <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} style={{ fill: ACCENT }} stroke="#fff" strokeWidth={2} />
             )}
