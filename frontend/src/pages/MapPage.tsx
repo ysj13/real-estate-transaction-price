@@ -162,7 +162,7 @@ export function MapPage() {
 
   /** 마우스를 올려 둔 건물과 그 조각(단지 마커 또는 묶음 목록의 줄). 거리뷰 카드를 띄운다 */
   const [hovered, setHovered] = useState<StreetCardTarget | null>(null)
-  /** 고른 단지의 마커 조각. 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
+  /** 고른 단지의 마커 조각 (묶여 있으면 그 묶음의 조각). 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
   const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
   const hoverTimer = useRef(0)
 
@@ -334,7 +334,11 @@ export function MapPage() {
       window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
     })
     overlaysRef.current = next
-    setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"]`))
+    setSelectedEl(
+      selectedId == null
+        ? null
+        : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"], .ov:not(.out) > .mk[data-members~="${selectedId}"]`),
+    )
 
     // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
     function drawBuildings() {
@@ -357,7 +361,8 @@ export function MapPage() {
           return
         }
         // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
-        const html = `<div class="mk ${st ? '' : 'none'}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
+        // data-members 로 고른 단지가 든 묶음을 찾는다. 고른 단지의 거리뷰 카드를 그 묶음 위에 띄운다
+        const html = `<div class="mk ${st ? '' : 'none'}" data-members="${members.map((x) => x.marker.id).join(' ')}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
         put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
         if (openBundle !== m.id) return
 
