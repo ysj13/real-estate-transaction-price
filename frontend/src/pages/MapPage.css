@@ -3,7 +3,7 @@
 .map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#2563eb; --accent-soft:#e8f0fe; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
 .map-screen button { font: inherit; color: inherit; cursor: pointer; }
-.map-screen .mp-map { position: absolute; inset: 0; }
+.map-screen .mp-map { width: 100%; height: 100%; } /* 네이버 지도가 이 칸의 position 을 relative 로 바꾸므로 크기로 채운다 */
 .map-screen .top { position: absolute; top: 24px; left: 24px; z-index: 1002; display: flex; gap: 10px; align-items: flex-start; }
 .map-screen .card { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); }
 .map-screen .search { width: 368px; }

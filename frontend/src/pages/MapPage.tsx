@@ -7,7 +7,7 @@ import { BuildingPanel } from '../components/BuildingPanel'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
 import { buildingLabel, dongAndJibun, wonShort } from '../format'
-import { loadKakaoMaps } from '../kakaoLoader'
+import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { bundleByDistance, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
@@ -15,13 +15,14 @@ import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
 const START_CENTER = { lat: 37.4975, lng: 127.06 }
-// 카카오맵 배율(level)은 숫자가 작을수록 확대다 (1 이 가장 확대).
-// 3 이하는 단지, 4~7 은 법정동, 8~10 은 시군구, 11 이상은 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
-const DONG_LEVEL = 4
-const SIGUNGU_LEVEL = 8
-const SIDO_LEVEL = 11
+// 네이버 지도 배율(zoom)은 숫자가 클수록 확대다. GL 방식 지도 기준이다 (같은 숫자에서 일반 방식보다 두 배 크게 그린다).
+// GL 방식은 배율이 소수로도 멈추므로(휠 한 칸에 0.15 쯤) 경계를 정수 사이에 둔다.
+// 15.5 이상은 단지, 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
+const BUILDING_ZOOM = 15.5
+const DONG_ZOOM = 11.5
+const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
-const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: SIGUNGU_LEVEL + 1, SIGUNGU: DONG_LEVEL + 1, DONG: DONG_LEVEL - 1 }
+const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 14, DONG: 16 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
 /** 묶음 기준 거리는 마커 폭의 이 비율이다. 중심 단지에서 그 거리 안의 단지를 한 마커로 묶는다 */
@@ -39,11 +40,13 @@ function measureMarkerWidth(container: HTMLElement): number {
   sample.remove()
   return width || DEFAULT_MARKER_WIDTH
 }
-const START_LEVEL = 3
+const START_ZOOM = 16
 /** 가장 크게 확대한 배율 */
-const MIN_LEVEL = 1
+const MAX_ZOOM = 18
 /** 단지를 고르면 적어도 이 배율까지 확대한다 */
-const SELECT_LEVEL = DONG_LEVEL - 1
+const SELECT_ZOOM = 16
+/** 지도가 이 시간(ms) 동안 움직이지 않으면 멈춘 것으로 본다 */
+const SETTLE_MS = 150
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
 const PANEL_SHIFT = 200
 
@@ -63,26 +66,26 @@ interface Placed {
 }
 
 /** 지금 화면을 눈금에 맞춰 넓힌 조회 범위 */
-function boundsOfMap(map: kakao.maps.Map): MapBounds {
+function boundsOfMap(map: naver.maps.Map): MapBounds {
   const bounds = map.getBounds()
-  const sw = bounds.getSouthWest()
-  const ne = bounds.getNorthEast()
+  const sw = bounds.getSW()
+  const ne = bounds.getNE()
   const down = (v: number) => (Math.floor(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
   const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
-  return { swLat: down(sw.getLat()), swLng: down(sw.getLng()), neLat: up(ne.getLat()), neLng: up(ne.getLng()) }
+  return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
 const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
-const latLng = (m: { latitude: number; longitude: number }) => new kakao.maps.LatLng(m.latitude, m.longitude)
+const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
 /** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
-function zoomToRegion(map: kakao.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
-  map.setLevel(REGION_ZOOM_TO[region.unit])
+function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
+  map.setZoom(REGION_ZOOM_TO[region.unit])
   map.setCenter(latLng(region))
 }
-/** GeoJSON 경계([경도, 위도])를 카카오맵 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
+/** GeoJSON 경계([경도, 위도])를 지도 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
 const toPolygons = (b: Boundary) =>
   b.coordinates.map(
     (rings) =>
-      new kakao.maps.Polygon({ ...HIGHLIGHT, path: rings.map((ring) => ring.map(([lng, lat]) => new kakao.maps.LatLng(lat, lng))) }),
+      new naver.maps.Polygon({ ...HIGHLIGHT, paths: rings.map((ring) => ring.map(([lng, lat]) => new naver.maps.LatLng(lat, lng))) }),
   )
 
 /** 좌표 한 점에 붙는 마커 조각을 만든다. 크기가 없는 틀 안에 내용을 넣어 내용이 스스로 자리를 잡게 한다 */
@@ -96,12 +99,12 @@ function overlayElement(html: string, onClick: () => void): HTMLElement {
 
 export function MapPage() {
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
-  const [level, setLevel] = useState(START_LEVEL)
+  const [zoom, setZoom] = useState(START_ZOOM)
   const [markerWidth, setMarkerWidth] = useState(DEFAULT_MARKER_WIDTH)
   /** 조회 범위. 지도가 멈출 때마다 바뀐다. 지도를 만들기 전에는 null */
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
-  const showsBuildings = level < DONG_LEVEL
+  const showsBuildings = zoom >= BUILDING_ZOOM
   // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
   const { data, isFetching, isError } = useQuery({
     queryKey: ['map-markers', bounds, HOUSING_TYPE],
@@ -112,7 +115,7 @@ export function MapPage() {
   })
   const markers = useMemo(() => data ?? [], [data])
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
-  const regionUnit: RegionUnit | null = showsBuildings ? null : level >= SIDO_LEVEL ? 'SIDO' : level >= SIGUNGU_LEVEL ? 'SIGUNGU' : 'DONG'
+  const regionUnit: RegionUnit | null = showsBuildings ? null : zoom >= DONG_ZOOM ? 'DONG' : zoom >= SIGUNGU_ZOOM ? 'SIGUNGU' : 'SIDO'
   const regionQuery = useQuery({
     queryKey: ['region-summaries', regionUnit, HOUSING_TYPE],
     queryFn: () => fetchRegionSummaries(regionUnit!, HOUSING_TYPE),
@@ -133,16 +136,16 @@ export function MapPage() {
   const [pyHi, setPyHi] = useState(PY_MAX)
   const filtering = isPyFiltered(pyLo, pyHi)
 
-  /** 지도 준비 상태. 카카오 SDK 를 불러와 지도를 만든 뒤에 ready 가 된다 */
+  /** 지도 준비 상태. 네이버 지도 SDK 를 불러와 지도를 만든 뒤에 ready 가 된다 */
   const [mapState, setMapState] = useState<'loading' | 'ready' | 'failed'>('loading')
   /** 목록이 떠 있는 묶음의 대표 단지 id */
   const [openBundle, setOpenBundle] = useState<number | null>(null)
 
   const mapEl = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<kakao.maps.Map | null>(null)
+  const mapRef = useRef<naver.maps.Map | null>(null)
   /** 지금 지도에 올라가 있는 마커들 / 강조선들 */
-  const overlaysRef = useRef<kakao.maps.Overlay[]>([])
-  const shapesRef = useRef<kakao.maps.Overlay[]>([])
+  const overlaysRef = useRef<naver.maps.Overlay[]>([])
+  const shapesRef = useRef<naver.maps.Overlay[]>([])
   /** 지도를 이미 옮겨 준 단지 id. 범위를 다시 조회해도 같은 단지로 또 옮기지 않게 한다 */
   const centeredIdRef = useRef<number | null>(null)
 
@@ -151,7 +154,7 @@ export function MapPage() {
     shapesRef.current = []
   }, [])
   const showShapes = useCallback(
-    (shapes: kakao.maps.Overlay[]) => {
+    (shapes: naver.maps.Overlay[]) => {
       clearShapes()
       shapes.forEach((s) => s.setMap(mapRef.current))
       shapesRef.current = shapes
@@ -187,36 +190,47 @@ export function MapPage() {
     members.sort(
       (a, b) => Number(b.stat != null) - Number(a.stat != null) || (b.marker.householdCount ?? 0) - (a.marker.householdCount ?? 0) || deals(b.marker) - deals(a.marker) || a.marker.id - b.marker.id,
     )
-    // 카카오맵 배율(level)에서 화면 1px 은 0.25 × 2^(level-1) m 다
-    const meters = markerWidth * BUNDLE_RATIO * 0.25 * 2 ** (level - 1)
+    // GL 방식 지도의 배율(zoom)에서 화면 1px 은 0.25 × 2^(18-zoom) m 다
+    const meters = markerWidth * BUNDLE_RATIO * 0.25 * 2 ** (MAX_ZOOM - zoom)
     return bundleByDistance(members, (member) => member.marker, meters)
-  }, [markers, pyLo, pyHi, filtering, level, markerWidth])
+  }, [markers, pyLo, pyHi, filtering, zoom, markerWidth])
 
   // 지도 만들기 (한 번)
   useEffect(() => {
     let canceled = false
     const container = mapEl.current!
-    loadKakaoMaps()
+    let map: naver.maps.Map | null = null
+    let settle = 0
+    loadNaverMaps()
       .then(() => {
         if (canceled) return
-        const map = new kakao.maps.Map(container, {
-          center: new kakao.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
-          level: START_LEVEL,
-          minLevel: MIN_LEVEL,
+        const created = new naver.maps.Map(container, {
+          center: new naver.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
+          zoom: START_ZOOM,
+          maxZoom: MAX_ZOOM,
+          zoomControl: true,
+          zoomControlOptions: { position: naver.maps.Position.RIGHT_BOTTOM },
+          gl: true,
+          customStyleId: naverStyleId,
         })
-        map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.BOTTOMRIGHT)
-        kakao.maps.event.addListener(map, 'zoom_changed', () => setLevel(map.getLevel()))
-        kakao.maps.event.addListener(map, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
-        // 움직임이나 확대·축소가 끝나면 그 화면의 범위로 다시 조회한다. 눈금에 맞춘 값이 같으면 다시 조회하지 않는다
-        const syncBounds = () => {
-          const next = boundsOfMap(map)
+        map = created
+        naver.maps.Event.addListener(created, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
+        // 움직임이나 확대·축소가 멈추면 그 화면의 배율과 범위를 읽는다. 움직이는 도중의 값은 따라가지 않는다.
+        // (GL 방식 지도의 idle 은 타일을 다 받은 뒤에야 와서 몇 초씩 늦다. 그래서 범위가 바뀌는 신호가 잠잠해지기를 기다린다)
+        // 눈금에 맞춘 범위가 같으면 다시 조회하지 않는다
+        const sync = () => {
+          setZoom(created.getZoom())
+          const next = boundsOfMap(created)
           setBounds((prev) =>
             prev && prev.swLat === next.swLat && prev.swLng === next.swLng && prev.neLat === next.neLat && prev.neLng === next.neLng ? prev : next,
           )
         }
-        kakao.maps.event.addListener(map, 'idle', syncBounds)
-        syncBounds()
-        mapRef.current = map
+        naver.maps.Event.addListener(created, 'bounds_changed', () => {
+          window.clearTimeout(settle)
+          settle = window.setTimeout(sync, SETTLE_MS)
+        })
+        sync()
+        mapRef.current = created
         setMarkerWidth(measureMarkerWidth(container))
         setMapState('ready')
       })
@@ -225,10 +239,11 @@ export function MapPage() {
       })
     return () => {
       canceled = true
+      window.clearTimeout(settle)
       overlaysRef.current = []
       shapesRef.current = []
       mapRef.current = null
-      container.innerHTML = ''
+      map?.destroy()
     }
   }, [])
 
@@ -240,12 +255,11 @@ export function MapPage() {
     overlaysRef.current = []
 
     /** 마커 조각을 지도에 올린다. 마우스를 올리면 다른 마커 위로 올라온다 */
-    const put = (position: kakao.maps.LatLng, html: string, zIndex: number, onClick: () => void) => {
+    const put = (position: naver.maps.LatLng, html: string, zIndex: number, onClick: () => void) => {
       const el = overlayElement(html, onClick)
-      const overlay = new kakao.maps.CustomOverlay({ position, content: el, zIndex, clickable: true })
+      const overlay = new naver.maps.Marker({ map, position, icon: { content: el, anchor: new naver.maps.Point(0, 0) }, zIndex })
       el.addEventListener('mouseenter', () => overlay.setZIndex(3000))
       el.addEventListener('mouseleave', () => overlay.setZIndex(zIndex))
-      overlay.setMap(map)
       overlaysRef.current.push(overlay)
       return el
     }
@@ -308,7 +322,7 @@ export function MapPage() {
       // 목록 안에서 굴리거나 끌 때 지도가 따라 움직이지 않게 한다
       ;['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
     })
-  }, [mapState, level, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select])
+  }, [mapState, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
@@ -335,16 +349,15 @@ export function MapPage() {
     if (selectedLat == null || selectedLng == null || centeredIdRef.current === selectedId) return
     centeredIdRef.current = selectedId
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
-    const position = new kakao.maps.LatLng(selectedLat, selectedLng)
+    const position = new naver.maps.LatLng(selectedLat, selectedLng)
     // 배율을 바꿔야 하면 먼저 그 자리로 바로 옮긴다 (배율이 바뀌는 중에는 부드럽게 옮길 수 없다)
-    if (map.getLevel() > SELECT_LEVEL) {
-      map.setLevel(SELECT_LEVEL)
+    if (map.getZoom() < BUILDING_ZOOM) {
+      map.setZoom(SELECT_ZOOM)
       map.setCenter(position)
     }
-    // 가까운 곳은 부드럽게, 화면 크기보다 먼 곳은 바로 옮겨진다
     const projection = map.getProjection()
-    const point = projection.containerPointFromCoords(position)
-    map.panTo(projection.coordsFromContainerPoint(new kakao.maps.Point(point.x - PANEL_SHIFT, point.y)))
+    const point = projection.fromCoordToOffset(position)
+    map.panTo(projection.fromOffsetToCoord(new naver.maps.Point(point.x - PANEL_SHIFT, point.y)))
   }, [mapState, selectedId, selectedLat, selectedLng])
 
   // 고른 단지의 강조. 경계가 있으면 마커 목록에 없는 건물이어도 경계선을 그린다.
@@ -354,7 +367,7 @@ export function MapPage() {
     if (selectedBoundary) showShapes(toPolygons(selectedBoundary))
     else if (selectedBoundary === null && selectedMarker) {
       const radius = 70 + (Math.min(selectedMarker.householdCount ?? 0, 3000) / 3000) * 110
-      showShapes([new kakao.maps.Circle({ ...HIGHLIGHT, center: latLng(selectedMarker), radius })])
+      showShapes([new naver.maps.Circle({ ...HIGHLIGHT, center: latLng(selectedMarker), radius })])
     } else clearShapes()
   }, [mapState, selectedMarker, selectedBoundary, showShapes, clearShapes])
 

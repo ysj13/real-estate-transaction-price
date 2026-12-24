@@ -1,0 +1,84 @@
+/**
+ * 네이버 지도 JavaScript API v3 중 이 프로젝트가 쓰는 부분만 적은 타입 선언.
+ * SDK 는 스크립트로 불러와 전역 naver 로 쓴다 (naverLoader.ts).
+ */
+declare namespace naver.maps {
+  class LatLng {
+    constructor(lat: number, lng: number)
+    lat(): number
+    lng(): number
+  }
+  class LatLngBounds {
+    getSW(): LatLng
+    getNE(): LatLng
+  }
+  class Point {
+    constructor(x: number, y: number)
+    x: number
+    y: number
+  }
+  interface MapProjection {
+    /** 좌표 → 지도 위의 픽셀 위치 */
+    fromCoordToOffset(coord: LatLng): Point
+    fromOffsetToCoord(offset: Point): LatLng
+  }
+  const Position: { RIGHT_BOTTOM: number }
+
+  class Map {
+    constructor(
+      container: HTMLElement,
+      options: {
+        center: LatLng
+        zoom: number
+        maxZoom?: number
+        zoomControl?: boolean
+        zoomControlOptions?: { position: number }
+        /** GL(벡터) 방식으로 그린다. 맞춤 스타일은 이 방식에서만 된다 */
+        gl?: boolean
+        /** Map Style Editor 에서 발행한 스타일 ID */
+        customStyleId?: string
+      },
+    )
+    /** 배율. 숫자가 클수록 확대다. GL 방식에서는 소수로도 나온다 */
+    getZoom(): number
+    setZoom(zoom: number): void
+    /** 지금 화면에 보이는 범위 */
+    getBounds(): LatLngBounds
+    setCenter(latlng: LatLng): void
+    /** 부드럽게 옮긴다 */
+    panTo(latlng: LatLng): void
+    getProjection(): MapProjection
+    destroy(): void
+  }
+
+  /** 지도 위에 올리는 것들의 공통 부분 */
+  interface Overlay {
+    setMap(map: Map | null): void
+  }
+  class Marker implements Overlay {
+    /** icon.content 의 왼쪽 위가 anchor 만큼 옮겨져 좌표에 놓인다 */
+    constructor(options: { map?: Map; position: LatLng; icon: { content: HTMLElement; anchor: Point }; zIndex?: number })
+    setMap(map: Map | null): void
+    setZIndex(zIndex: number): void
+  }
+  interface ShapeStyle {
+    strokeWeight?: number
+    strokeColor?: string
+    strokeOpacity?: number
+    fillColor?: string
+    fillOpacity?: number
+  }
+  class Polygon implements Overlay {
+    /** paths 의 첫 번째가 바깥 선, 나머지는 구멍이다 */
+    constructor(options: ShapeStyle & { paths: LatLng[][] })
+    setMap(map: Map | null): void
+  }
+  class Circle implements Overlay {
+    constructor(options: ShapeStyle & { center: LatLng; radius: number })
+    setMap(map: Map | null): void
+  }
+
+  namespace Event {
+    function addListener(target: Map, type: 'click' | 'bounds_changed', handler: () => void): void
+  }
+}

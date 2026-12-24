@@ -9,7 +9,7 @@
 |---|---|
 | 백엔드 | Java 25, Spring Boot 4, Spring Data JPA, Flyway |
 | DB | PostgreSQL 18 |
-| 프런트엔드 | React 19, TypeScript, Vite, 카카오맵 |
+| 프런트엔드 | React 19, TypeScript, Vite, 네이버 지도 |
 
 ## 폴더 구조
 
@@ -23,7 +23,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 1. `.env.example` 을 `.env` 로 복사해 인증키와 DB 비밀번호를 채웁니다.
 2. `docker compose up -d` 로 PostgreSQL 을 띄웁니다.
 3. `backend` 에서 `./gradlew bootRun` (18080). 스키마는 Flyway 가 만듭니다.
-4. `frontend/.env.local` 에 `VITE_KAKAO_MAP_KEY`(카카오맵 JavaScript 키)를 적고 `npm install`, `npm run dev` (5173).
+4. `frontend/.env.local` 에 `VITE_NAVER_MAP_CLIENT_ID`(네이버 클라우드 Maps 의 Client ID)와 `VITE_NAVER_MAP_STYLE_ID`(Map Style Editor 에서 발행한 스타일 ID, 없으면 기본 모양)를 적고 `npm install`, `npm run dev` (5173).
 
 ## 데이터 구조
 
