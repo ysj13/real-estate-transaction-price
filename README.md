@@ -22,7 +22,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 1. `.env.example` 을 `.env` 로 복사해 인증키와 DB 비밀번호를 채웁니다.
 2. `docker compose up -d` 로 PostgreSQL 을 띄웁니다.
-3. `backend` 에서 `./gradlew bootRun` (8080). 스키마는 Flyway 가 만듭니다.
+3. `backend` 에서 `./gradlew bootRun` (18080). 스키마는 Flyway 가 만듭니다.
 4. `frontend/.env.local` 에 `VITE_KAKAO_MAP_KEY`(카카오맵 JavaScript 키)를 적고 `npm install`, `npm run dev` (5173).
 
 ## 데이터 구조
