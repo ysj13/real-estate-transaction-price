@@ -34,7 +34,7 @@ function measureMarkerWidth(container: HTMLElement): number {
   const sample = document.createElement('div')
   sample.className = 'mk'
   sample.style.visibility = 'hidden'
-  sample.innerHTML = '<b>88.8억</b><span>88개 단지</span>'
+  sample.innerHTML = '<span>88개 단지</span><b>88.8억</b>'
   container.appendChild(sample)
   const width = sample.offsetWidth
   sample.remove()
@@ -74,7 +74,8 @@ function boundsOfMap(map: naver.maps.Map): MapBounds {
   const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
   return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
-const HIGHLIGHT = { strokeColor: '#2563eb', strokeWeight: 3, strokeOpacity: 1, fillColor: '#2563eb', fillOpacity: 0.08 }
+/** 고른 단지의 경계선. 지도 위에는 상징색을 쓰지 않아 마커와 같은 먹색이다 */
+const HIGHLIGHT = { strokeColor: '#191919', strokeWeight: 3, strokeOpacity: 1, fillColor: '#191919', fillOpacity: 0.08 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
 /** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
 function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
@@ -299,12 +300,12 @@ export function MapPage() {
       const { marker: m, stat: st } = members[0]
       const zIndex = selected ? 2000 : 1000
       if (members.length === 1) {
-        const body = st ? `<b>${wonShort(st.price)}</b><span>${pyOf(st.area)}평</span>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
+        const body = st ? `<span>${pyOf(st.area)}평</span><b>${wonShort(st.price)}</b>` : `<b>${out ? '조건 밖' : '거래 없음'}</b>`
         put(latLng(m), `<div class="mk ${st || out ? '' : 'none'} ${selected ? 'sel' : ''}">${body}</div>${tip(m)}`, st ? zIndex : zIndex - 500, () => select(m.id))
         return
       }
       // 묶인 단지들: 대표 단지의 가격을 단지 마커와 같은 모양으로 그리고 단지 수를 적는다. 누르면 목록이 뜬다
-      const html = `<div class="mk ${st ? '' : 'none'} ${selected ? 'sel' : ''}"><b>${st ? wonShort(st.price) : '거래 없음'}</b><span>${members.length}개 단지</span></div>`
+      const html = `<div class="mk ${st ? '' : 'none'} ${selected ? 'sel' : ''}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
       put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
       if (openBundle !== m.id) return
 

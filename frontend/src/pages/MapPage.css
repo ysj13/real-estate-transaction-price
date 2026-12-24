@@ -98,7 +98,22 @@
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
 .map-screen .todo { border: 1px dashed #cfd4da; border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
-.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 7px 9px; border-radius: 16px; background: var(--accent); color: #fff; white-space: nowrap; box-shadow: 0 3px 10px rgba(0,0,0,.22); text-align: center; line-height: 1.25; cursor: pointer; }
+/* 단지 마커: 흰 바탕에 먹색 글씨. 지도 위에는 상징색을 쓰지 않고, 고른 단지만 먹색으로 채운다 */
+.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
+.map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
+.map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
+.map-screen .mk.none { padding: 4px 8px; color: #9aa1ab; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.map-screen .mk.none b { font-size: 11px; font-weight: 400; }
+.map-screen .mk.sel { background: var(--text); color: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.35), 0 0 0 2px #fff; }
+.map-screen .mk.sel::after { border-top-color: var(--text); }
+.map-screen .mk.sel b { font-size: 16px; }
+.map-screen .mk.sel span { color: rgba(255,255,255,.75); }
+/* 지역 마커: 좌표 한가운데에 놓는 흰 상자 */
+.map-screen .dk { position: absolute; transform: translate(-50%, -50%); padding: 6px 12px 7px; border-radius: 10px; background: #fff; color: var(--text); white-space: nowrap; text-align: center; line-height: 1.25; box-shadow: 0 3px 12px rgba(0,0,0,.22), 0 0 0 1px rgba(0,0,0,.12); cursor: pointer; }
+.map-screen .dk span { display: block; font-size: 12px; font-weight: 700; color: var(--sub); }
+.map-screen .dk b { display: block; font-size: 17px; font-weight: 800; }
+.map-screen .dk.none b { color: #9aa1ab; }
 /* 지도 위 마커 조각의 틀. 크기가 없고, 안의 내용이 좌표를 기준으로 스스로 자리를 잡는다 */
 .map-screen .ov { position: relative; width: 0; height: 0; }
 .map-screen .bundle-pop { position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); width: 250px; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; cursor: default; }
@@ -109,23 +124,8 @@
 .map-screen .bl b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
 .map-screen .bl small { color: var(--sub); font-size: 12px; }
 .map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--accent); white-space: nowrap; }
-.map-screen .dk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 7px 9px; border-radius: 16px; background: var(--accent); color: #fff; white-space: nowrap; text-align: center; line-height: 1.25; box-shadow: 0 3px 10px rgba(0,0,0,.22); cursor: pointer; }
-.map-screen .dk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: var(--accent); }
-.map-screen .dk span { display: block; font-size: 12px; opacity: .9; }
-.map-screen .dk b { display: block; font-size: 15px; font-weight: 800; }
 .map-screen .mk-tip { display: none; position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); background: #191919; color: #fff; border-radius: 10px; padding: 9px 14px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.3); text-align: left; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .map-screen .ov:hover .mk-tip { display: block; }
 .map-screen .mk-tip::after { content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 0; border-top-color: #191919; }
 .map-screen .mk-tip b { display: block; font-size: 16px; font-weight: 800; }
 .map-screen .mk-tip span { opacity: .8; }
-.map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
-.map-screen .mk span { font-size: 12px; opacity: .9; }
-.map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: var(--accent); }
-.map-screen .mk.none { background: #fff; color: #9aa1ab; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-.map-screen .mk.none::after { border-top-color: #fff; }
-.map-screen .mk.none b { font-size: 11px; font-weight: 400; }
-.map-screen .mk.sel { background: var(--text); }
-.map-screen .mk.sel::after { border-top-color: var(--text); }
-.map-screen .mk.sel b { font-size: 16px; }
-.map-screen .dk.none { background: #8b929c; }
-.map-screen .dk.none::after { border-top-color: #8b929c; }
