@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
@@ -138,9 +138,11 @@ export function MapPage() {
   const regions = regionQuery.data
   const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
 
-  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const { buildingId } = useParams()
+  const [params] = useSearchParams()
   // 주소에 숫자가 아닌 값이 들어오면 고르지 않은 것으로 본다
-  const selectedId = /^\d+$/.test(params.get('building') ?? '') ? Number(params.get('building')) : null
+  const selectedId = /^\d+$/.test(buildingId ?? '') ? Number(buildingId) : null
   const selectedArea = Number(params.get('area')) > 0 ? Number(params.get('area')) : null
   /** 고른 단지의 마커. 화면 범위 밖이거나 지도가 조회하지 않는 주거 형태의 건물이면 없다 */
   const selectedMarker = selectedId == null ? undefined : byId.get(selectedId)
@@ -180,14 +182,14 @@ export function MapPage() {
     (id: number | null, area?: number) => {
       setOpenBundle(null)
       if (id == null) {
-        setParams({}, { replace: true })
+        navigate('/', { replace: true })
         return
       }
       const m = byId.get(id)
       const picked = area ?? (m ? (stat(m, pyLo, pyHi) ?? stat(m))?.area : undefined)
-      setParams(picked == null ? { building: String(id) } : { building: String(id), area: String(picked) }, { replace: true })
+      navigate(`/buildings/${id}${picked == null ? '' : `?area=${picked}`}`, { replace: true })
     },
-    [byId, pyLo, pyHi, setParams],
+    [byId, pyLo, pyHi, navigate],
   )
 
   // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 마커 폭이 그 배율에서 덮는 거리에서 나와서 확대하면 묶음이 풀린다
