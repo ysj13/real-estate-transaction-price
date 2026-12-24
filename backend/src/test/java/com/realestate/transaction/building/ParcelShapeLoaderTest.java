@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>아파트: 필지 둘(1번지, 2번지)이 맞닿아 있다. 대표 필지는 1번지</li>
  *   <li>다세대: 필지 하나(3번지)가 파일에 두 레코드로 나뉘어 나온다</li>
- *   <li>단독주택: 필지(4번지)가 파일에 없다</li>
+ *   <li>오피스텔: 필지(4번지)가 파일에 없다</li>
  *   <li>연립: 대표 필지(5번지)는 파일에 없고 다른 필지(6번지)만 파일에 있다</li>
  *   <li>시도에 걸친 연립: 대표 필지(7번지)는 파일에 있고, 다른 필지는 파일에 없는 시도 99 에 있다</li>
  * </ul>
@@ -58,7 +58,7 @@ class ParcelShapeLoaderTest {
 
     private long apartmentId;
     private long rowHouseId;
-    private long detachedId;
+    private long officetelId;
     private long otherParcelOnlyId;
     private long acrossSidoId;
 
@@ -69,8 +69,8 @@ class ParcelShapeLoaderTest {
         parcel(P2, "APT", apartmentId);
         rowHouseId = building("ROW", P3);
         parcel(P3, "ROW", rowHouseId);
-        detachedId = building("DET", P4);
-        parcel(P4, "DET", detachedId);
+        officetelId = building("OFFI", P4);
+        parcel(P4, "OFFI", officetelId);
         otherParcelOnlyId = building("ROW", P5);
         parcel(P5, "ROW", otherParcelOnlyId);
         parcel(P6, "ROW", otherParcelOnlyId);
@@ -153,14 +153,14 @@ class ParcelShapeLoaderTest {
 
     @Test
     void 도형이_사라진_건물은_좌표와_경계가_비워진다() {
-        fillWithOldValues(detachedId);
+        fillWithOldValues(officetelId);
 
         loader.run(directory);
 
-        Map<String, Object> detached = building(detachedId);
-        assertThat(detached.get("latitude")).isNull();
-        assertThat(detached.get("longitude")).isNull();
-        assertThat(detached.get("boundary")).isNull();
+        Map<String, Object> officetel = building(officetelId);
+        assertThat(officetel.get("latitude")).isNull();
+        assertThat(officetel.get("longitude")).isNull();
+        assertThat(officetel.get("boundary")).isNull();
     }
 
     @Test

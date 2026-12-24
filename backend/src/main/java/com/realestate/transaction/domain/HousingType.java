@@ -3,6 +3,7 @@ package com.realestate.transaction.domain;
 /**
  * 주거 형태. 건물 한 줄은 필지 + 주거 형태이고, 거래도 필지 + 주거 형태가 같은 건물에 붙는다.
  * DB 의 housing_type 칸에는 이름({@link #name()})이 그대로 들어간다.
+ * 단독·다가구는 다루지 않는다. 실거래의 지번이 가려져 와서 거래를 건물에 붙일 수 없다.
  */
 public enum HousingType {
 
@@ -13,8 +14,5 @@ public enum HousingType {
     ROW,
 
     /** 오피스텔. 대장 전유부의 호 용도가 오피스텔(14202)인 것 */
-    OFFI,
-
-    /** 단독·다가구. 대장 표제부에서 일반건축물이고 주용도가 단독주택(01000)인 것. 호가 없어 표제부로 만든다 */
-    DET
+    OFFI
 }

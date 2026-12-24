@@ -26,7 +26,7 @@ export function dongAndJibun(building: { legalDongName: string; jibun: string | 
 
 /**
  * 화면에 적는 건물 이름. 건물 이름을 보여 주는 곳은 모두 이 함수를 거친다.
- * 대장에 건물명이 없는 건물(단독은 대부분)은 '법정동 이름 + 지번'으로 대신한다.
+ * 대장에 건물명이 없는 건물은 '법정동 이름 + 지번'으로 대신한다.
  */
 export function buildingLabel(building: { name: string | null; legalDongName: string; jibun: string | null }): string {
   return building.name || dongAndJibun(building)

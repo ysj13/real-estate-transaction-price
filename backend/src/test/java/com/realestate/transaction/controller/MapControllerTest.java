@@ -119,7 +119,7 @@ class MapControllerTest {
     void 요청한_주거_형태의_좌표가_있는_건물만_돌려준다() {
         long apartment = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
         long officetel = insertBuilding("OFFI", "0000000000100010001", "테스트오피스텔", "37.05", "125.05", null);
-        long unnamedHouse = insertBuilding("DET", "0000000000100020000", null, "37.06", "125.06", null);
+        long unnamedRowHouse = insertBuilding("ROW", "0000000000100020000", null, "37.06", "125.06", null);
         insertBuilding("APT", "0000000000100030000", "좌표없는아파트", null, null, null);
 
         assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.APT))
@@ -127,16 +127,15 @@ class MapControllerTest {
         assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.OFFI))
                 .extracting(MapMarkerResponse::id).containsExactly(officetel);
         // 이름이 없는 건물도 마커로 나온다. 이름은 null 이고 화면이 법정동 이름과 지번으로 대신한다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.DET))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.ROW))
                 .singleElement()
                 .satisfies(marker -> {
-                    assertThat(marker.id()).isEqualTo(unnamedHouse);
+                    assertThat(marker.id()).isEqualTo(unnamedRowHouse);
                     assertThat(marker.name()).isNull();
                     assertThat(marker.legalDongName()).isEqualTo("테스트동");
                     assertThat(marker.jibun()).isEqualTo("1");
                     assertThat(marker.areaPrices()).isEmpty();
                 });
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, HousingType.ROW)).isEmpty();
     }
 
     @Test

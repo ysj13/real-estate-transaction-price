@@ -1,12 +1,12 @@
 // 백엔드 조회 API 의 응답 형태.
 // 금액 단위는 만원, 면적 단위는 ㎡, 날짜는 'YYYY-MM-DD', 연월은 'YYYY-MM'.
 
-/** 주거 형태: 아파트, 연립·다세대, 오피스텔, 단독·다가구 */
-export type HousingType = 'APT' | 'ROW' | 'OFFI' | 'DET'
+/** 주거 형태: 아파트, 연립·다세대, 오피스텔 */
+export type HousingType = 'APT' | 'ROW' | 'OFFI'
 
 export interface BuildingDetail {
   id: number
-  /** 대장의 건물명. 없는 건물이 있다 (단독은 대부분). 화면에는 buildingLabel 로 적는다 */
+  /** 대장의 건물명. 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
   name: string | null
   /** 시도와 시군구 이름 (예: 서울특별시 서초구) */
   regionName: string | null

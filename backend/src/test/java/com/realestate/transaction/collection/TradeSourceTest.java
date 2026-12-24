@@ -1,7 +1,6 @@
 package com.realestate.transaction.collection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.realestate.transaction.domain.HousingType;
 import org.junit.jupiter.api.Test;
@@ -13,13 +12,6 @@ class TradeSourceTest {
         assertThat(TradeSource.of(HousingType.APT)).isEqualTo(TradeSource.MOLIT_APARTMENT_TRADE);
         assertThat(TradeSource.of(HousingType.OFFI)).isEqualTo(TradeSource.MOLIT_OFFICETEL_TRADE);
         assertThat(TradeSource.of(HousingType.ROW)).isEqualTo(TradeSource.MOLIT_ROW_HOUSE_TRADE);
-    }
-
-    @Test
-    void 거래를_받지_않는_주거_형태는_예외를_던진다() {
-        assertThatThrownBy(() -> TradeSource.of(HousingType.DET))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("DET");
     }
 
     @Test

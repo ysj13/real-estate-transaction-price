@@ -28,11 +28,11 @@ public class Building {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** 주거 형태. HousingType 의 이름 (APT, ROW, OFFI, DET) */
+    /** 주거 형태. HousingType 의 이름 (APT, ROW, OFFI) */
     @Column(nullable = false, length = 20)
     private String housingType;
 
-    /** 건물명 (대장). 단독은 대부분 비어 있다 */
+    /** 건물명 (대장). 비어 있는 건물이 있다 */
     @Column(length = 200)
     private String name;
 
@@ -63,7 +63,7 @@ public class Building {
     /** 사용승인일 */
     private LocalDate approvedDate;
 
-    /** 세대수. 단독·다가구는 가구수 */
+    /** 세대수 */
     private Integer householdCount;
 
     /** 동수 */

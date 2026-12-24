@@ -32,7 +32,7 @@ import org.springframework.stereotype.Repository;
  *   <li>도로명 주소: 대표 필지에서 그 주거 형태의 호가 있는 동의 표제부 값 가운데 가장 흔한 값.</li>
  *   <li>사용승인일, 최고 층수: 그 주거 형태의 호가 있는 동의 표제부에서 가장 이른 날, 가장 큰 지상 층수.
  *       호는 집합건축물에만 있으므로 같은 필지의 일반건축물 표제부는 보지 않는다.</li>
- *   <li>세대수: 그 주거 형태인 호의 수. 단독·다가구는 표제부의 가구수. 동수: 그 주거 형태의 호가 있는 동의 수.</li>
+ *   <li>세대수: 그 주거 형태인 호의 수. 동수: 그 주거 형태의 호가 있는 동의 수.</li>
  *   <li>주차대수: 필지마다 총괄표제부 값, 없으면 표제부의 합을 구해 건물의 필지를 더한다.
  *       세대당 5대를 넘으면 동마다 단지 전체 값을 적은 대장이라 믿을 수 없어 비운다.</li>
  *   <li>용적률, 건폐율: 대표 필지의 총괄표제부 값(이름을 가져온 그 줄), 없으면 표제부 값. 말이 안 되는 값은 비운다.</li>
@@ -97,9 +97,9 @@ class BuildingStore {
      */
     int stage(List<Member> members, String[] sigunguCodes) {
         stageParcelGroups(members);
-        stageMembers(sigunguCodes);
+        stageMembers();
         stageBuildings();
-        stageTitles(sigunguCodes);
+        stageTitles();
         stageLots();
         stageLegalDongNames(sigunguCodes);
         return jdbcTemplate.queryForObject("select count(*) from stage_building", Integer.class);
@@ -123,23 +123,17 @@ class BuildingStore {
         });
     }
 
-    /** 필지 + 주거 형태. 단독·다가구는 표제부에서 만든다. */
-    private void stageMembers(String[] sigunguCodes) {
-        jdbcTemplate.update("""
+    /** 필지 + 주거 형태. 대장에 그 주거 형태의 호가 있는 필지마다 한 줄이다. */
+    private void stageMembers() {
+        jdbcTemplate.execute("""
                 create temp table stage_member on commit drop as
                 select p.pnu, p.housing_type, coalesce(g.root_pnu, p.pnu) as root_pnu, p.unit_count, p.dong_count
                 from (
                     select pnu, housing_type, sum(unit_count)::int as unit_count, count(distinct dong_name)::int as dong_count
                     from stage_unit group by pnu, housing_type
-                    union all
-                    select pnu, 'DET', sum(family_count)::int, (count(*) filter (where is_main_building))::int
-                    from register_title
-                    where pnu is not null and not is_collective and main_purpose_code = '01000'
-                      and sigungu_code = any(?)
-                    group by pnu
                 ) p
                 left join stage_parcel_group g on g.pnu = p.pnu and g.housing_type = p.housing_type
-                """, anyOf(sigunguCodes));
+                """);
         jdbcTemplate.execute("create index on stage_member (housing_type, root_pnu)");
         jdbcTemplate.execute("create index on stage_member (pnu, housing_type)");
     }
@@ -161,20 +155,15 @@ class BuildingStore {
      * 그 주거 형태의 호가 있는 동의 표제부 줄과, 거기서 고른 건물 단위 값(stage_detail), 필지 단위 도로명 주소(stage_road).
      * 호는 집합건축물에만 있으므로 호가 있는 동에는 집합건축물 표제부만 잇는다.
      */
-    private void stageTitles(String[] sigunguCodes) {
-        jdbcTemplate.update("""
+    private void stageTitles() {
+        jdbcTemplate.execute("""
                 create temp table stage_title on commit drop as
                 select m.housing_type, m.root_pnu, t.pnu, t.building_name, t.road_address, t.approved_date, t.ground_floor_count
                 from register_title t
                 join (select distinct pnu, dong_name, housing_type from stage_unit) d
                      on d.pnu = t.pnu and d.dong_name = coalesce(t.dong_name, '') and t.is_collective
                 join stage_member m on m.pnu = d.pnu and m.housing_type = d.housing_type
-                union all
-                select 'DET', t.pnu, t.pnu, t.building_name, t.road_address, t.approved_date, t.ground_floor_count
-                from register_title t
-                where t.pnu is not null and not t.is_collective and t.main_purpose_code = '01000'
-                  and t.sigungu_code = any(?)
-                """, anyOf(sigunguCodes));
+                """);
         jdbcTemplate.execute("create index on stage_title (housing_type, root_pnu)");
 
         jdbcTemplate.execute("""

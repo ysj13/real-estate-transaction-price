@@ -25,9 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>1번지: 아파트 101동 1호, 오피스텔 4호</li>
  *   <li>2번지: 아파트 201동·202동 6호. 1번지와 공동주택코드가 같다. 부속지번 9번지</li>
  *   <li>3번지: 다세대 8호</li>
- *   <li>4번지, 산 12-3: 단독주택. 4번지는 산 12-3 을, 두 필지 모두 8번지를 부속지번으로 적었다</li>
+ *   <li>4번지, 산 12-3: 다세대. 4번지는 산 12-3 을, 두 필지 모두 8번지를 부속지번으로 적었다</li>
  *   <li>5번지: 테스트 하나가 따로 넣는다</li>
- *   <li>법정동 00001 의 1번지: 단독주택. 대지위치가 시군구 이름으로 시작하지 않아 법정동 이름을 찾지 못한다</li>
+ *   <li>법정동 00001 의 1번지: 다세대. 대지위치가 시군구 이름으로 시작하지 않아 법정동 이름을 찾지 못한다</li>
  * </ul>
  */
 @SpringBootTest
@@ -66,16 +66,19 @@ class BuildingLoaderTest {
         unit(P2, "201동", "02001", "59.5", 1, "79");
         unit(P2, "상가동", "03001", "30", 2, "30");
         unit(P3, "", "02003", "45", 8, "60");
+        unit(P4, "", "02003", "40", 3, "50");
+        unit(MOUNTAIN, "", "02003", "41", 1, "51");
+        unit(OTHER_DONG, "", "02003", "30", 1, "40");
 
-        collectiveTitle("T-1", P1, "101동", "시험아파트", "시험동 1번지", "2001-02-03", 15, 3);
-        collectiveTitle("T-1-O", P1, "", "시험오피스텔", "시험동 1번지", "2010-05-06", 10, null);
-        collectiveTitle("T-2-1", P2, "201동", "시험아파트", "시험동 2번지", "2000-01-01", 20, 5);
-        collectiveTitle("T-2-2", P2, "202동", "시험아파트", "시험동 2번지", null, 25, null);
-        collectiveTitle("T-2-S", P2, "상가동", "시험상가", "시험동 2번지", "1990-01-01", 30, null);
-        collectiveTitle("T-3", P3, "", "시험빌라", "시험동 3번지", "2015-07-08", 4, 100);
-        detachedTitle("T-4", P4, SIGUNGU_NAME + " 시험동 4번지", 3);
-        detachedTitle("T-5", MOUNTAIN, SIGUNGU_NAME + " 시험동 산 12-3번지", 1);
-        detachedTitle("T-6", OTHER_DONG, "다른시 다른구 어느동 1번지", 1);
+        collectiveTitle("T-1", P1, "101동", "시험아파트", SIGUNGU_NAME + " 시험동 1번지", "2001-02-03", 15, 3);
+        collectiveTitle("T-1-O", P1, "", "시험오피스텔", SIGUNGU_NAME + " 시험동 1번지", "2010-05-06", 10, null);
+        collectiveTitle("T-2-1", P2, "201동", "시험아파트", SIGUNGU_NAME + " 시험동 2번지", "2000-01-01", 20, 5);
+        collectiveTitle("T-2-2", P2, "202동", "시험아파트", SIGUNGU_NAME + " 시험동 2번지", null, 25, null);
+        collectiveTitle("T-2-S", P2, "상가동", "시험상가", SIGUNGU_NAME + " 시험동 2번지", "1990-01-01", 30, null);
+        collectiveTitle("T-3", P3, "", "시험빌라", SIGUNGU_NAME + " 시험동 3번지", "2015-07-08", 4, 100);
+        collectiveTitle("T-4", P4, "", "", SIGUNGU_NAME + " 시험동 4번지", null, 2, null);
+        collectiveTitle("T-5", MOUNTAIN, "", "", SIGUNGU_NAME + " 시험동 산 12-3번지", null, 2, null);
+        collectiveTitle("T-6", OTHER_DONG, "", "", "다른시 다른구 어느동 1번지", null, 2, null);
 
         jdbcTemplate.update("""
                 insert into register_recap_title (register_key, sigungu_code, legal_dong_code, pnu, building_name,
@@ -104,7 +107,7 @@ class BuildingLoaderTest {
 
         // 1번지의 아파트는 2번지와 한 건물이고 대표 필지는 호가 많은 2번지다. 1번지의 오피스텔은 따로 한 건물이다
         assertThat(buildings()).containsExactly(
-                "APT " + P2, "DET " + P4, "DET " + MOUNTAIN, "OFFI " + P1, "ROW " + P3);
+                "APT " + P2, "OFFI " + P1, "ROW " + P3, "ROW " + P4, "ROW " + MOUNTAIN);
 
         Map<String, Object> apartment = building("APT", P2);
         assertThat(apartment)
@@ -143,28 +146,28 @@ class BuildingLoaderTest {
         assertThat(loader.progress().groupedParcels()).isEqualTo(1);
         assertThat(loader.progress().buildings()).isEqualTo(5);
         assertThat(loader.progress().parcels()).isEqualTo(7);
-        assertThat(loader.progress().areaTypes()).isEqualTo(4);
+        assertThat(loader.progress().areaTypes()).isEqualTo(6);
     }
 
     @Test
-    void 단독주택은_표제부에서_생기고_산_지번에는_산이_붙는다() {
+    void 건물명이_없으면_이름을_비우고_산_지번에는_산이_붙는다() {
         loader.run(directory, Set.of(SIGUNGU));
 
-        assertThat(building("DET", P4))
+        assertThat(building("ROW", P4))
                 .containsEntry("name", null)
                 .containsEntry("legal_dong_name", "시험동")
                 .containsEntry("jibun", "4")
                 .containsEntry("household_count", 3)
                 .containsEntry("dong_count", 1)
                 .containsEntry("max_floor", 2);
-        assertThat(building("DET", MOUNTAIN)).containsEntry("jibun", "산12-3");
+        assertThat(building("ROW", MOUNTAIN)).containsEntry("jibun", "산12-3");
     }
 
     @Test
     void 같은_필지의_일반건축물_표제부는_아파트의_사용승인일과_최고_층수에_섞이지_않는다() {
         // 5번지의 아파트는 동 이름이 비어 있어서, 같은 필지에 남아 있는 동 이름이 빈 옛 일반건축물과 동 이름이 같다
         unit(P5, "", "02001", "84.9", 10, "110");
-        collectiveTitle("T-7", P5, "", "시험아파트", "시험동 5번지", "2005-05-02", 39, null);
+        collectiveTitle("T-7", P5, "", "시험아파트", SIGUNGU_NAME + " 시험동 5번지", "2005-05-02", 39, null);
         jdbcTemplate.update("""
                 insert into register_title (register_key, is_collective, sigungu_code, legal_dong_code, pnu, lot_address,
                                             building_name, dong_name, is_main_building, main_purpose_code,
@@ -194,7 +197,7 @@ class BuildingLoaderTest {
     void 호가_있는_필지와_부속지번이_건물의_필지로_들어간다() {
         loader.run(directory, Set.of(SIGUNGU));
 
-        // 4번지가 적은 부속지번 산 12-3 은 이미 다른 단독주택의 필지라서, 8번지는 두 건물이 같이 적어서 들어가지 않는다
+        // 4번지가 적은 부속지번 산 12-3 은 이미 다른 다세대의 필지라서, 8번지는 두 건물이 같이 적어서 들어가지 않는다
         assertThat(jdbcTemplate.queryForList("""
                 select p.housing_type || ' ' || p.pnu || ' -> ' || b.pnu
                 from building_parcel p join building b on b.id = p.building_id
@@ -203,10 +206,10 @@ class BuildingLoaderTest {
                 "APT " + P1 + " -> " + P2,
                 "APT " + P2 + " -> " + P2,
                 "APT " + ATTACHED + " -> " + P2,
-                "DET " + P4 + " -> " + P4,
-                "DET " + MOUNTAIN + " -> " + MOUNTAIN,
                 "OFFI " + P1 + " -> " + P1,
-                "ROW " + P3 + " -> " + P3);
+                "ROW " + P3 + " -> " + P3,
+                "ROW " + P4 + " -> " + P4,
+                "ROW " + MOUNTAIN + " -> " + MOUNTAIN);
     }
 
     @Test
@@ -222,6 +225,8 @@ class BuildingLoaderTest {
                 "APT 59.50 79.00 2",
                 "APT 84.90 106.00 5",
                 "OFFI 20.50 없음 4",
+                "ROW 40.00 50.00 3",
+                "ROW 41.00 51.00 1",
                 "ROW 45.00 60.00 8");
     }
 
@@ -239,7 +244,7 @@ class BuildingLoaderTest {
                 """, Integer.class, SIGUNGU)).isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject("""
                 select count(*) from building_area_type t join building b on b.id = t.building_id where b.sigungu_code = ?
-                """, Integer.class, SIGUNGU)).isEqualTo(4);
+                """, Integer.class, SIGUNGU)).isEqualTo(6);
     }
 
     @Test
@@ -251,7 +256,7 @@ class BuildingLoaderTest {
         jdbcTemplate.update("delete from register_unit_area where pnu = ?", P3);
         loader.run(directory, Set.of(SIGUNGU));
 
-        assertThat(buildings()).containsExactly("APT " + P2, "DET " + P4, "DET " + MOUNTAIN, "OFFI " + P1);
+        assertThat(buildings()).containsExactly("APT " + P2, "OFFI " + P1, "ROW " + P4, "ROW " + MOUNTAIN);
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from building_parcel where building_id = ?", Integer.class, rowHouseId)).isZero();
         assertThat(jdbcTemplate.queryForObject(
@@ -298,25 +303,15 @@ class BuildingLoaderTest {
                 """, registerKey, SIGUNGU, pnu, attachedPnu);
     }
 
-    /** 집합건축물의 표제부 한 줄 (동 하나). */
-    private void collectiveTitle(String key, String pnu, String dongName, String buildingName, String lot,
+    /** 집합건축물의 표제부 한 줄 (동 하나). 법정동은 필지 번호에서 읽는다. */
+    private void collectiveTitle(String key, String pnu, String dongName, String buildingName, String lotAddress,
                                  String approvedDate, int groundFloorCount, Integer parkingCount) {
         jdbcTemplate.update("""
                 insert into register_title (register_key, is_collective, sigungu_code, legal_dong_code, pnu, lot_address,
                                             road_address, building_name, dong_name, is_main_building, main_purpose_code,
                                             ground_floor_count, parking_count, approved_date)
-                values (?, true, ?, '00000', ?, ?, ?, ?, ?, true, '02000', ?, ?, cast(? as date))
-                """, key, SIGUNGU, pnu, SIGUNGU_NAME + " " + lot, SIGUNGU_NAME + " 시험로 1", buildingName, dongName,
+                values (?, true, ?, ?, ?, ?, ?, ?, ?, true, '02000', ?, ?, cast(? as date))
+                """, key, SIGUNGU, pnu.substring(5, 10), pnu, lotAddress, SIGUNGU_NAME + " 시험로 1", buildingName, dongName,
                 groundFloorCount, parkingCount, approvedDate);
-    }
-
-    /** 일반건축물 표제부의 단독주택 한 줄. 2층이고 건물명이 없다. */
-    private void detachedTitle(String key, String pnu, String lotAddress, int familyCount) {
-        jdbcTemplate.update("""
-                insert into register_title (register_key, is_collective, sigungu_code, legal_dong_code, pnu, lot_address,
-                                            building_name, is_main_building, main_purpose_code, family_count,
-                                            ground_floor_count)
-                values (?, false, ?, ?, ?, ?, '', true, '01000', ?, 2)
-                """, key, SIGUNGU, pnu.substring(5, 10), pnu, lotAddress, familyCount);
     }
 }

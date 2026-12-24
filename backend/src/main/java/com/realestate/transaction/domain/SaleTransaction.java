@@ -40,7 +40,7 @@ public class SaleTransaction {
     @Column(nullable = false)
     private Integer dealAmount;
 
-    /** 전용면적, ㎡ (excluUseAr). 단독·다가구는 없다 */
+    /** 전용면적, ㎡ (excluUseAr) */
     @Column(precision = 9, scale = 4)
     private BigDecimal exclusiveArea;
 

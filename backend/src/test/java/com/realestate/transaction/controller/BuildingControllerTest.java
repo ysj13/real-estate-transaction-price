@@ -74,7 +74,7 @@ class BuildingControllerTest {
 
     @Test
     void 이름도_거래도_없는_건물은_이름이_null_이고_목록이_비어_있다() {
-        long building = insertBareBuilding("DET", "0000000000100020000");
+        long building = insertBareBuilding("ROW", "0000000000100020000");
 
         BuildingDetailResponse detail = buildingController.getBuildingDetail(building);
 
