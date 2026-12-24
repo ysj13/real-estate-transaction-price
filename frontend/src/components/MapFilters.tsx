@@ -64,15 +64,17 @@ export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onP
           <div className="pop card" onClick={(e) => e.stopPropagation()}>
             {choices.map((choice) => {
               const checked = picked.includes(choice.value)
-              // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 끌 수 없다
-              const locked = choice.todo || (checked && picked.length === 1)
               return (
                 <label key={choice.value} className={choice.todo ? 'todo-choice' : ''}>
                   <input
                     type="checkbox"
                     checked={checked}
-                    disabled={locked}
-                    onChange={() => onChange(choices.map((c) => c.value).filter((v) => (v === choice.value ? !checked : picked.includes(v))))}
+                    disabled={choice.todo}
+                    onChange={() => {
+                      const next = choices.map((c) => c.value).filter((v) => (v === choice.value ? !checked : picked.includes(v)))
+                      // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 눌러도 꺼지지 않는다
+                      if (next.length > 0) onChange(next)
+                    }}
                   />
                   {choice.label}
                   {choice.todo && <small>준비 중</small>}
