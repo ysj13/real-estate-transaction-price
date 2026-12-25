@@ -33,7 +33,8 @@ export interface BuildingDetail {
   longitude: number | null
 }
 
-export interface Trade {
+/** 매매 거래 한 줄 */
+export interface Sale {
   id: number
   /** 실거래에 적힌 단지명. 한 건물로 묶인 여러 단지의 거래를 구분한다 */
   complexName: string | null

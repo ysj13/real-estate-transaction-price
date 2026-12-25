@@ -25,8 +25,7 @@ const PY_TICKS = [10, 20, 30, 40, 50, 60]
 
 const pyLabelOf = (lo: number, hi: number) => (!isPyFiltered(lo, hi) ? '평수' : lo === 0 ? `${hi}평 이하` : hi >= PY_MAX ? `${lo}평 이상` : `${lo}~${hi}평`)
 /** 체크 하나를 뒤집은 결과. 고른 값은 목록 순서로 둔다 (같은 조합이면 같은 조회가 된다) */
-const toggled = <T extends string>(choices: Choice<T>[], picked: T[], value: T) =>
-  choices.map((c) => c.value).filter((v) => (v === value ? !picked.includes(v) : picked.includes(v)))
+const toggled = <T extends string>(choices: Choice<T>[], picked: T[], value: T) => choices.map((c) => c.value).filter((v) => (v === value ? !picked.includes(v) : picked.includes(v)))
 
 /** 평수 범위를 고르는 양쪽 손잡이 막대 */
 function PySlider({ lo, hi, onChange }: { lo: number; hi: number; onChange: (lo: number, hi: number) => void }) {

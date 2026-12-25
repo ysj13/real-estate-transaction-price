@@ -6,7 +6,7 @@ import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.RentResponse;
-import com.realestate.transaction.dto.TradeResponse;
+import com.realestate.transaction.dto.SaleResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.RentTransactionRepository;
@@ -101,13 +101,13 @@ public class BuildingService {
         return matched * 2 >= householdCount;
     }
 
-    /** 건물의 거래를 계약일 최신순으로 모두 조회한다. */
-    public List<TradeResponse> findTrades(Long id) {
+    /** 건물의 매매 거래를 계약일 최신순으로 모두 조회한다. */
+    public List<SaleResponse> findSales(Long id) {
         checkBuildingExists(id);
 
         return saleTransactionRepository.findByBuildingIdOrderByDealDateDescIdDesc(id)
                 .stream()
-                .map(TradeResponse::from)
+                .map(SaleResponse::from)
                 .toList();
     }
 

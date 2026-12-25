@@ -89,11 +89,7 @@ function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude:
   map.setCenter(latLng(region))
 }
 /** GeoJSON 경계([경도, 위도])를 지도 도형으로 바꾼다. 떨어진 땅마다 도형 하나씩 */
-const toPolygons = (b: Boundary) =>
-  b.coordinates.map(
-    (rings) =>
-      new naver.maps.Polygon({ ...HIGHLIGHT, paths: rings.map((ring) => ring.map(([lng, lat]) => new naver.maps.LatLng(lat, lng))) }),
-  )
+const toPolygons = (b: Boundary) => b.coordinates.map((rings) => new naver.maps.Polygon({ ...HIGHLIGHT, paths: rings.map((ring) => ring.map(([lng, lat]) => new naver.maps.LatLng(lat, lng))) }))
 
 /** 마커 조각이 서서히 사라지는 데 걸리는 시간 (ms). MapPage.css 의 .ov.out 과 같아야 한다 */
 const FADE_MS = 300
@@ -269,9 +265,7 @@ export function MapPage() {
         const sync = () => {
           setZoom(created.getZoom())
           const next = boundsOfMap(created)
-          setBounds((prev) =>
-            prev && prev.swLat === next.swLat && prev.swLng === next.swLng && prev.neLat === next.neLat && prev.neLng === next.neLng ? prev : next,
-          )
+          setBounds((prev) => (prev && prev.swLat === next.swLat && prev.swLng === next.swLng && prev.neLat === next.neLat && prev.neLng === next.neLng ? prev : next))
         }
         naver.maps.Event.addListener(created, 'bounds_changed', () => {
           window.clearTimeout(settle)
@@ -337,9 +331,7 @@ export function MapPage() {
         const none = region.averageAmount == null
         const price = none ? '-' : wonShort(region.averageAmount!)
         const title = none ? ' title="최근 1년 거래 없음"' : ` title="${pyOf(region.representativeArea!)}평(전용 ${region.representativeArea}㎡대) 최근 1년 평균"`
-        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () =>
-          zoomToRegion(map, region),
-        )
+        put(latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => zoomToRegion(map, region))
       })
     }
 
@@ -351,11 +343,7 @@ export function MapPage() {
     overlaysRef.current = next
     // 마우스를 올려 둔 조각이 내려갔으면(목록에서 단지를 골라 목록이 닫혔으면) 잊는다. 그래야 고른 단지의 카드가 이어서 뜬다
     setHovered((h) => (h && (!h.el.isConnected || h.el.closest('.ov.out')) ? null : h))
-    setSelectedEl(
-      selectedId == null
-        ? null
-        : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"], .ov:not(.out) > .mk[data-members~="${selectedId}"]`),
-    )
+    setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"], .ov:not(.out) > .mk[data-members~="${selectedId}"]`))
 
     // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
     function drawBuildings() {
@@ -480,11 +468,7 @@ export function MapPage() {
   // 거리뷰 카드를 띄울 대상. 다른 마커에 올리면 그 건물을, 아니면 고른 단지를 띄운다.
   // 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 옆 마커의 카드가 목록을 덮는다
   const cardTarget: StreetCardTarget | null =
-    openBundle != null
-      ? hovered?.el.closest('.bundle-pop')
-        ? hovered
-        : null
-      : (hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null))
+    openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : (hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null))
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
@@ -528,9 +512,7 @@ export function MapPage() {
           </BottomSheet>
         )}
       </div>
-      {selectedId != null && (
-        <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />
-      )}
+      {selectedId != null && <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />}
       {mapState === 'failed' ? (
         <div className="hint">지도를 불러오지 못했습니다</div>
       ) : (

@@ -1,16 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchBuilding, fetchRents, fetchTrades } from '../api/client'
+import { fetchBuilding, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
-import type { BuildingDetail, Rent, Trade } from '../types'
+import type { BuildingDetail, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
 import { Segmented } from './Segmented'
 import { TradeChart } from './TradeChart'
 
 const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
-const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
+const average = (list: Sale[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
 /** 실거래가에서 고르는 거래 유형 */
 type DealKind = 'SALE' | 'JEONSE' | 'MONTHLY'
@@ -21,7 +21,7 @@ const DEAL_KINDS: [DealKind, string][] = [
 ]
 
 /** 화면의 거래 한 줄. 전세·월세는 보증금을 dealAmount 자리에 넣어 매매와 같은 그래프·목록을 쓴다 */
-interface Deal extends Trade {
+interface Deal extends Sale {
   /** 월세 (만원). 월세 거래에만 있다 */
   monthlyRent?: number
   /** 계약 종류와 갱신요구권 사용 여부를 적은 글. 전세·월세에만 있다 */
@@ -60,9 +60,9 @@ function summary(b: BuildingDetail): string[] {
 }
 
 /** 가장 최근 달 평균과 12개월 전(없으면 그 앞뒤 2개월 안) 평균을 비교한다. 없으면 null. valid 는 최신순 */
-function yearChange(valid: Trade[]): number | null {
+function yearChange(valid: Sale[]): number | null {
   if (!valid.length) return null
-  const byMonth = new Map<string, Trade[]>()
+  const byMonth = new Map<string, Sale[]>()
   valid.forEach((t) => {
     const ym = t.dealDate.slice(0, 7)
     byMonth.set(ym, [...(byMonth.get(ym) ?? []), t])
@@ -146,9 +146,9 @@ function BackIcon() {
  */
 export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
-  const tradesQuery = useQuery({
-    queryKey: ['trades', buildingId],
-    queryFn: () => fetchTrades(buildingId),
+  const salesQuery = useQuery({
+    queryKey: ['sales', buildingId],
+    queryFn: () => fetchSales(buildingId),
   })
   const [kind, setKind] = useState<DealKind>('SALE')
   // 전세·월세는 그 탭을 처음 열 때 받는다
@@ -170,9 +170,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
 
   const b = building.data
   // 고른 거래 유형의 거래 전부 (최신순). 아직 받지 못했으면 undefined
-  const dealsQuery = kind === 'SALE' ? tradesQuery : rentsQuery
-  const deals: Deal[] | undefined =
-    kind === 'SALE' ? tradesQuery.data : rentsQuery.data?.filter((r) => (kind === 'JEONSE') === (r.monthlyRent === 0)).map(dealOf)
+  const dealsQuery = kind === 'SALE' ? salesQuery : rentsQuery
+  const deals: Deal[] | undefined = kind === 'SALE' ? salesQuery.data : rentsQuery.data?.filter((r) => (kind === 'JEONSE') === (r.monthlyRent === 0)).map(dealOf)
   // 고를 수 있는 전용면적. 매매는 건물 정보에 든 것, 전세·월세는 그 거래에 나온 것 (매매가 없는 임대 단지도 있다)
   const exclusiveAreas = kind === 'SALE' ? (b?.exclusiveAreas ?? []) : [...new Set((deals ?? []).map((d) => d.exclusiveArea))].sort((x, y) => x - y)
   // 면적 목록을 받은 뒤에는 거기 없는 면적을 없는 값으로 본다
@@ -394,9 +393,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                     </div>
                   </>
                 ) : (
-                  <div className="empty-box">
-                    {current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}
-                  </div>
+                  <div className="empty-box">{current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}</div>
                 ))}
             </div>
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { formatAmount, roundToMillion, wonShort, yearMonthOf } from '../format'
-import type { Trade } from '../types'
+import type { Sale } from '../types'
 import { Segmented } from './Segmented'
 
 const PERIODS: [number, string][] = [
@@ -38,7 +38,7 @@ function monthsFor(count: number, firstYearMonth: string | undefined): string[] 
  * 한 전용면적의 실거래가 그래프.
  * 위는 시세(월 평균 곡선 + 개별 거래 점), 아래는 월별 거래량 막대. 해제된 거래는 뺀다.
  */
-export function TradeChart({ trades }: { trades: Trade[] }) {
+export function TradeChart({ trades }: { trades: Sale[] }) {
   const [period, setPeriod] = useState(36)
   const [hover, setHover] = useState<number | null>(null)
 
@@ -51,7 +51,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
     if (!ok.length) return null
 
     const n = months.length
-    const byMonth: Trade[][] = months.map(() => [])
+    const byMonth: Sale[][] = months.map(() => [])
     ok.forEach((t) => byMonth[index.get(t.dealDate.slice(0, 7))!].push(t))
     const avgs = byMonth.map((m) => (m.length ? m.reduce((a, t) => a + t.dealAmount, 0) / m.length : null))
     const counts = byMonth.map((m) => m.length)
@@ -71,7 +71,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
     const slot = (W - LEFT - RIGHT) / n
     const x = (i: number, day = 15) => LEFT + (i + day / 30) * slot
     const y = (p: number) => TOP + (1 - (p - lo) / (hi - lo)) * (PRICE_BOTTOM - TOP)
-    const tradeX = (t: Trade) => x(index.get(t.dealDate.slice(0, 7))!, Number(t.dealDate.slice(8)))
+    const tradeX = (t: Sale) => x(index.get(t.dealDate.slice(0, 7))!, Number(t.dealDate.slice(8)))
 
     // 월 평균을 부드러운 곡선으로 잇는다
     const pts = avgs.flatMap((v, i) => (v === null ? [] : [[x(i), y(v)]]))
@@ -138,9 +138,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
           {i !== null && (
             <div className="tip" style={{ left: `clamp(84px, ${(chart.xs[i] / W) * 100}%, calc(100% - 84px))` }}>
               <b>{chart.months[i].replace('-', '.')}</b>
-              {chart.avgs[i] === null
-                ? '거래 없음'
-                : `${formatAmount(roundToMillion(chart.avgs[i]!))} · 실거래 ${chart.counts[i]}건`}
+              {chart.avgs[i] === null ? '거래 없음' : `${formatAmount(roundToMillion(chart.avgs[i]!))} · 실거래 ${chart.counts[i]}건`}
             </div>
           )}
           <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block' }}>
@@ -165,9 +163,7 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
             ))}
             <path d={chart.path} fill="none" style={{ stroke: ACCENT }} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
             {chart.onlyPoint && <circle cx={chart.onlyPoint[0]} cy={chart.onlyPoint[1]} r={3} style={{ fill: ACCENT }} />}
-            {i !== null && chart.ys[i] !== null && (
-              <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} style={{ fill: ACCENT }} stroke="#fff" strokeWidth={2} />
-            )}
+            {i !== null && chart.ys[i] !== null && <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} style={{ fill: ACCENT }} stroke="#fff" strokeWidth={2} />}
             {chart.xLabels.map((l) => (
               <text key={l.text} x={l.x} y={H - 6} fontSize={11} fill="#6b7280" textAnchor="middle">
                 {l.text}

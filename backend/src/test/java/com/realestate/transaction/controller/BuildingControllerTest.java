@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.RentResponse;
-import com.realestate.transaction.dto.TradeResponse;
+import com.realestate.transaction.dto.SaleResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -86,12 +86,12 @@ class BuildingControllerTest {
         assertThat(detail.latitude()).isNull();
         assertThat(detail.exclusiveAreas()).isEmpty();
         assertThat(detail.areaTypes()).isEmpty();
-        assertThat(buildingController.getTrades(building)).isEmpty();
+        assertThat(buildingController.getSales(building)).isEmpty();
         assertThat(buildingController.getRents(building)).isEmpty();
     }
 
     @Test
-    void 거래_목록은_최근_계약일부터_오고_실거래의_단지명이_붙는다() {
+    void 매매_목록은_최근_계약일부터_오고_실거래의_단지명이_붙는다() {
         long building = insertBareBuilding("APT", "0000000000100010000");
         long other = insertBareBuilding("APT", "0000000000100020000");
         insertTrade(building, "테스트1차", "2026-03-02", 11000, "84.5");
@@ -101,15 +101,15 @@ class BuildingControllerTest {
         // 건물에 붙지 못한 거래는 어느 건물의 목록에도 나오지 않는다
         insertTrade(null, "테스트1차", "2026-06-03", 9000, "84.5");
 
-        List<TradeResponse> trades = buildingController.getTrades(building);
+        List<SaleResponse> sales = buildingController.getSales(building);
 
-        assertThat(trades).extracting(TradeResponse::complexName).containsExactly("테스트2차", null, "테스트1차");
-        assertThat(trades).extracting(TradeResponse::dealDate)
+        assertThat(sales).extracting(SaleResponse::complexName).containsExactly("테스트2차", null, "테스트1차");
+        assertThat(sales).extracting(SaleResponse::dealDate)
                 .containsExactly(LocalDate.of(2026, 5, 2), LocalDate.of(2026, 4, 2), LocalDate.of(2026, 3, 2));
-        assertThat(trades.getFirst().dealAmount()).isEqualTo(12000);
-        assertThat(trades.getFirst().exclusiveArea()).isEqualByComparingTo("84.5");
-        assertThat(trades.getFirst().floor()).isEqualTo(3);
-        assertThat(trades.getFirst().isCanceled()).isFalse();
+        assertThat(sales.getFirst().dealAmount()).isEqualTo(12000);
+        assertThat(sales.getFirst().exclusiveArea()).isEqualByComparingTo("84.5");
+        assertThat(sales.getFirst().floor()).isEqualTo(3);
+        assertThat(sales.getFirst().isCanceled()).isFalse();
     }
 
     @Test
@@ -136,13 +136,13 @@ class BuildingControllerTest {
         assertThat(rents.getFirst().floor()).isEqualTo(3);
         assertThat(rents.getFirst().usedRenewalRight()).isTrue();
         assertThat(rents.getLast().usedRenewalRight()).isFalse();
-        assertThat(buildingController.getTrades(building)).hasSize(1);
+        assertThat(buildingController.getSales(building)).hasSize(1);
     }
 
     @Test
     void 없는_건물을_물으면_건물이_없다는_예외가_난다() {
         assertThatThrownBy(() -> buildingController.getBuildingDetail(-1L)).isInstanceOf(BuildingNotFoundException.class);
-        assertThatThrownBy(() -> buildingController.getTrades(-1L)).isInstanceOf(BuildingNotFoundException.class);
+        assertThatThrownBy(() -> buildingController.getSales(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getRents(-1L)).isInstanceOf(BuildingNotFoundException.class);
     }
 
