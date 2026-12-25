@@ -171,8 +171,6 @@ export function MapPage() {
 
   /** 마우스를 올려 둔 건물과 그 조각(단지 마커 또는 묶음 목록의 줄). 거리뷰 카드를 띄운다 */
   const [hovered, setHovered] = useState<StreetCardTarget | null>(null)
-  /** 고른 단지의 마커 조각 (묶여 있으면 그 묶음의 조각). 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
-  const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
   const hoverTimer = useRef(0)
 
   const mapEl = useRef<HTMLDivElement>(null)
@@ -344,9 +342,8 @@ export function MapPage() {
       window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
     })
     overlaysRef.current = next
-    // 마우스를 올려 둔 조각이 내려갔으면(목록에서 단지를 골라 목록이 닫혔으면) 잊는다. 그래야 고른 단지의 카드가 이어서 뜬다
+    // 마우스를 올려 둔 조각이 내려갔으면(목록에서 단지를 골라 목록이 닫혔으면) 잊는다. 그래야 없어진 조각을 가리키는 카드가 남지 않는다
     setHovered((h) => (h && (!h.el.isConnected || h.el.closest('.ov.out')) ? null : h))
-    setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"], .ov:not(.out) > .mk[data-members~="${selectedId}"]`))
 
     // 단지 단위: 단지마다 마커 하나. 기준 거리 안의 단지는 합쳐져 있다
     function drawBuildings() {
@@ -468,10 +465,9 @@ export function MapPage() {
     zoomToRegion(map, region)
   }
 
-  // 거리뷰 카드를 띄울 대상. 고른 단지가 있으면 그 단지에 붙여 두고 다른 마커에 올려도 옮기지 않는다. 고른 단지가 없을 때만 올린 마커에 띄운다.
+  // 거리뷰 카드를 띄울 대상. 마우스를 올린 마커에만 띄우고 떼면 내린다. 고른 단지는 카드를 남겨 두지 않고 경계선과 패널로 알린다.
   // 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 옆 마커의 카드가 목록을 덮는다
-  const cardTarget: StreetCardTarget | null =
-    openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : hovered
+  const cardTarget: StreetCardTarget | null = openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : hovered
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
