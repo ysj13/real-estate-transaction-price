@@ -25,8 +25,8 @@ final class TradeItemConverter {
     private static final Pattern JIBUN = Pattern.compile("(산)?\\s*(\\d{1,4})(?:-(\\d{1,4}))?");
     private static final String LAND = "1";
     private static final String MOUNTAIN = "2";
-    /** 계약 기간의 형식: 시작 연.월~끝 연.월. 예: 24.11~26.11 */
-    private static final Pattern CONTRACT_TERM = Pattern.compile("(\\d{2})\\.(\\d{1,2})\\s*~\\s*(\\d{2})\\.(\\d{1,2})");
+    /** 계약 기간의 형식: 시작 연.월~끝 연.월. 한쪽이 비어 오기도 한다. 예: 24.11~26.11, ~27.04 */
+    private static final Pattern CONTRACT_TERM = Pattern.compile("(\\d{2}\\.\\d{1,2})?\\s*~\\s*(\\d{2}\\.\\d{1,2})?");
     /** 계약갱신요구권을 썼을 때 오는 값 */
     private static final String RENEWAL_RIGHT_USED = "사용";
 
@@ -76,8 +76,8 @@ final class TradeItemConverter {
      *
      * @param pnu                필지 번호 19자리. 건물을 찾는 데만 쓰고 저장하지 않는다. 만들 수 없으면 null
      * @param monthlyRent        월세 (만원). 0 이면 전세
-     * @param contractStartMonth 계약 기간의 시작 월 (그 달 1일). 계약 기간이 비어 있으면 null
-     * @param contractEndMonth   계약 기간의 끝 월 (그 달 1일)
+     * @param contractStartMonth 계약 기간의 시작 월 (그 달 1일). 받은 값에 없으면 null
+     * @param contractEndMonth   계약 기간의 끝 월 (그 달 1일). 받은 값에 없으면 null
      * @param contractType       계약 구분, 받은 그대로 (신규, 갱신)
      */
     record RentRow(
@@ -131,7 +131,7 @@ final class TradeItemConverter {
         );
     }
 
-    /** 계약 기간을 {시작 월, 끝 월} 로 읽는다. 비어 있으면 둘 다 null. 형식이 다르면 예외. */
+    /** 계약 기간을 {시작 월, 끝 월} 로 읽는다. 비어 있는 쪽은 null. 형식이 다르면 예외. */
     private static LocalDate[] contractMonthsOf(String contractTerm) {
         String cleaned = clean(contractTerm);
         if (cleaned == null) {
@@ -141,9 +141,16 @@ final class TradeItemConverter {
         if (!matcher.matches()) {
             throw new IllegalArgumentException("계약 기간을 읽지 못했습니다 (yy.MM~yy.MM 이 아님): " + cleaned);
         }
-        return new LocalDate[] {
-                LocalDate.of(2000 + Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), 1),
-                LocalDate.of(2000 + Integer.parseInt(matcher.group(3)), Integer.parseInt(matcher.group(4)), 1)};
+        return new LocalDate[] {monthOf(matcher.group(1)), monthOf(matcher.group(2))};
+    }
+
+    /** yy.MM 을 그 달 1일로. null 이면 null. */
+    private static LocalDate monthOf(String yearMonth) {
+        if (yearMonth == null) {
+            return null;
+        }
+        String[] parts = yearMonth.split("\\.");
+        return LocalDate.of(2000 + Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), 1);
     }
 
     /**

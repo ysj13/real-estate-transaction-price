@@ -247,6 +247,15 @@ class TradeItemConverterTest {
     }
 
     @Test
+    void 전월세_항목의_계약_기간에_끝_월만_있으면_시작_월은_비워_둔다() {
+        RentRow rent = TradeItemConverter.toRentRow(rentItem(Map.of("contractTerm", "~27.04")),
+                REQUESTED_SIGUNGU_CODE, GANGNAM_CODES);
+
+        assertThat(rent.contractStartMonth()).isNull();
+        assertThat(rent.contractEndMonth()).isEqualTo(LocalDate.of(2027, 4, 1));
+    }
+
+    @Test
     void 전월세_항목의_계약_기간이_다른_형식이면_예외를_던진다() {
         assertThatThrownBy(() -> TradeItemConverter.toRentRow(rentItem(Map.of("contractTerm", "2026년 11월")),
                 REQUESTED_SIGUNGU_CODE, GANGNAM_CODES))
@@ -262,7 +271,25 @@ class TradeItemConverterTest {
                 .hasMessageContaining("deposit");
     }
 
-    /** 전월세 항목. 실제 응답을 아직 받지 못해 공개 명세의 필드 이름으로 만든다 (삼성동 144-1). */
+    @Test
+    void 실제_아파트_전월세_응답의_항목을_바꾼다() {
+        RentRow rent = TradeItemConverter.toRentRow(firstItemOf("apt-rent-two-items.xml"), REQUESTED_SIGUNGU_CODE,
+                (sigunguCode, name) -> name.equals("율현동") ? "11300" : null);
+
+        assertThat(rent.pnu()).isEqualTo("1168011300103650000");
+        assertThat(rent.complexName()).isEqualTo("강남한신휴플러스6단지");
+        assertThat(rent.dealDate()).isEqualTo(LocalDate.of(2026, 10, 3));
+        assertThat(rent.deposit()).isEqualTo(73_500);
+        assertThat(rent.monthlyRent()).isZero();
+        assertThat(rent.contractStartMonth()).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(rent.contractEndMonth()).isEqualTo(LocalDate.of(2028, 10, 1));
+        assertThat(rent.contractType()).isEqualTo("갱신");
+        assertThat(rent.usedRenewalRight()).isTrue();
+        assertThat(rent.previousDeposit()).isEqualTo(70_000);
+        assertThat(rent.previousMonthlyRent()).isNull();
+    }
+
+    /** 전월세 항목. 필드 이름은 실제 응답과 같다 (삼성동 144-1). */
     private TradeItem rentItem(Map<String, String> changes) {
         Map<String, String> fields = new java.util.HashMap<>(Map.ofEntries(
                 Map.entry("aptNm", "테스트아파트"), Map.entry("umdNm", "삼성동"), Map.entry("jibun", "144-1"),

@@ -504,7 +504,7 @@ class TradeApplyServiceTest {
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
     }
 
-    /** 전월세 항목(2026-10-02 계약, 신사동). 실제 응답을 아직 받지 못해 공개 명세의 필드 이름으로 만든다. */
+    /** 전월세 항목(2026-10-02 계약, 신사동). 필드 이름은 실제 응답과 같다. */
     private TradeItem rentItem(String jibun, String exclusiveArea, String monthlyRent) {
         return jsonMapper.convertValue(Map.ofEntries(
                 Map.entry("aptNm", "테스트아파트"), Map.entry("umdNm", "신사동"), Map.entry("jibun", jibun),
