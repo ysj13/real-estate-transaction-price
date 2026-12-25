@@ -62,8 +62,10 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
-  /** 사용자가 지도를 움직이기 시작해 자리를 멈춘 카드 (shown 값). 멈추지 않았으면 null */
-  const stoppedFor = useRef<string | null>(null)
+  /** 자리를 멈춘 카드의 건물 번호. 멈추지 않았으면 null */
+  const stoppedFor = useRef<number | null>(null)
+  /** 지금 카드가 떠 있는 건물 번호. 떠 있지 않으면 null */
+  const shownId = useRef<number | null>(null)
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
   const [found, setFound] = useState<{ id: number; scene: Scene | null } | null>(null)
 
@@ -116,15 +118,13 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   /** 지금 떠 있는 카드: 건물과 뜬 곳(마커 위인지 목록 옆인지). 떠 있지 않으면 null */
   const shown = hidden ? null : `${id}-${onList}`
   // 카드가 뜨면 조각 위에 자리를 잡고, 단지를 열며 지도가 스스로 옮겨 가는 동안에는 조각을 따라간다.
-  // 사용자가 마우스·휠·키보드로 무엇이든 하기 시작하면 그 자리에 멈추고, 이 카드가 내려갈 때까지 다시 옮기지 않는다
+  // 사용자가 지도를 움직이기 시작하면(아래의 입력) 그 자리에 멈춘다. 지도를 끄는 동안 마커가 다시 그려져 조각이 바뀌어도 멈춘 채로 둔다
   useLayoutEffect(() => {
-    if (!el || shown == null) {
-      stoppedFor.current = null
-      return
-    }
-    if (stoppedFor.current === shown) return
+    shownId.current = shown == null ? null : (id ?? null)
+    if (!el || shown == null || id == null) return
     let frame = 0
     const follow = () => {
+      if (stoppedFor.current === id) return
       const card = cardEl.current
       if (card && el.isConnected) {
         const place = placeOf(el, merged)
@@ -135,18 +135,23 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
       }
       frame = requestAnimationFrame(follow)
     }
-    const stop = () => {
-      stoppedFor.current = shown
-      cancelAnimationFrame(frame)
-    }
     follow()
-    const inputs = ['pointerdown', 'wheel', 'keydown'] as const
-    inputs.forEach((type) => window.addEventListener(type, stop, { capture: true, passive: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [el, shown, id, merged])
+  // 누르기·키 입력: 카드가 떠 있으면 그 카드를 멈추고, 떠 있지 않으면 멈춤을 푼다 (같은 건물의 카드를 새로 띄우면 다시 마커 위에 뜬다).
+  // 휠은 멈추기만 한다. 확대·축소하는 동안 마커가 다시 그려지며 카드가 잠깐 내려가도 멈춤이 풀리지 않게 한다
+  useEffect(() => {
+    const press = () => (stoppedFor.current = shownId.current)
+    const wheel = () => (stoppedFor.current = shownId.current ?? stoppedFor.current)
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('keydown', press, true)
+    window.addEventListener('wheel', wheel, { capture: true, passive: true })
     return () => {
-      cancelAnimationFrame(frame)
-      inputs.forEach((type) => window.removeEventListener(type, stop, { capture: true }))
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('keydown', press, true)
+      window.removeEventListener('wheel', wheel, true)
     }
-  }, [el, shown, merged])
+  }, [])
 
   // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
   useEffect(() => {
