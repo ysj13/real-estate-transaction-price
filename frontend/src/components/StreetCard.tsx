@@ -56,10 +56,9 @@ function placeOf(el: HTMLElement, merged: boolean): React.CSSProperties {
  * 마커에 마우스를 올리면 마커가 커지며 펴지는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차, 마커에 적혀 있던 평수와 가격.
  * 묶음 목록의 줄에 올렸을 때는 목록 옆에 사진만 띄운다 (이름과 세대수는 그 줄에 이미 있다).
  * 카드는 가리키는 조각을 따라다닌다: 지도가 움직이면 자리를 다시 잡고, 조각이 지도에서 내려가면 숨는다.
- * pinned 이면 조각을 따라다니지 않고 단지 패널 옆의 정해진 자리(MapPage.css 의 .sv-card.pinned)에 머문다. 고른 단지의 카드가 이렇게 뜨고, 지도를 움직여도 그대로다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
-export function StreetCard({ target, map, pinned = false }: { target: { marker: MapMarker; el: HTMLElement | null } | null; map: naver.maps.Map | null; pinned?: boolean }) {
+export function StreetCard({ target, map }: { target: StreetCardTarget | null; map: naver.maps.Map | null }) {
   const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
@@ -69,10 +68,10 @@ export function StreetCard({ target, map, pinned = false }: { target: { marker: 
   // 지도가 움직이는 동안 다시 그려서 조각을 따라간다
   const [, setMoves] = useState(0)
   useEffect(() => {
-    if (!map || pinned) return
+    if (!map) return
     const listener = naver.maps.Event.addListener(map, 'bounds_changed', () => setMoves((n) => n + 1))
     return () => naver.maps.Event.removeListener(listener)
-  }, [map, pinned])
+  }, [map])
 
   // 마커 목록을 다시 받으면 같은 건물도 새 객체로 오므로, 건물이 바뀌었는지는 번호와 좌표로 본다
   const marker = target?.marker
@@ -111,10 +110,10 @@ export function StreetCard({ target, map, pinned = false }: { target: { marker: 
     : []
 
   // 가리키던 조각이 지도에서 내려갔으면 띄우지 않는다
-  const el = target?.el?.isConnected ? target.el : null
+  const el = target?.el.isConnected ? target.el : null
   const onList = el?.closest('.bundle-pop') != null
   // 목록 옆에는 사진만 띄우므로 거리뷰가 없으면 띄울 것이 없다
-  const hidden = pinned ? !marker : !el || (onList && scene === null)
+  const hidden = !el || (onList && scene === null)
   const state = scene === undefined ? ' loading' : scene === null ? ' nophoto' : ''
   // 그 건물만의 마커를 가리키면 카드가 마커를 덮으므로, 마커에 적힌 평수와 가격을 카드 맨 아래에 그대로 옮겨 적는다
   const merged = el != null && !onList && el.dataset.building === String(marker?.id)
@@ -134,7 +133,7 @@ export function StreetCard({ target, map, pinned = false }: { target: { marker: 
   }, [shown])
   // 거리뷰가 든 칸(sv-photo)은 한 번 만든 것을 계속 쓰므로, 띄울 것이 없을 때도 같은 모양으로 그려 둔다
   return (
-    <div className={`sv-card${state}${pinned ? ' pinned' : ''}`} ref={cardEl} style={el && !pinned ? placeOf(el, merged) : undefined} hidden={hidden}>
+    <div className={`sv-card${state}`} ref={cardEl} style={el ? placeOf(el, merged) : undefined} hidden={hidden}>
       <div className="sv-photo-box">
         <div className="sv-photo" ref={photoEl} />
         {scene && <div className="sv-date">{scene.date}</div>}

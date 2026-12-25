@@ -178,8 +178,6 @@
 .map-screen .sv-photo-box { position: relative; height: 124px; background: var(--bg); overflow: hidden; }
 .map-screen .sv-photo { width: 220px; height: 124px; transition: opacity .25s; }
 /* 장면을 찾는 동안에는 사진을 가리고 빛이 지나가는 뼈대를 보여 준다. 그러지 않으면 앞 건물의 장면이 바뀌는 것이 그대로 보인다 */
-/* 고른 단지의 카드: 단지 패널 오른쪽, 필터 아래의 정해진 자리 */
-.map-screen .sv-card.pinned { left: 416px; top: 68px; transform-origin: left top; }
 .map-screen .sv-card.loading .sv-photo { opacity: 0; transition: none; }
 .map-screen .sv-card.loading .sv-photo-box { background: linear-gradient(100deg, #eceef1 30%, #f7f8f9 50%, #eceef1 70%) 0 0 / 200% 100%; animation: sv-shine 1.1s linear infinite; }
 @keyframes sv-shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
