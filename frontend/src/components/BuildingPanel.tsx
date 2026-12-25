@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
-import type { BuildingDetail, Rent, Sale } from '../types'
+import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
 import { Segmented } from './Segmented'
@@ -13,8 +13,8 @@ const count = (value: number | null, unit = '') => (value == null ? '-' : `${val
 const average = (list: Sale[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
 /** 실거래가에서 고르는 거래 유형 */
-type DealKind = 'SALE' | 'JEONSE' | 'MONTHLY'
-const DEAL_KINDS: [DealKind, string][] = [
+type DealTab = DealKind | 'MONTHLY'
+const DEAL_TABS: [DealTab, string][] = [
   ['SALE', '매매'],
   ['JEONSE', '전세'],
   ['MONTHLY', '월세'],
@@ -116,6 +116,8 @@ function areaChoices(exclusiveAreas: number[], areaTypes: BuildingDetail['areaTy
 
 interface Props {
   buildingId: number
+  /** 지도에서 고른 거래 유형. 실거래가가 이 탭으로 열리고, 지도에서 바꾸면 따라 바뀐다 */
+  dealKind: DealKind
   /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 단지의 첫 면적 */
   area: number | null
   onAreaChange: (area: number) => void
@@ -144,13 +146,15 @@ function BackIcon() {
  * 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재.
  * 폰 폭에서는 화면을 다 덮고, 닫기 대신 맨 위의 뒤로 가기로 빠져나간다 (모양은 MapPage.css 가 바꾼다)
  */
-export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
+export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
   const salesQuery = useQuery({
     queryKey: ['sales', buildingId],
     queryFn: () => fetchSales(buildingId),
   })
-  const [kind, setKind] = useState<DealKind>('SALE')
+  // 패널에서 고른 탭. 지도의 거래 유형이 바뀌면 그쪽을 따른다
+  const [picked, setPicked] = useState<{ dealKind: DealKind; tab: DealTab } | null>(null)
+  const kind: DealTab = picked?.dealKind === dealKind ? picked.tab : dealKind
   // 전세·월세는 그 탭을 처음 열 때 받는다
   const rentsQuery = useQuery({
     queryKey: ['rents', buildingId],
@@ -299,7 +303,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             {/* 3. 평형별 · 거래 유형별 실거래가 추이 */}
             <h3>실거래가</h3>
             <div className="deal-row">
-              <Segmented className="types" options={DEAL_KINDS} value={kind} onChange={setKind} />
+              <Segmented className="types" options={DEAL_TABS} value={kind} onChange={(tab) => setPicked({ dealKind, tab })} />
               {current && (
                 <div className="area-pick" ref={pickRef}>
                   <button className="area-btn" aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking(!picking)}>
@@ -393,7 +397,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                     </div>
                   </>
                 ) : (
-                  <div className="empty-box">{current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}</div>
+                  <div className="empty-box">{current == null ? `${DEAL_TABS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}</div>
                 ))}
             </div>
 

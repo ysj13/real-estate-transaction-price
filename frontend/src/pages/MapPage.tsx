@@ -14,7 +14,7 @@ import { buildingLabel, wonShort } from '../format'
 import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { bundleByDistance, DEFAULT_HOUSING, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
-import type { Boundary, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
+import type { Boundary, DealKind, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import './MapPage.css'
 
@@ -116,6 +116,8 @@ function overlayElement(html: string): HTMLElement {
 export function MapPage() {
   /** 지도와 검색이 조회하는 주거 형태들. 필터에서 여러 개를 고른다 */
   const [housingTypes, setHousingTypes] = useState<HousingType[]>(DEFAULT_HOUSING)
+  /** 지도의 가격을 어느 거래로 낼지. 필터에서 매매와 전세 중 하나를 고른다. 단지 화면도 이 거래 유형으로 열린다 */
+  const [dealKind, setDealKind] = useState<DealKind>('SALE')
   /** 폰 폭인가. 묶음 목록을 시트로 띄우고, 거리뷰 카드는 띄우지 않는다 */
   const mobile = useIsMobile()
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
@@ -127,8 +129,8 @@ export function MapPage() {
   const showsBuildings = zoom >= BUILDING_ZOOM
   // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
   const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds, housingTypes],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, signal),
+    queryKey: ['map-markers', bounds, housingTypes, dealKind],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -137,8 +139,8 @@ export function MapPage() {
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
   const regionUnit: RegionUnit | null = showsBuildings ? null : zoom >= DONG_ZOOM ? 'DONG' : zoom >= SIGUNGU_ZOOM ? 'SIGUNGU' : 'SIDO'
   const regionQuery = useQuery({
-    queryKey: ['region-summaries', regionUnit, housingTypes],
-    queryFn: () => fetchRegionSummaries(regionUnit!, housingTypes),
+    queryKey: ['region-summaries', regionUnit, housingTypes, dealKind],
+    queryFn: () => fetchRegionSummaries(regionUnit!, housingTypes, dealKind),
     enabled: regionUnit != null,
     staleTime: Infinity,
   })
@@ -484,6 +486,8 @@ export function MapPage() {
             select(null)
             setHousingTypes(next)
           }}
+          dealKind={dealKind}
+          onDealKindChange={setDealKind}
           pyLo={pyLo}
           pyHi={pyHi}
           onPyChange={(lo, hi) => {
@@ -512,7 +516,7 @@ export function MapPage() {
           </BottomSheet>
         )}
       </div>
-      {selectedId != null && <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />}
+      {selectedId != null && <BuildingPanel buildingId={selectedId} dealKind={dealKind} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />}
       {mapState === 'failed' ? (
         <div className="hint">지도를 불러오지 못했습니다</div>
       ) : (

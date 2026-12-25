@@ -1,26 +1,24 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_HOUSING, isPyFiltered, PY_MAX } from '../mapUtil'
-import type { HousingType } from '../types'
+import type { DealKind, HousingType } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
 
 interface Choice<T> {
   value: T
   label: string
-  /** 아직 고를 수 없는 선택지 */
-  todo?: boolean
 }
-// 필터 선택지. 주거 형태는 거래를 수집한 것만 둔다. 거래 유형은 매매만 켜 두고 나머지는 자리만 잡아 둔다
+// 필터 선택지. 주거 형태는 거래를 수집한 것만 둔다. 거래 유형은 지도에 가격 하나로 적을 수 있는 것만 둔다 (월세는 가격이 둘이다)
 const HOUSING: Choice<HousingType>[] = [
   { value: 'APT', label: '아파트' },
   { value: 'OFFI', label: '오피스텔' },
   { value: 'ROW', label: '연립·다세대' },
 ]
-const DEALS: Choice<string>[] = [
+const DEALS: Choice<DealKind>[] = [
   { value: 'SALE', label: '매매' },
-  { value: 'JEONSE', label: '전세', todo: true },
-  { value: 'MONTHLY', label: '월세', todo: true },
+  { value: 'JEONSE', label: '전세' },
 ]
+const DEFAULT_DEAL: DealKind = 'SALE'
 const PY_TICKS = [10, 20, 30, 40, 50, 60]
 
 const pyLabelOf = (lo: number, hi: number) => (!isPyFiltered(lo, hi) ? '평수' : lo === 0 ? `${hi}평 이하` : hi >= PY_MAX ? `${lo}평 이상` : `${lo}~${hi}평`)
@@ -56,24 +54,27 @@ interface Props {
   /** 고른 주거 형태들. 하나 이상 */
   housingTypes: HousingType[]
   onHousingTypesChange: (housingTypes: HousingType[]) => void
+  /** 지도에 가격을 적는 거래 유형. 하나만 고른다 */
+  dealKind: DealKind
+  onDealKindChange: (dealKind: DealKind) => void
   pyLo: number
   pyHi: number
   onPyChange: (lo: number, hi: number) => void
 }
 
-/** 지도 위의 필터: 주거 형태(여러 개), 거래 유형, 평수 범위. 폰 폭에서는 단추 하나로 접고 아래 시트에서 고른다 */
+/** 지도 위의 필터: 주거 형태(여러 개), 거래 유형(하나), 평수 범위. 폰 폭에서는 단추 하나로 접고 아래 시트에서 고른다 */
 export function MapFilters(props: Props) {
   return useIsMobile() ? <FilterSheet {...props} /> : <FilterChips {...props} />
 }
 
 /** 폰 폭의 필터: 단추 하나를 누르면 시트가 올라온다. 시트에서 고른 것은 "적용"을 눌러야 지도에 반영된다 */
-function FilterSheet({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
+function FilterSheet({ housingTypes, onHousingTypesChange, dealKind, onDealKindChange, pyLo, pyHi, onPyChange }: Props) {
   /** 시트에서 고르는 중인 값. 시트가 닫혀 있으면 null */
-  const [draft, setDraft] = useState<{ housing: HousingType[]; lo: number; hi: number } | null>(null)
-  const changed = housingTypes.join() !== DEFAULT_HOUSING.join() || isPyFiltered(pyLo, pyHi)
+  const [draft, setDraft] = useState<{ housing: HousingType[]; deal: DealKind; lo: number; hi: number } | null>(null)
+  const changed = housingTypes.join() !== DEFAULT_HOUSING.join() || dealKind !== DEFAULT_DEAL || isPyFiltered(pyLo, pyHi)
   return (
     <>
-      <button className={`chip filter-btn${changed ? ' changed' : ''}`} aria-label="필터" onClick={() => setDraft({ housing: housingTypes, lo: pyLo, hi: pyHi })}>
+      <button className={`chip filter-btn${changed ? ' changed' : ''}`} aria-label="필터" onClick={() => setDraft({ housing: housingTypes, deal: dealKind, lo: pyLo, hi: pyHi })}>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
           <path d="M3 6h8M15 6h2M3 14h2M9 14h8" />
           <circle cx="13" cy="6" r="2" />
@@ -102,7 +103,7 @@ function FilterSheet({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
           <h4>거래 유형</h4>
           <div className="f-opts">
             {DEALS.map((choice) => (
-              <button key={choice.value} className={choice.todo ? '' : 'on'} disabled={choice.todo}>
+              <button key={choice.value} className={draft.deal === choice.value ? 'on' : ''} onClick={() => setDraft({ ...draft, deal: choice.value })}>
                 {choice.label}
               </button>
             ))}
@@ -112,11 +113,12 @@ function FilterSheet({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
           </h4>
           <PySlider lo={draft.lo} hi={draft.hi} onChange={(lo, hi) => setDraft({ ...draft, lo, hi })} />
           <div className="f-foot">
-            <button onClick={() => setDraft({ housing: DEFAULT_HOUSING, lo: 0, hi: PY_MAX })}>초기화</button>
+            <button onClick={() => setDraft({ housing: DEFAULT_HOUSING, deal: DEFAULT_DEAL, lo: 0, hi: PY_MAX })}>초기화</button>
             <button
               className="f-apply"
               onClick={() => {
                 if (draft.housing.join() !== housingTypes.join()) onHousingTypesChange(draft.housing)
+                if (draft.deal !== dealKind) onDealKindChange(draft.deal)
                 onPyChange(draft.lo, draft.hi)
                 setDraft(null)
               }}
@@ -131,7 +133,7 @@ function FilterSheet({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
 }
 
 /** 넓은 화면의 필터: 필터마다 단추가 있고, 누르면 그 아래에 고르는 창이 뜬다 */
-function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
+function FilterChips({ housingTypes, onHousingTypesChange, dealKind, onDealKindChange, pyLo, pyHi, onPyChange }: Props) {
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
   const filtering = isPyFiltered(pyLo, pyHi)
 
@@ -148,8 +150,11 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
     e.stopPropagation()
     setOpenFilter(openFilter === key ? null : key)
   }
-  /** 여러 개를 고르는 체크박스 필터. 단추에는 고른 값만 적으므로, 무엇을 고르는 창인지는 창 맨 위의 제목으로 알린다 */
-  const checkFilter = <T extends string>(key: FilterKey, title: string, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void) => {
+  /**
+   * 선택지를 고르는 필터. single 이면 하나만(라디오), 아니면 여러 개(체크박스)를 고른다.
+   * 단추에는 고른 값만 적으므로, 무엇을 고르는 창인지는 창 맨 위의 제목으로 알린다
+   */
+  const choiceFilter = <T extends string>(key: FilterKey, title: string, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void, single = false) => {
     const on = choices.filter((choice) => picked.includes(choice.value))
     return (
       <div className="filter">
@@ -164,19 +169,17 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
             {choices.map((choice) => {
               const checked = picked.includes(choice.value)
               return (
-                <label key={choice.value} className={choice.todo ? 'todo-choice' : ''}>
+                <label key={choice.value}>
                   <input
-                    type="checkbox"
+                    type={single ? 'radio' : 'checkbox'}
                     checked={checked}
-                    disabled={choice.todo}
                     onChange={() => {
-                      const next = toggled(choices, picked, choice.value)
+                      const next = single ? [choice.value] : toggled(choices, picked, choice.value)
                       // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 눌러도 꺼지지 않는다
                       if (next.length > 0) onChange(next)
                     }}
                   />
                   {choice.label}
-                  {choice.todo && <small>준비 중</small>}
                 </label>
               )
             })}
@@ -188,8 +191,8 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
 
   return (
     <div className="filters">
-      {checkFilter('housing', '주거 형태', HOUSING, housingTypes, onHousingTypesChange)}
-      {checkFilter('deal', '거래 유형', DEALS, ['SALE'], () => {})}
+      {choiceFilter('housing', '주거 형태', HOUSING, housingTypes, onHousingTypesChange)}
+      {choiceFilter('deal', '거래 유형', DEALS, [dealKind], ([picked]) => onDealKindChange(picked), true)}
       <div className="filter">
         <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>
           <span>{pyLabel}</span>

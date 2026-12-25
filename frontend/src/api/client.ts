@@ -1,4 +1,4 @@
-import type { BuildingBoundary, BuildingDetail, HousingType, MapMarker, RegionSummary, RegionUnit, Rent, SearchResult, Sale } from '../types'
+import type { BuildingBoundary, BuildingDetail, DealKind, HousingType, MapMarker, RegionSummary, RegionUnit, Rent, SearchResult, Sale } from '../types'
 
 // 화면은 이 파일의 함수만 호출한다. 주소는 백엔드의 /api 아래다.
 
@@ -32,14 +32,14 @@ export interface MapBounds {
   neLng: string
 }
 
-/** 범위 안에 있는 그 주거 형태들 건물의 지도 마커. 범위가 너무 넓으면 백엔드가 거절한다. */
-export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], signal?: AbortSignal): Promise<MapMarker[]> {
-  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(',') })}`, signal)
+/** 범위 안에 있는 그 주거 형태들 건물의 지도 마커. 가격은 그 거래 유형의 것이다. 범위가 너무 넓으면 백엔드가 거절한다. */
+export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], dealKind: DealKind, signal?: AbortSignal): Promise<MapMarker[]> {
+  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(','), dealKind })}`, signal)
 }
 
-/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. */
-export function fetchRegionSummaries(unit: RegionUnit, housingTypes: HousingType[]): Promise<RegionSummary[]> {
-  return get(`/map/region-summaries?${new URLSearchParams({ unit, housingTypes: housingTypes.join(',') })}`)
+/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. 가격은 그 거래 유형의 것이다. */
+export function fetchRegionSummaries(unit: RegionUnit, housingTypes: HousingType[], dealKind: DealKind): Promise<RegionSummary[]> {
+  return get(`/map/region-summaries?${new URLSearchParams({ unit, housingTypes: housingTypes.join(','), dealKind })}`)
 }
 
 /** 건물 경계. 지도에서 고른 건물을 선으로 강조할 때 쓴다. */

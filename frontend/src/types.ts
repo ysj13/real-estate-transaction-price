@@ -4,6 +4,9 @@
 /** 주거 형태: 아파트, 연립·다세대, 오피스텔 */
 export type HousingType = 'APT' | 'ROW' | 'OFFI'
 
+/** 지도에 가격을 적는 거래 유형: 매매, 전세. 월세는 가격이 둘이라 지도에 적지 않는다 */
+export type DealKind = 'SALE' | 'JEONSE'
+
 export interface BuildingDetail {
   id: number
   /** 대장의 건물명. 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
@@ -63,7 +66,7 @@ export interface Rent {
   usedRenewalRight: boolean
 }
 
-/** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달(lastYearMonth, YYYYMM)의 평균(만원), lastDealCount 는 그 달의 거래 수. */
+/** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달(lastYearMonth, YYYYMM)의 평균(만원, 매매는 거래금액·전세는 보증금), lastDealCount 는 그 달의 거래 수. */
 export interface MarkerArea {
   exclusiveArea: number
   dealCount: number
