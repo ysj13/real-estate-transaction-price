@@ -55,23 +55,15 @@ function placeOf(el: HTMLElement, merged: boolean): React.CSSProperties {
 /**
  * 마커에 마우스를 올리면 마커가 커지며 펴지는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차, 마커에 적혀 있던 평수와 가격.
  * 묶음 목록의 줄에 올렸을 때는 목록 옆에 사진만 띄운다 (이름과 세대수는 그 줄에 이미 있다).
- * 카드는 가리키는 조각을 따라다닌다: 지도가 움직이면 자리를 다시 잡고, 조각이 지도에서 내려가면 숨는다.
+ * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 끌어도 밀리지 않고, 조각이 지도에서 내려가면 숨는다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
-export function StreetCard({ target, map }: { target: StreetCardTarget | null; map: naver.maps.Map | null }) {
+export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
   const [found, setFound] = useState<{ id: number; scene: Scene | null } | null>(null)
-
-  // 지도가 움직이는 동안 다시 그려서 조각을 따라간다
-  const [, setMoves] = useState(0)
-  useEffect(() => {
-    if (!map) return
-    const listener = naver.maps.Event.addListener(map, 'bounds_changed', () => setMoves((n) => n + 1))
-    return () => naver.maps.Event.removeListener(listener)
-  }, [map])
 
   // 마커 목록을 다시 받으면 같은 건물도 새 객체로 오므로, 건물이 바뀌었는지는 번호와 좌표로 본다
   const marker = target?.marker
@@ -118,6 +110,25 @@ export function StreetCard({ target, map }: { target: StreetCardTarget | null; m
   // 그 건물만의 마커를 가리키면 카드가 마커를 덮으므로, 마커에 적힌 평수와 가격을 카드 맨 아래에 그대로 옮겨 적는다
   const merged = el != null && !onList && el.dataset.building === String(marker?.id)
   const price = merged ? { area: el.querySelector('span')?.textContent, amount: el.querySelector('b')?.textContent } : null
+
+  // 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 한 몸처럼 움직인다
+  useEffect(() => {
+    if (!el || hidden) return
+    let frame = 0
+    const follow = () => {
+      const card = cardEl.current
+      if (card && el.isConnected) {
+        const place = placeOf(el, merged)
+        card.style.left = `${place.left}px`
+        card.style.top = place.top == null ? '' : `${place.top}px`
+        card.style.bottom = place.bottom == null ? '' : `${place.bottom}px`
+        card.style.transformOrigin = String(place.transformOrigin)
+      }
+      frame = requestAnimationFrame(follow)
+    }
+    frame = requestAnimationFrame(follow)
+    return () => cancelAnimationFrame(frame)
+  }, [el, hidden, merged])
 
   // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
   const shown = hidden ? null : `${id}-${onList}`

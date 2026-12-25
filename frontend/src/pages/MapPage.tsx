@@ -478,8 +478,8 @@ export function MapPage() {
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
       {!mobile && (
         <>
-          <StreetCard target={selectedCard} map={mapState === 'ready' ? mapRef.current : null} />
-          <StreetCard target={hoveredCard} map={mapState === 'ready' ? mapRef.current : null} />
+          <StreetCard target={selectedCard} />
+          <StreetCard target={hoveredCard} />
         </>
       )}
       <MapControls getMap={() => mapRef.current} />
