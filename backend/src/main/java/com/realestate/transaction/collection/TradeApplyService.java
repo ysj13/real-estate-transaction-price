@@ -7,11 +7,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,7 +18,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 원본(raw.api_response)을 읽어 거래 테이블(sale_transaction)에 반영한다. 수집의 세 번째 단계다.
  * <ul>
  *   <li>거래는 필지 번호로 building_parcel 에서 건물을 찾아 붙인다. 그 필지에 건물이 하나면 그 건물이고,
- *       여럿이면 거래를 받은 API 의 주거 형태와 같은 건물이다. 찾지 못하면 건물 없이 넣는다 (building_id 가 NULL).</li>
+ *       여럿이면 거래를 받은 API 의 주거 형태와 같은 건물이다. 그런 건물도 없으면 거래의 전용면적과 맞는 평형을 가진
+ *       건물이 하나뿐일 때 그 건물이다. 찾지 못하면 건물 없이 넣는다 (building_id 가 NULL).</li>
  *   <li>건물의 주거 형태는 건축물대장이 정하고 거래의 주거 형태는 받은 API 가 정해서, 붙은 건물과 거래의 주거 형태가
  *       다를 수 있다 (대장은 아파트인데 연립·다세대 API 로 거래가 오는 5층 건물 등).</li>
  *   <li>건물에 붙은 거래는 그 건물의 평형(building_area_type)에도 붙인다. 전용면적이 거래와 1㎡ 미만으로 다른 평형 중
@@ -76,7 +73,6 @@ public class TradeApplyService {
         List<String> payloads = rawStore.findPayloads(source.name(), requestKey);
         LegalDongCodes legalDongCodes = new LegalDongCodes(jdbcTemplate);
         List<SaleRow> sales = new ArrayList<>(payloads.size());
-        Set<String> pnus = new HashSet<>();
         for (String payload : payloads) {
             SaleRow sale = TradeItemConverter.toSaleRow(
                     jsonMapper.readValue(payload, TradeItem.class), sigunguCode, legalDongCodes::codeOf);
@@ -85,19 +81,19 @@ public class TradeApplyService {
                         + dealYearMonth + ", 계약일=" + sale.dealDate() + ", 단지명=" + sale.complexName());
             }
             sales.add(sale);
-            if (sale.pnu() != null) {
-                pnus.add(sale.pnu());
-            }
         }
 
-        Map<String, Long> buildingIds = findBuildingIds(housingType, pnus);
         jdbcTemplate.update("""
                 delete from sale_transaction
                 where sigungu_code = ? and housing_type = ? and deal_date >= ? and deal_date < ?
                 """, sigunguCode, housingType, Date.valueOf(monthStart), Date.valueOf(nextMonthStart));
-        insertSales(housingType, sigunguCode, sales, buildingIds);
+        insertSales(housingType, sigunguCode, sales);
 
-        int linkedCount = (int) sales.stream().filter(sale -> buildingIds.containsKey(sale.pnu())).count();
+        int linkedCount = jdbcTemplate.queryForObject("""
+                select count(*) from sale_transaction
+                where sigungu_code = ? and housing_type = ? and deal_date >= ? and deal_date < ?
+                  and building_id is not null
+                """, Integer.class, sigunguCode, housingType, Date.valueOf(monthStart), Date.valueOf(nextMonthStart));
         return new ApplyResult(sales.size(), linkedCount);
     }
 
@@ -111,38 +107,16 @@ public class TradeApplyService {
     }
 
     /**
-     * 필지 번호 → 그 필지의 건물. 필지에 건물이 하나면 그 건물이고, 여럿이면 이 주거 형태의 건물이다.
-     * 건물이 없거나 여럿인데 이 주거 형태의 건물이 없는 필지는 결과에 없다.
-     * 한 필지에 같은 주거 형태의 건물은 하나뿐이라 (building_parcel 의 기본 키) 필지마다 많아야 한 줄이 나온다.
+     * 거래를 넣는다. 건물과 평형은 넣는 문장 안에서 그 거래의 필지 번호와 전용면적으로 찾는다.
+     * <ol>
+     *   <li>필지에 건물이 하나면 그 건물이다.</li>
+     *   <li>여럿이면 이 주거 형태의 건물이다. 한 필지에 같은 주거 형태의 건물은 하나뿐이다 (building_parcel 의 기본 키).</li>
+     *   <li>그런 건물이 없으면, 전용면적이 거래와 1㎡ 미만으로 다른 평형을 가진 건물이 하나뿐일 때 그 건물이다.
+     *       대장과 실거래가 같은 집을 다른 주거 형태로 나누는 건물이 있어서다 (대장은 아파트, 실거래는 연립·다세대인 도시형생활주택 등).</li>
+     * </ol>
+     * 평형은 그 건물의 평형 중 전용면적이 가장 가까운 것이고, 가까운 정도가 같은 평형이 둘이면 전용면적이 작은 쪽이다.
      */
-    private Map<String, Long> findBuildingIds(String housingType, Set<String> pnus) {
-        Map<String, Long> found = new HashMap<>();
-        if (pnus.isEmpty()) {
-            return found;
-        }
-        jdbcTemplate.query("""
-                select pnu, building_id
-                from (
-                    select pnu, building_id, housing_type, count(*) over (partition by pnu) as building_count
-                    from building_parcel where pnu = any(?)
-                ) parcel
-                where building_count = 1 or housing_type = ?
-                """,
-                ps -> {
-                    ps.setArray(1, ps.getConnection().createArrayOf("varchar", pnus.toArray()));
-                    ps.setString(2, housingType);
-                },
-                rs -> {
-                    found.put(rs.getString("pnu"), rs.getLong("building_id"));
-                });
-        return found;
-    }
-
-    /**
-     * 거래를 넣는다. 평형은 넣는 문장 안에서 그 거래의 건물과 전용면적으로 찾는다.
-     * 가까운 정도가 같은 평형이 둘이면 전용면적이 작은 쪽이다.
-     */
-    private void insertSales(String housingType, String sigunguCode, List<SaleRow> sales, Map<String, Long> buildingIds) {
+    private void insertSales(String housingType, String sigunguCode, List<SaleRow> sales) {
         jdbcTemplate.batchUpdate("""
                 insert into sale_transaction (building_id, building_area_type_id, housing_type, sigungu_code,
                                               legal_dong_name, jibun, complex_name, deal_date, deal_amount, exclusive_area,
@@ -156,7 +130,25 @@ public class TradeApplyService {
                         order by abs(t.exclusive_area - sale.exclusive_area), t.exclusive_area
                         limit 1),
                        ?, ?, ?, ?, ?, ?, ?, sale.exclusive_area, ?, ?, ?, ?, ?, ?, ?
-                from (values (cast(? as bigint), cast(? as numeric))) sale (building_id, exclusive_area)
+                from (values (cast(? as varchar), cast(? as numeric))) raw (pnu, exclusive_area)
+                cross join lateral (
+                    select raw.exclusive_area,
+                           coalesce(
+                               (select p.building_id
+                                from building_parcel p
+                                where p.pnu = raw.pnu
+                                  and (p.housing_type = ?
+                                       or (select count(*) from building_parcel o where o.pnu = raw.pnu) = 1)),
+                               (select min(p.building_id)
+                                from building_parcel p
+                                where p.pnu = raw.pnu
+                                  and exists (select 1
+                                              from building_area_type t
+                                              where t.building_id = p.building_id
+                                                and t.exclusive_area > raw.exclusive_area - 1
+                                                and t.exclusive_area < raw.exclusive_area + 1)
+                                having count(*) = 1)) as building_id
+                ) sale
                 """, sales, BATCH_SIZE, (ps, sale) -> {
             ps.setString(1, housingType);
             ps.setString(2, sigunguCode);
@@ -172,8 +164,9 @@ public class TradeApplyService {
             ps.setBoolean(12, sale.canceled());
             ps.setDate(13, sale.canceledDate() == null ? null : Date.valueOf(sale.canceledDate()));
             ps.setDate(14, sale.registeredDate() == null ? null : Date.valueOf(sale.registeredDate()));
-            ps.setObject(15, buildingIds.get(sale.pnu()), Types.BIGINT);
+            ps.setString(15, sale.pnu());
             ps.setBigDecimal(16, sale.exclusiveArea());
+            ps.setString(17, housingType);
         });
     }
 }
