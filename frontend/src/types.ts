@@ -44,6 +44,24 @@ export interface Trade {
   isCanceled: boolean
 }
 
+/** 전세·월세 거래 한 줄. monthlyRent 가 0 이면 전세다 */
+export interface Rent {
+  id: number
+  /** 실거래에 적힌 단지명. 한 건물로 묶인 여러 단지의 거래를 구분한다 */
+  complexName: string | null
+  dealDate: string
+  exclusiveArea: number
+  floor: number | null
+  /** 보증금 (만원) */
+  deposit: number
+  /** 월세 (만원) */
+  monthlyRent: number
+  /** 받은 그대로의 계약 종류: 신규, 갱신. 적히지 않은 거래는 null */
+  contractType: string | null
+  /** 계약갱신요구권을 썼는지 */
+  usedRenewalRight: boolean
+}
+
 /** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달(lastYearMonth, YYYYMM)의 평균(만원), lastDealCount 는 그 달의 거래 수. */
 export interface MarkerArea {
   exclusiveArea: number

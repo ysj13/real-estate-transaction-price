@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.realestate.transaction.dto.BuildingDetailResponse;
+import com.realestate.transaction.dto.RentResponse;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import java.math.BigDecimal;
@@ -86,6 +87,7 @@ class BuildingControllerTest {
         assertThat(detail.exclusiveAreas()).isEmpty();
         assertThat(detail.areaTypes()).isEmpty();
         assertThat(buildingController.getTrades(building)).isEmpty();
+        assertThat(buildingController.getRents(building)).isEmpty();
     }
 
     @Test
@@ -111,9 +113,37 @@ class BuildingControllerTest {
     }
 
     @Test
+    void 전월세_목록은_최근_계약일부터_오고_전세와_월세가_같이_온다() {
+        long building = insertBareBuilding("APT", "0000000000100010000");
+        long other = insertBareBuilding("APT", "0000000000100020000");
+        insertRent(building, "테스트1차", "2026-03-02", 50000, 0, "신규", false);
+        insertRent(building, "테스트2차", "2026-05-02", 10000, 150, "갱신", true);
+        insertRent(building, null, "2026-04-02", 48000, 0, null, false);
+        insertRent(other, "다른건물", "2026-06-02", 30000, 0, "신규", false);
+        // 건물에 붙지 못한 거래는 어느 건물의 목록에도 나오지 않는다
+        insertRent(null, "테스트1차", "2026-06-03", 30000, 0, "신규", false);
+        // 매매는 전월세 목록에 섞이지 않는다
+        insertTrade(building, "테스트1차", "2026-06-04", 120000, "84.5");
+
+        List<RentResponse> rents = buildingController.getRents(building);
+
+        assertThat(rents).extracting(RentResponse::complexName).containsExactly("테스트2차", null, "테스트1차");
+        assertThat(rents).extracting(RentResponse::monthlyRent).containsExactly(150, 0, 0);
+        assertThat(rents).extracting(RentResponse::contractType).containsExactly("갱신", null, "신규");
+        assertThat(rents.getFirst().dealDate()).isEqualTo(LocalDate.of(2026, 5, 2));
+        assertThat(rents.getFirst().deposit()).isEqualTo(10000);
+        assertThat(rents.getFirst().exclusiveArea()).isEqualByComparingTo("84.5");
+        assertThat(rents.getFirst().floor()).isEqualTo(3);
+        assertThat(rents.getFirst().usedRenewalRight()).isTrue();
+        assertThat(rents.getLast().usedRenewalRight()).isFalse();
+        assertThat(buildingController.getTrades(building)).hasSize(1);
+    }
+
+    @Test
     void 없는_건물을_물으면_건물이_없다는_예외가_난다() {
         assertThatThrownBy(() -> buildingController.getBuildingDetail(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getTrades(-1L)).isInstanceOf(BuildingNotFoundException.class);
+        assertThatThrownBy(() -> buildingController.getRents(-1L)).isInstanceOf(BuildingNotFoundException.class);
     }
 
     /** 꼭 있어야 하는 칸만 채운 건물 한 줄을 넣고 건물 번호를 돌려준다. */
@@ -132,5 +162,16 @@ class BuildingControllerTest {
                                               deal_date, deal_amount, exclusive_area, floor)
                 values (?, 'APT', ?, '테스트동', '1', ?, cast(? as date), ?, cast(? as numeric), 3)
                 """, buildingId, SIGUNGU, complexName, dealDate, dealAmount, exclusiveArea);
+    }
+
+    /** 전용 84.5㎡ 아파트 전월세 한 건을 넣는다. monthlyRent 가 0 이면 전세다. buildingId 가 null 이면 건물에 붙지 못한 거래다. */
+    private void insertRent(Long buildingId, String complexName, String dealDate, int deposit, int monthlyRent,
+                            String contractType, boolean usedRenewalRight) {
+        jdbcTemplate.update("""
+                insert into rent_transaction (building_id, housing_type, sigungu_code, legal_dong_name, jibun, complex_name,
+                                              deal_date, deposit, monthly_rent, exclusive_area, floor, contract_type,
+                                              used_renewal_right)
+                values (?, 'APT', ?, '테스트동', '1', ?, cast(? as date), ?, ?, 84.5, 3, ?, ?)
+                """, buildingId, SIGUNGU, complexName, dealDate, deposit, monthlyRent, contractType, usedRenewalRight);
     }
 }

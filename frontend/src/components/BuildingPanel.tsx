@@ -1,15 +1,45 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchBuilding, fetchTrades } from '../api/client'
+import { fetchBuilding, fetchRents, fetchTrades } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
-import type { BuildingDetail, Trade } from '../types'
+import type { BuildingDetail, Rent, Trade } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
 import { TradeChart } from './TradeChart'
 
 const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Trade[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
+
+/** 실거래가에서 고르는 거래 유형 */
+type DealKind = 'SALE' | 'JEONSE' | 'MONTHLY'
+const DEAL_KINDS: [DealKind, string][] = [
+  ['SALE', '매매'],
+  ['JEONSE', '전세'],
+  ['MONTHLY', '월세'],
+]
+
+/** 화면의 거래 한 줄. 전세·월세는 보증금을 dealAmount 자리에 넣어 매매와 같은 그래프·목록을 쓴다 */
+interface Deal extends Trade {
+  /** 월세 (만원). 월세 거래에만 있다 */
+  monthlyRent?: number
+  /** 계약 종류와 갱신요구권 사용 여부를 적은 글. 전세·월세에만 있다 */
+  contractNote?: string
+}
+
+function dealOf(rent: Rent): Deal {
+  return {
+    id: rent.id,
+    complexName: rent.complexName,
+    dealDate: rent.dealDate,
+    exclusiveArea: rent.exclusiveArea,
+    floor: rent.floor,
+    dealAmount: rent.deposit,
+    isCanceled: false,
+    monthlyRent: rent.monthlyRent || undefined,
+    contractNote: [rent.contractType, rent.usedRenewalRight ? '갱신요구권 사용' : null].filter(Boolean).join(' · ') || undefined,
+  }
+}
 
 /** 전용면적을 소수 둘째 자리까지만 적는다 (59.8848 → 59.88, 84.9 → 84.9) */
 const areaText = (area: number) => String(Math.round(area * 100) / 100)
@@ -119,6 +149,13 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     queryKey: ['trades', buildingId],
     queryFn: () => fetchTrades(buildingId),
   })
+  const [kind, setKind] = useState<DealKind>('SALE')
+  // 전세·월세는 그 탭을 처음 열 때 받는다
+  const rentsQuery = useQuery({
+    queryKey: ['rents', buildingId],
+    queryFn: () => fetchRents(buildingId),
+    enabled: kind !== 'SALE',
+  })
   const [more, setMore] = useState({ key: '', shown: 5 })
   // 타입만 다른 같은 평형(84.9 · 84.99 …)을 하나로 본다. 끄면 전용면적마다 따로 본다
   const [grouped, setGrouped] = useState(true)
@@ -131,10 +168,17 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const barRef = useRef<HTMLDivElement>(null)
 
   const b = building.data
-  // 건물 정보를 받은 뒤에는 그 건물에 없는 면적을 없는 값으로 본다
-  const selectedArea = (area != null && (!b || b.exclusiveAreas.includes(area)) ? area : b?.exclusiveAreas[0]) ?? null
-  // 실거래 내역은 5건만 먼저 보여 주고, 단지나 면적이 바뀌면 다시 5건부터
-  const listKey = `${buildingId}-${selectedArea}-${grouped}`
+  // 고른 거래 유형의 거래 전부 (최신순). 아직 받지 못했으면 undefined
+  const dealsQuery = kind === 'SALE' ? tradesQuery : rentsQuery
+  const deals: Deal[] | undefined =
+    kind === 'SALE' ? tradesQuery.data : rentsQuery.data?.filter((r) => (kind === 'JEONSE') === (r.monthlyRent === 0)).map(dealOf)
+  // 고를 수 있는 전용면적. 매매는 건물 정보에 든 것, 전세·월세는 그 거래에 나온 것 (매매가 없는 임대 단지도 있다)
+  const exclusiveAreas = kind === 'SALE' ? (b?.exclusiveAreas ?? []) : [...new Set((deals ?? []).map((d) => d.exclusiveArea))].sort((x, y) => x - y)
+  // 면적 목록을 받은 뒤에는 거기 없는 면적을 없는 값으로 본다
+  const loaded = kind === 'SALE' ? b != null : deals != null
+  const selectedArea = (area != null && (!loaded || exclusiveAreas.includes(area)) ? area : exclusiveAreas[0]) ?? null
+  // 실거래 내역은 5건만 먼저 보여 주고, 단지나 거래 유형이나 면적이 바뀌면 다시 5건부터
+  const listKey = `${buildingId}-${kind}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
 
   // 오른쪽의 얇은 스크롤 막대: 위치와 길이를 스크롤 상태에 맞춘다
@@ -180,11 +224,11 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
     }
   }, [picking])
 
-  const choices = areaChoices(b?.exclusiveAreas ?? [], b?.areaTypes ?? [], grouped)
+  const choices = areaChoices(exclusiveAreas, b?.areaTypes ?? [], grouped)
   const current = choices.find((c) => selectedArea != null && c.areas.includes(selectedArea)) ?? null
-  const trades = (tradesQuery.data ?? []).filter((t) => current?.areas.includes(t.exclusiveArea))
+  const trades = (deals ?? []).filter((t) => current?.areas.includes(t.exclusiveArea))
   // 한 건물로 묶인 단지가 여럿이면 거래마다 어느 단지의 거래인지 적는다. 단지명이 한 가지뿐이면 적지 않는다
-  const showsComplexName = new Set((tradesQuery.data ?? []).map((t) => t.complexName).filter(Boolean)).size > 1
+  const showsComplexName = new Set((deals ?? []).map((t) => t.complexName).filter(Boolean)).size > 1
   const valid = trades.filter((t) => !t.isCanceled)
   const last = valid[0]
   // 가장 최근에 거래가 있었던 달의 평균 (해제 거래 제외, 100만원 단위 반올림)
@@ -194,7 +238,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   /** 면적 선택 목록의 내용: 유사면적 묶기와 평형들 */
   const areaOptions = b && (
     <>
-      {groupAreas(b.exclusiveAreas, (a) => a).some((g) => g.length > 1) && (
+      {groupAreas(exclusiveAreas, (a) => a).some((g) => g.length > 1) && (
         <label className="similar">
           <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
           유사면적 묶기
@@ -255,8 +299,11 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             <h3>실거래가</h3>
             <div className="deal-row">
               <div className="types">
-                <button className="on">매매</button>
-                <button disabled>전월세</button>
+                {DEAL_KINDS.map(([value, label]) => (
+                  <button key={value} className={kind === value ? 'on' : ''} onClick={() => setKind(value)}>
+                    {label}
+                  </button>
+                ))}
               </div>
               {current && (
                 <div className="area-pick" ref={pickRef}>
@@ -282,27 +329,32 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </div>
               )}
             </div>
-            {tradesQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
-            {tradesQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
-            {tradesQuery.data &&
+            {dealsQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
+            {dealsQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
+            {deals &&
               (last && monthAverage != null ? (
                 <>
-                  <div className="answer">
-                    <div className="label">월 평균 실거래가</div>
-                    <div className="price">{formatAmount(monthAverage)}</div>
-                    {change != null && (
-                      <div className="meta">
-                        1년 전보다{' '}
-                        <span className={change >= 0 ? 'up' : 'down'}>
-                          {change >= 0 ? '+' : ''}
-                          {change.toFixed(1)}%
-                        </span>
+                  {/* 월세는 보증금과 월세 두 값이라 평균과 그래프를 내지 않고 내역만 보여 준다 */}
+                  {kind !== 'MONTHLY' && (
+                    <>
+                      <div className="answer">
+                        <div className="label">{kind === 'SALE' ? '월 평균 실거래가' : '월 평균 전세 보증금'}</div>
+                        <div className="price">{formatAmount(monthAverage)}</div>
+                        {change != null && (
+                          <div className="meta">
+                            1년 전보다{' '}
+                            <span className={change >= 0 ? 'up' : 'down'}>
+                              {change >= 0 ? '+' : ''}
+                              {change.toFixed(1)}%
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                  <div style={{ marginTop: 14 }}>
-                    <TradeChart key={listKey} trades={trades} />
-                  </div>
+                      <div style={{ marginTop: 14 }}>
+                        <TradeChart key={listKey} trades={trades} />
+                      </div>
+                    </>
+                  )}
                   <div className="history">
                     <div className="history-title">
                       실거래 내역 <span>{trades.length.toLocaleString('ko-KR')}건</span>
@@ -313,7 +365,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                           <th>계약일</th>
                           <th>면적</th>
                           <th>층</th>
-                          <th>가격</th>
+                          <th>{kind === 'SALE' ? '가격' : kind === 'JEONSE' ? '보증금' : '보증금 / 월세'}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -323,10 +375,14 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                               {formatDate(t.dealDate)}
                               {t.isCanceled && <span className="tag">해제</span>}
                               {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
+                              {t.contractNote && <small className="complex">{t.contractNote}</small>}
                             </td>
                             <td>{areaText(t.exclusiveArea)}㎡</td>
                             <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
-                            <td className="v">{formatAmount(t.dealAmount)}</td>
+                            <td className="v">
+                              {formatAmount(t.dealAmount)}
+                              {t.monthlyRent != null && ` / ${formatAmount(t.monthlyRent)}`}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -340,7 +396,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </>
               ) : (
                 <div className="empty-box">
-                  {current == null ? '거래가 없습니다.' : `전용 ${current.areaLabel}는 거래가 없습니다.`}
+                  {current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}
                 </div>
               ))}
 

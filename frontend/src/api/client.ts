@@ -1,4 +1,4 @@
-import type { BuildingBoundary, BuildingDetail, HousingType, MapMarker, RegionSummary, RegionUnit, SearchResult, Trade } from '../types'
+import type { BuildingBoundary, BuildingDetail, HousingType, MapMarker, RegionSummary, RegionUnit, Rent, SearchResult, Trade } from '../types'
 
 // 화면은 이 파일의 함수만 호출한다. 주소는 백엔드의 /api 아래다.
 
@@ -14,9 +14,14 @@ export function fetchBuilding(id: number): Promise<BuildingDetail> {
   return get(`/buildings/${id}`)
 }
 
-/** 건물의 거래 전부. 계약일 최신순 */
+/** 건물의 매매 거래 전부. 계약일 최신순 */
 export function fetchTrades(id: number): Promise<Trade[]> {
   return get(`/buildings/${id}/trades`)
+}
+
+/** 건물의 전세·월세 거래 전부. 계약일 최신순 */
+export function fetchRents(id: number): Promise<Rent[]> {
+  return get(`/buildings/${id}/rents`)
 }
 
 /** 지도 조회 범위. 남서(sw)·북동(ne) 꼭짓점의 위도·경도 */

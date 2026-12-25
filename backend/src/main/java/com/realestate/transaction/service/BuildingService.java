@@ -5,9 +5,11 @@ import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
 import com.realestate.transaction.dto.MapMarkerResponse;
+import com.realestate.transaction.dto.RentResponse;
 import com.realestate.transaction.dto.TradeResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingRepository;
+import com.realestate.transaction.repository.RentTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository.AreaPriceRow;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class BuildingService {
 
     private final BuildingRepository buildingRepository;
     private final SaleTransactionRepository saleTransactionRepository;
+    private final RentTransactionRepository rentTransactionRepository;
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태들의 건물을 돌려주고,
@@ -105,6 +108,15 @@ public class BuildingService {
         return saleTransactionRepository.findByBuildingIdOrderByDealDateDescIdDesc(id)
                 .stream()
                 .map(TradeResponse::from)
+                .toList();
+    }
+
+    /** 건물의 전세·월세 거래를 계약일 최신순으로 모두 조회한다. */
+    public List<RentResponse> findRents(Long id) {
+        checkBuildingExists(id);
+        return rentTransactionRepository.findByBuildingIdOrderByDealDateDescIdDesc(id)
+                .stream()
+                .map(RentResponse::from)
                 .toList();
     }
 
