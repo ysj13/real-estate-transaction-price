@@ -11,10 +11,12 @@ const REVEAL_DELAY = 450
 /** 카드와 그것이 가리키는 것 사이의 틈 (px) */
 const GAP = 10
 /** 카드 폭과 사진 높이 (px). MapPage.css 의 .sv-card 와 같아야 한다 */
-const WIDTH = 300
-const PHOTO_HEIGHT = 180
-/** 마커 위에 이만큼(px) 자리가 없으면 카드를 마커 아래에 띄운다 */
-const ROOM_ABOVE = 260
+const WIDTH = 220
+const PHOTO_HEIGHT = 124
+/** 마커 위에 이만큼(px) 자리가 없으면 카드를 마커 아래로 편다 */
+const ROOM_ABOVE = 230
+/** 카드가 펴지는 시간 (ms) */
+const GROW_MS = 220
 
 /**
  * 카드를 띄울 건물과, 카드가 가리킬 조각(단지 마커 또는 묶음 목록의 줄).
@@ -25,27 +27,39 @@ export interface StreetCardTarget {
   el: HTMLElement
 }
 
-/** 카드를 놓을 자리. 목록의 줄: 목록 오른쪽에, 자리가 없으면 왼쪽에, 높이는 그 줄에 맞춘다. 마커: 마커 위에, 자리가 없으면 아래에 */
-function placeOf(el: HTMLElement): React.CSSProperties {
+/**
+ * 카드를 놓을 자리와, 카드가 펴지기 시작하는 점(transformOrigin).
+ * 목록의 줄: 목록 오른쪽에, 자리가 없으면 왼쪽에, 높이는 그 줄에 맞춘다.
+ * 그 건물의 마커(merged): 마커를 덮어 마커 아랫변에 카드 아랫변을 맞춘다. 마커가 커져 카드가 된 것처럼 보이고 꼬리는 그대로 남는다. 위에 자리가 없으면 아래로 편다.
+ * 묶음 마커: 묶음의 값을 가리지 않게 마커 위에 띄운다
+ */
+function placeOf(el: HTMLElement, merged: boolean): React.CSSProperties {
   const anchor = el.getBoundingClientRect()
   const list = el.closest('.bundle-pop')?.getBoundingClientRect()
   if (list) {
+    const right = list.right + GAP + WIDTH <= window.innerWidth - GAP
     return {
-      left: list.right + GAP + WIDTH > window.innerWidth - GAP ? list.left - WIDTH - GAP : list.right + GAP,
+      left: right ? list.right + GAP : list.left - WIDTH - GAP,
       top: Math.min(Math.max(GAP, anchor.top + anchor.height / 2 - PHOTO_HEIGHT / 2), window.innerHeight - PHOTO_HEIGHT - GAP),
+      transformOrigin: right ? 'left center' : 'right center',
     }
   }
-  const left = Math.min(Math.max(GAP, anchor.left + anchor.width / 2 - WIDTH / 2), window.innerWidth - WIDTH - GAP)
-  return anchor.top < ROOM_ABOVE ? { left, top: anchor.bottom + GAP } : { left, bottom: window.innerHeight - anchor.top + GAP }
+  const center = anchor.left + anchor.width / 2
+  const left = Math.min(Math.max(GAP, center - WIDTH / 2), window.innerWidth - WIDTH - GAP)
+  const gap = merged ? -anchor.height : GAP
+  return anchor.top < ROOM_ABOVE
+    ? { left, top: anchor.bottom + gap, transformOrigin: `${center - left}px top` }
+    : { left, bottom: window.innerHeight - anchor.top + gap, transformOrigin: `${center - left}px bottom` }
 }
 
 /**
- * 마커에 마우스를 올리면 뜨는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차.
+ * 마커에 마우스를 올리면 마커가 커지며 펴지는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차, 마커에 적혀 있던 평수와 가격.
  * 묶음 목록의 줄에 올렸을 때는 목록 옆에 사진만 띄운다 (이름과 세대수는 그 줄에 이미 있다).
  * 카드는 가리키는 조각을 따라다닌다: 지도가 움직이면 자리를 다시 잡고, 조각이 지도에서 내려가면 숨는다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
 export function StreetCard({ target, map }: { target: StreetCardTarget | null; map: naver.maps.Map | null }) {
+  const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
@@ -101,9 +115,25 @@ export function StreetCard({ target, map }: { target: StreetCardTarget | null; m
   // 목록 옆에는 사진만 띄우므로 거리뷰가 없으면 띄울 것이 없다
   const hidden = !el || (onList && scene === null)
   const state = scene === undefined ? ' loading' : scene === null ? ' nophoto' : ''
+  // 그 건물만의 마커를 가리키면 카드가 마커를 덮으므로, 마커에 적힌 평수와 가격을 카드 맨 아래에 그대로 옮겨 적는다
+  const merged = el != null && !onList && el.dataset.building === String(marker?.id)
+  const price = merged ? { area: el.querySelector('span')?.textContent, amount: el.querySelector('b')?.textContent } : null
+
+  // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
+  const shown = hidden ? null : `${id}-${onList}`
+  useEffect(() => {
+    if (shown == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    cardEl.current?.animate(
+      [
+        { opacity: 0, transform: 'scale(.35)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: GROW_MS, easing: 'cubic-bezier(.2,.8,.2,1)' },
+    )
+  }, [shown])
   // 거리뷰가 든 칸(sv-photo)은 한 번 만든 것을 계속 쓰므로, 띄울 것이 없을 때도 같은 모양으로 그려 둔다
   return (
-    <div className={`sv-card${state}`} style={el ? placeOf(el) : undefined} hidden={hidden}>
+    <div className={`sv-card${state}`} ref={cardEl} style={el ? placeOf(el, merged) : undefined} hidden={hidden}>
       <div className="sv-photo-box">
         <div className="sv-photo" ref={photoEl} />
         {scene && <div className="sv-date">{scene.date}</div>}
@@ -112,6 +142,12 @@ export function StreetCard({ target, map }: { target: StreetCardTarget | null; m
         <div className="sv-body">
           <b>{buildingLabel(marker)}</b>
           <span>{facts.join(' · ')}</span>
+          {price && (
+            <div className="sv-price">
+              {price.area && <small>{price.area}</small>}
+              <em>{price.amount}</em>
+            </div>
+          )}
         </div>
       )}
     </div>

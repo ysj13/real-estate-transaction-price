@@ -138,7 +138,11 @@
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
 .map-screen .todo { border: 1px dashed #cfd4da; border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
 /* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다 */
-.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
+.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); transform-origin: 50% calc(100% + 7px); transition: transform .18s cubic-bezier(.2,.8,.2,1); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
+/* 마우스를 올리면 꼬리 끝을 중심으로 조금 커진다. 이어서 그 자리에서 거리뷰 카드가 펴진다. 손가락으로 누르는 기기는 누른 뒤에도 올린 상태가 남으므로 뺀다 */
+@media (hover: hover) {
+  .map-screen .mk:hover { transform: translate(-50%, calc(-100% - 7px)) scale(1.08); }
+}
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
 .map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
@@ -163,10 +167,10 @@
 .map-screen .bl b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
 .map-screen .bl small { color: var(--sub); font-size: 12px; }
 .map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--text); white-space: nowrap; }
-/* 마커에 마우스를 올리면 뜨는 거리뷰 카드. 크기는 StreetCard.tsx 의 WIDTH, PHOTO_HEIGHT 와 같다 */
-.map-screen .sv-card { position: fixed; z-index: 1002; width: 300px; background: var(--surface); border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.22); overflow: hidden; pointer-events: none; }
-.map-screen .sv-photo-box { position: relative; height: 180px; background: var(--bg); overflow: hidden; }
-.map-screen .sv-photo { width: 300px; height: 180px; transition: opacity .25s; }
+/* 마커에 마우스를 올리면 마커 자리에서 펴지는 거리뷰 카드. 크기는 StreetCard.tsx 의 WIDTH, PHOTO_HEIGHT 와 같다 */
+.map-screen .sv-card { position: fixed; z-index: 1002; width: 220px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); overflow: hidden; pointer-events: none; }
+.map-screen .sv-photo-box { position: relative; height: 124px; background: var(--bg); overflow: hidden; }
+.map-screen .sv-photo { width: 220px; height: 124px; transition: opacity .25s; }
 /* 장면을 찾는 동안에는 사진을 가리고 빛이 지나가는 뼈대를 보여 준다. 그러지 않으면 앞 건물의 장면이 바뀌는 것이 그대로 보인다 */
 .map-screen .sv-card.loading .sv-photo { opacity: 0; transition: none; }
 .map-screen .sv-card.loading .sv-photo-box { background: linear-gradient(100deg, #eceef1 30%, #f7f8f9 50%, #eceef1 70%) 0 0 / 200% 100%; animation: sv-shine 1.1s linear infinite; }
@@ -174,9 +178,13 @@
 /* 거리뷰가 없는 곳은 사진 칸을 접고 글자만 보여 준다 */
 .map-screen .sv-card.nophoto .sv-photo-box { display: none; }
 .map-screen .sv-date { position: absolute; left: 8px; bottom: 6px; font-size: 10px; font-weight: 600; color: #fff; background: rgba(0,0,0,.45); border-radius: 4px; padding: 1px 5px; }
-.map-screen .sv-body { padding: 12px 14px; font-size: 12.5px; }
-.map-screen .sv-body b { display: block; font-size: 16px; font-weight: 800; color: var(--text); }
-.map-screen .sv-body span { display: block; margin-top: 2px; color: var(--sub); }
+.map-screen .sv-body { padding: 9px 11px 8px; font-size: 11.5px; }
+.map-screen .sv-body b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .sv-body span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 카드가 덮은 마커의 평수와 가격. 마커와 같은 글씨로 적는다 */
+.map-screen .sv-price { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.map-screen .sv-price small { font-size: 11px; color: var(--sub); }
+.map-screen .sv-price em { font-style: normal; font-size: 15px; font-weight: 800; color: var(--text); }
 /* 뒤로 가기 줄은 폰 폭에서만 보인다 */
 .map-screen .p-bar { display: none; }
 

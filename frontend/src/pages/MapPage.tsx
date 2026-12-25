@@ -477,13 +477,19 @@ export function MapPage() {
     zoomToRegion(map, region)
   }
 
+  // 거리뷰 카드를 띄울 대상. 다른 마커에 올리면 그 건물을, 아니면 고른 단지를 띄운다.
+  // 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 옆 마커의 카드가 목록을 덮는다
+  const cardTarget: StreetCardTarget | null =
+    openBundle != null
+      ? hovered?.el.closest('.bundle-pop')
+        ? hovered
+        : null
+      : (hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null))
+
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
-      {/* 다른 마커에 올리면 그 건물의 카드를, 아니면 고른 단지의 카드를 띄운다 */}
-      {!mobile && (
-        <StreetCard target={hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null)} map={mapState === 'ready' ? mapRef.current : null} />
-      )}
+      {!mobile && <StreetCard target={cardTarget} map={mapState === 'ready' ? mapRef.current : null} />}
       <MapControls getMap={() => mapRef.current} />
       <div className="top">
         <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
