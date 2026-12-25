@@ -149,8 +149,8 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
     e.stopPropagation()
     setOpenFilter(openFilter === key ? null : key)
   }
-  /** 여러 개를 고르는 체크박스 필터 */
-  const checkFilter = <T extends string>(key: FilterKey, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void) => {
+  /** 여러 개를 고르는 체크박스 필터. 단추에는 고른 값만 적으므로, 무엇을 고르는 창인지는 창 맨 위의 제목으로 알린다 */
+  const checkFilter = <T extends string>(key: FilterKey, title: string, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void) => {
     const on = choices.filter((choice) => picked.includes(choice.value))
     return (
       <div className="filter">
@@ -161,6 +161,7 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
         </button>
         {openFilter === key && (
           <div className="pop card" onClick={(e) => e.stopPropagation()}>
+            <div className="pop-title">{title}</div>
             {choices.map((choice) => {
               const checked = picked.includes(choice.value)
               return (
@@ -188,8 +189,8 @@ function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChang
 
   return (
     <div className="filters">
-      {checkFilter('housing', HOUSING, housingTypes, onHousingTypesChange)}
-      {checkFilter('deal', DEALS, ['SALE'], () => {})}
+      {checkFilter('housing', '주거 형태', HOUSING, housingTypes, onHousingTypesChange)}
+      {checkFilter('deal', '거래 유형', DEALS, ['SALE'], () => {})}
       <div className="filter">
         <button className={`chip${filtering ? ' on' : ''}`} onClick={toggle('py')}>
           <span>{pyLabel}</span>
