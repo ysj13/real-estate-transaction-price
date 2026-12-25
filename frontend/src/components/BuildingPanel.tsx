@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchRents, fetchSales } from '../api/client'
-import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
+import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -24,8 +24,8 @@ const DEAL_TABS: [DealTab, string][] = [
 interface Deal extends Sale {
   /** 월세 (만원). 월세 거래에만 있다 */
   monthlyRent?: number
-  /** 계약 종류와 갱신요구권 사용 여부를 적은 글. 전세·월세에만 있다 */
-  contractNote?: string
+  /** 갱신 계약에 붙이는 글: '갱신', 갱신요구권을 썼으면 '갱신권 사용'. 전세·월세에만 있다 */
+  renewalNote?: string
 }
 
 function dealOf(rent: Rent): Deal {
@@ -38,7 +38,7 @@ function dealOf(rent: Rent): Deal {
     dealAmount: rent.deposit,
     isCanceled: false,
     monthlyRent: rent.monthlyRent || undefined,
-    contractNote: [rent.contractType, rent.usedRenewalRight ? '갱신요구권 사용' : null].filter(Boolean).join(' · ') || undefined,
+    renewalNote: rent.usedRenewalRight ? '갱신권 사용' : rent.contractType === '갱신' ? '갱신' : undefined,
   }
 }
 
@@ -59,8 +59,8 @@ function summary(b: BuildingDetail): string[] {
   ].filter((v): v is string => v != null)
 }
 
-/** 가장 최근 달 평균과 12개월 전(없으면 그 앞뒤 2개월 안) 평균을 비교한다. 없으면 null. valid 는 최신순 */
-function yearChange(valid: Sale[]): number | null {
+/** 가장 최근 달 평균이 12개월 전(없으면 그 앞뒤 2개월 안) 평균보다 얼마나 달라졌는지: 금액(만원)과 비율(%). 없으면 null. valid 는 최신순 */
+function yearChange(valid: Sale[]): { amount: number; percent: number } | null {
   if (!valid.length) return null
   const byMonth = new Map<string, Sale[]>()
   valid.forEach((t) => {
@@ -71,9 +71,16 @@ function yearChange(valid: Sale[]): number | null {
   const now = average(byMonth.get(valid[0].dealDate.slice(0, 7))!)
   for (const back of [12, 11, 13, 10, 14]) {
     const before = byMonth.get(yearMonthOf(new Date(year, month - 1 - back, 1)))
-    if (before) return ((now - average(before)) / average(before)) * 100
+    if (before) return { amount: now - average(before), percent: ((now - average(before)) / average(before)) * 100 }
   }
   return null
+}
+
+/** 오늘부터 거꾸로 1년 안의 거래 중 가장 비싼 것. 값이 같으면 최근 것. 없으면 undefined. valid 는 최신순 */
+function yearHighOf(valid: Deal[]): Deal | undefined {
+  const now = new Date()
+  const yearAgo = `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return valid.filter((t) => t.dealDate >= yearAgo).reduce<Deal | undefined>((high, t) => (high && high.dealAmount >= t.dealAmount ? high : t), undefined)
 }
 
 interface AreaChoice {
@@ -237,6 +244,11 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   // 가장 최근에 거래가 있었던 달의 평균 (해제 거래 제외, 100만원 단위 반올림)
   const monthAverage = last ? roundToMillion(average(valid.filter((t) => t.dealDate.slice(0, 7) === last.dealDate.slice(0, 7)))) : null
   const change = yearChange(valid)
+  // 가장 최근 달과 그 달의 거래 수. 대표 숫자가 언제의 몇 건인지 알린다
+  const lastMonth = last?.dealDate.slice(0, 7)
+  const lastMonthCount = valid.filter((t) => t.dealDate.slice(0, 7) === lastMonth).length
+  // 월세는 값이 둘이라 1년 최고를 꼽지 않는다
+  const yearHigh = kind === 'MONTHLY' ? undefined : yearHighOf(valid)
 
   /** 면적 선택 목록의 내용: 유사면적 묶기와 평형들 */
   const areaOptions = b && (
@@ -338,14 +350,16 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                     {kind !== 'MONTHLY' && (
                       <>
                         <div className="answer">
-                          <div className="label">{kind === 'SALE' ? '월 평균 실거래가' : '월 평균 전세 보증금'}</div>
+                          <div className="label">
+                            {lastMonth!.replace('-', '.')} 평균 {kind === 'SALE' ? '실거래가' : '전세 보증금'} · {lastMonthCount}건
+                          </div>
                           <div className="price">{formatAmount(monthAverage)}</div>
                           {change != null && (
                             <div className="meta">
                               1년 전보다{' '}
-                              <span className={change >= 0 ? 'up' : 'down'}>
-                                {change >= 0 ? '+' : ''}
-                                {change.toFixed(1)}%
+                              <span className={change.amount >= 0 ? 'up' : 'down'}>
+                                {change.amount >= 0 ? '▲' : '▼'} {formatAmount(roundToMillion(Math.abs(change.amount)))} ({change.amount >= 0 ? '+' : ''}
+                                {change.percent.toFixed(1)}%)
                               </span>
                             </div>
                           )}
@@ -371,26 +385,39 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                         <tbody>
                           {/* 더 보기로 새로 붙는 줄(처음 5건 뒤)은 서서히 나타난다. 처음 5건은 위의 틀과 함께 나타난다 */}
                           {trades.slice(0, shown).map((t, i) => (
-                            <tr key={t.id} className={[t.isCanceled && 'cancel', i >= 5 && 'rise'].filter(Boolean).join(' ')}>
-                              <td className="k">
-                                {formatDate(t.dealDate)}
-                                {t.isCanceled && <span className="tag">해제</span>}
-                                {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
-                                {t.contractNote && <small className="complex">{t.contractNote}</small>}
-                              </td>
-                              <td>{areaText(t.exclusiveArea)}㎡</td>
-                              <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
-                              <td className="v">
-                                {formatAmount(t.dealAmount)}
-                                {t.monthlyRent != null && ` / ${formatAmount(t.monthlyRent)}`}
-                              </td>
-                            </tr>
+                            <Fragment key={t.id}>
+                              {/* 연도가 바뀌는 자리마다 연도 띠를 넣고, 날짜에는 월과 일만 적는다 */}
+                              {t.dealDate.slice(0, 4) !== trades[i - 1]?.dealDate.slice(0, 4) && (
+                                <tr className={i >= 5 ? 'year rise' : 'year'}>
+                                  <td colSpan={4}>
+                                    <div>{t.dealDate.slice(0, 4)}년</div>
+                                  </td>
+                                </tr>
+                              )}
+                              <tr className={[t.isCanceled && 'cancel', i >= 5 && 'rise'].filter(Boolean).join(' ')}>
+                                <td className="k">
+                                  {formatMonthDay(t.dealDate)}
+                                  {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
+                                </td>
+                                <td>{areaText(t.exclusiveArea)}㎡</td>
+                                <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
+                                <td className="v">
+                                  {t.isCanceled && <span className="tag">해제</span>}
+                                  {t === yearHigh && <span className="tag high">1년 최고</span>}
+                                  {t.renewalNote && <span className="tag">{t.renewalNote}</span>}
+                                  <span className="amount">
+                                    {formatAmount(t.dealAmount)}
+                                    {t.monthlyRent != null && ` / ${formatAmount(t.monthlyRent)}`}
+                                  </span>
+                                </td>
+                              </tr>
+                            </Fragment>
                           ))}
                         </tbody>
                       </table>
                       {trades.length > shown && (
                         <button className="more" onClick={() => setMore({ key: listKey, shown: shown + 10 })}>
-                          더 보기 ({shown} / {trades.length.toLocaleString('ko-KR')})
+                          더 보기
                         </button>
                       )}
                     </div>

@@ -128,8 +128,14 @@
 .map-screen .hist td { font-size: 13px; white-space: nowrap; }
 .map-screen .hist td.v { font-size: 14px; }
 .map-screen .hist .complex { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--sub); }
-.map-screen tr.cancel td { color: #b6bbc3; text-decoration: line-through; }
-.map-screen tr.cancel .tag { text-decoration: none; display: inline-block; margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--sub); }
+.map-screen tr.cancel td { color: #b6bbc3; }
+.map-screen tr.cancel td:not(.v), .map-screen tr.cancel .amount { text-decoration: line-through; }
+/* 가격 앞에 붙는 배지: 해제, 갱신은 회색이고 1년 최고만 대표색이다 */
+.map-screen .hist .tag { display: inline-block; margin-right: 6px; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--sub); vertical-align: 1px; }
+.map-screen .hist .tag.high { background: #fdf0dc; color: #8a5a0b; }
+/* 연도가 바뀌는 자리의 회색 띠. 좌우 끝은 내역 줄의 구분선과 맞춘다 */
+.map-screen .hist tr.year td { padding: 6px 0 0; border-bottom: 0; }
+.map-screen .hist tr.year div { padding: 5px 8px; border-radius: 8px; background: var(--bg); font-size: 12px; font-weight: 700; color: var(--sub); }
 .map-screen .more { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--text); font-weight: 600; }
 .map-screen .p-addr { margin-top: 4px; }
 .map-screen .types { flex: none; }

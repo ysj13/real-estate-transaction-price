@@ -37,6 +37,11 @@ export function formatDate(date: string): string {
   return date.replaceAll('-', '.')
 }
 
+/** 'YYYY-MM-DD' → 'MM.DD'. 연도를 따로 적어 둔 목록에서 쓴다 */
+export function formatMonthDay(date: string): string {
+  return date.slice(5).replace('-', '.')
+}
+
 /** Date → 'YYYY-MM' */
 export function yearMonthOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
