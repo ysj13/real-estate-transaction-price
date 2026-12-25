@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchSearch } from '../api/client'
+import { addRecent, clearRecents, loadRecents, recentKey, removeRecent } from '../recentSearches'
+import type { Recent } from '../recentSearches'
 import type { HousingType, SearchResult } from '../types'
 
 interface Props {
@@ -9,7 +11,36 @@ interface Props {
   onPickBuilding: (id: number) => void
 }
 
-/** 지도 위의 검색창. 단지 이름이나 지역 이름으로 찾고, 고른 지역이나 단지를 알려 준다 */
+const nameOf = (r: Recent) => (r.kind === 'region' ? r.region.name : r.building.name)
+
+/** 결과 한 줄의 내용: 왼쪽에 이름(지역이면 꼬리표), 오른쪽에 어디에 있는지 */
+function RowText({ item }: { item: Recent }) {
+  if (item.kind === 'region')
+    return (
+      <>
+        <span>
+          <i>지역</i>
+          {item.region.name}
+        </span>
+        <small>{item.region.parentName}</small>
+      </>
+    )
+  const b = item.building
+  return (
+    <>
+      <span>{b.name}</span>
+      <small>
+        {b.regionName ? `${b.regionName.split(' ').slice(1).join(' ')} ` : ''}
+        {b.legalDongName}
+      </small>
+    </>
+  )
+}
+
+/**
+ * 지도 위의 검색창. 단지 이름이나 지역 이름으로 찾고, 고른 지역이나 단지를 알려 준다.
+ * 아무것도 치지 않고 검색창을 누르면 앞서 고른 것들(최근 검색)을 보여 준다
+ */
 export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props) {
   const [word, setWord] = useState('')
   /** 입력이 잠깐 멈췄을 때의 검색어. 글자마다 조회하지 않으려고 따로 둔다 */
@@ -26,17 +57,39 @@ export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props)
     staleTime: 60_000,
   })
   const [showResults, setShowResults] = useState(false)
+  /** 검색창에 들어와 있는가. 들어와 있고 친 글자가 없으면 최근 검색을 보여 준다 */
+  const [focused, setFocused] = useState(false)
+  const [recents, setRecents] = useState(loadRecents)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const found = searchWord && word.trim() ? searchQuery.data : undefined
-  const hasHits = !!found && found.regions.length + found.buildings.length > 0
+  const hits: Recent[] = found ? [...found.regions.map((region) => ({ kind: 'region' as const, region })), ...found.buildings.map((building) => ({ kind: 'building' as const, building }))] : []
+  const showsRecents = focused && !word.trim() && recents.length > 0
+
+  /** 고른 것을 최근 검색 맨 앞에 적고 그 지역이나 단지로 간다 */
+  const pick = (item: Recent) => {
+    setShowResults(false)
+    setWord(nameOf(item))
+    setRecents(addRecent(recents, item))
+    inputRef.current?.blur()
+    if (item.kind === 'region') onPickRegion(item.region)
+    else onPickBuilding(item.building.id)
+  }
 
   return (
-    <div className="card search">
+    <div
+      className="card search"
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
+    >
       <svg className="search-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
         <circle cx="8" cy="8" r="5.5" />
         <path d="M12.2 12.2L16 16" />
       </svg>
       <input
+        ref={inputRef}
         type="search"
         placeholder="단지 이름이나 동 이름 검색"
         autoComplete="off"
@@ -46,43 +99,37 @@ export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props)
           setShowResults(true)
         }}
       />
-      {showResults && hasHits && (
-        <div className="results">
-          {found.regions.map((r) => (
-            <button
-              key={r.code}
-              onClick={() => {
-                setShowResults(false)
-                setWord(r.name)
-                onPickRegion(r)
-              }}
-            >
-              <span>
-                <i>지역</i>
-                {r.name}
-              </span>
-              <small>{r.parentName}</small>
-            </button>
+      {showsRecents && (
+        // 목록을 눌러도 검색창에서 나간 것으로 치지 않는다. 그러지 않으면 누르는 순간 목록이 먼저 사라진다
+        <div className="results" onMouseDown={(e) => e.preventDefault()}>
+          <div className="results-head">
+            최근 검색
+            <button onClick={() => setRecents(clearRecents())}>전체 삭제</button>
+          </div>
+          {recents.map((item) => (
+            <div className="recent" key={recentKey(item)}>
+              <button onClick={() => pick(item)}>
+                <RowText item={item} />
+              </button>
+              <button className="recent-remove" aria-label={`${nameOf(item)} 지우기`} onClick={() => setRecents(removeRecent(recents, item))}>
+                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
           ))}
-          {found.buildings.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => {
-                setShowResults(false)
-                setWord(b.name)
-                onPickBuilding(b.id)
-              }}
-            >
-              <span>{b.name}</span>
-              <small>
-                {b.regionName ? `${b.regionName.split(' ').slice(1).join(' ')} ` : ''}
-                {b.legalDongName}
-              </small>
+        </div>
+      )}
+      {showResults && hits.length > 0 && (
+        <div className="results">
+          {hits.map((item) => (
+            <button key={recentKey(item)} onClick={() => pick(item)}>
+              <RowText item={item} />
             </button>
           ))}
         </div>
       )}
-      {showResults && found && !hasHits && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
+      {showResults && found && !hits.length && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
     </div>
   )
 }

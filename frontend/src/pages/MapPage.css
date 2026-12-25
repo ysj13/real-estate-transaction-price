@@ -20,6 +20,15 @@
 .map-screen .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-screen .results small { color: var(--sub); flex: none; }
 .map-screen .results i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--sub); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-right: 6px; }
+/* 최근 검색: 제목 줄과, 줄마다 오른쪽 끝에 지우기 단추 */
+.map-screen .results-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 4px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.map-screen .results .results-head button { width: auto; padding: 2px 0; font-size: 12px; color: var(--sub); }
+.map-screen .results .results-head button:hover { background: none; text-decoration: underline; }
+.map-screen .recent { display: flex; align-items: center; }
+.map-screen .recent:hover { background: var(--bg); }
+.map-screen .results .recent button { min-width: 0; }
+.map-screen .results .recent button:hover { background: none; }
+.map-screen .results .recent-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #9aa1ab; }
 .map-screen .results.empty { padding: 14px; color: var(--sub); font-size: 14px; }
 .map-screen .filters { display: flex; gap: 8px; height: 44px; align-items: center; }
 .map-screen .filter { position: relative; }
