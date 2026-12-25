@@ -26,6 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>대표 필지(building.pnu)는 건물의 필지 가운데 호가 가장 많은 필지다. 호 수가 같으면 필지 번호가 작은 쪽이다.</li>
  *   <li>건물 번호는 주거 형태와 대표 필지가 같으면 다시 적재해도 그대로다. 값만 고친다.
  *       대장에서 사라진 건물은 지운다. 그 건물에 붙어 있던 거래는 건물이 비고, 필지와 평형은 같이 지워진다.</li>
+ *   <li>헐린 건물(closed_building)도 여기서 만든다. 폐쇄말소대장에서 온 말소된 호가 있는 필지 + 주거 형태마다 한 줄이고,
+ *       building 과는 따로 둔다. 헐리기 전의 거래가 붙을 곳이라 필지, 주거 형태, 말소일, 평형의 전용면적만 갖는다.</li>
  *   <li>평형 번호도 건물과 전용면적이 같으면 다시 적재해도 그대로다. 값만 고친다.
  *       대장에서 사라진 평형은 지운다. 그 평형에 붙어 있던 거래는 평형이 빈다.</li>
  * </ul>
@@ -153,11 +155,12 @@ public class BuildingLoader {
         int deletedBuildings = store.deleteMissingBuildings(sigunguCodes);
         int parcels = store.replaceParcels(sigunguCodes);
         int areaTypes = store.upsertAreaTypes(sigunguCodes);
+        int closedBuildings = store.replaceClosedBuildings(sigunguCodes);
 
         progress = new Progress(null, lines, members.size(), buildings, parcels, areaTypes,
                 stagedBuildings - buildings, "끝까지 처리함");
-        log.info("건물 적재 끝: 넣거나 고친 건물 {}, 지운 건물 {}, 필지 {}, 평형 {}, 법정동 이름을 찾지 못해 만들지 못한 건물 {}",
-                buildings, deletedBuildings, parcels, areaTypes, stagedBuildings - buildings);
+        log.info("건물 적재 끝: 넣거나 고친 건물 {}, 지운 건물 {}, 필지 {}, 평형 {}, 헐린 건물 {}, 법정동 이름을 찾지 못해 만들지 못한 건물 {}",
+                buildings, deletedBuildings, parcels, areaTypes, closedBuildings, stagedBuildings - buildings);
         return true;
     }
 

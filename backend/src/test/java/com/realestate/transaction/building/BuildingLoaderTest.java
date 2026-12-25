@@ -266,6 +266,41 @@ class BuildingLoaderTest {
     }
 
     @Test
+    void 말소된_호가_있는_필지와_주거_형태마다_헐린_건물이_따로_생기고_서_있는_건물은_그대로다() {
+        loader.run(directory, Set.of(SIGUNGU));
+        List<Map<String, Object>> standing = idsByBuilding();
+        // 3번지에는 지금 다세대 8호가 있다. 그 자리에 있다가 헐린 다세대 3호와, 건물이 없는 5번지의 헐린 아파트를 더한다
+        jdbcTemplate.update("""
+                insert into register_unit_area (sigungu_code, pnu, dong_name, main_purpose_code, main_purpose_name,
+                                                exclusive_area, unit_count, supply_area, closed_date)
+                values (?, ?, '', '02003', '', 33, 2, 44, date '2022-01-01'),
+                       (?, ?, 'A동', '02003', '', 36.004, 1, 48, date '2023-04-05'),
+                       (?, ?, 'A동', '03001', '', 50, 1, 50, date '2023-04-05'),
+                       (?, ?, '', '02001', '', 59.5, 4, 79, date '2021-06-07')
+                """, SIGUNGU, P3, SIGUNGU, P3, SIGUNGU, P3, SIGUNGU, P5);
+
+        loader.run(directory, Set.of(SIGUNGU));
+        List<String> first = closedBuildings();
+        loader.run(directory, Set.of(SIGUNGU));
+
+        assertThat(idsByBuilding()).isEqualTo(standing);
+        assertThat(closedBuildings()).isEqualTo(first);
+        assertThat(jdbcTemplate.queryForList("""
+                select c.housing_type || ' ' || c.pnu || ' ' || c.closed_date || ' ' || c.household_count || ' '
+                       || (select string_agg(t.exclusive_area::text, ',' order by t.exclusive_area)
+                           from closed_building_area_type t where t.closed_building_id = c.id)
+                from closed_building c where left(c.pnu, 5) = ? order by c.pnu
+                """, String.class, SIGUNGU)).containsExactly(
+                "ROW " + P3 + " 2023-04-05 3 33.00,36.00",
+                "APT " + P5 + " 2021-06-07 4 59.50");
+
+        jdbcTemplate.update("delete from register_unit_area where pnu = ? and closed_date is not null", P5);
+        loader.run(directory, Set.of(SIGUNGU));
+
+        assertThat(closedBuildings()).containsExactly(first.get(0));
+    }
+
+    @Test
     void 폴더에_파일이_없으면_예외() {
         assertThatThrownBy(() -> loader.start(directory.resolve("없는 폴더")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -280,6 +315,12 @@ class BuildingLoaderTest {
 
     private Map<String, Object> building(String housingType, String pnu) {
         return jdbcTemplate.queryForMap("select * from building where housing_type = ? and pnu = ?", housingType, pnu);
+    }
+
+    /** 헐린 건물의 번호와 필지. 다시 적재해도 번호가 그대로인지 볼 때 쓴다. */
+    private List<String> closedBuildings() {
+        return jdbcTemplate.queryForList(
+                "select id || ' ' || pnu from closed_building where left(pnu, 5) = ? order by pnu", String.class, SIGUNGU);
     }
 
     private List<Map<String, Object>> idsByBuilding() {

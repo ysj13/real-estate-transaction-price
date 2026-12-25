@@ -31,7 +31,8 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 - 주거 형태는 아파트(`APT`), 연립·다세대(`ROW`), 오피스텔(`OFFI`) 세 가지입니다.
 - 같은 공동주택코드를 가진 필지는 한 건물로 묶습니다.
-- 거래는 지번으로 만든 필지 번호로 건물을 찾아 붙습니다. 그 필지에 건물이 하나면 그 건물이고, 여럿이면 거래를 받은 API 의 주거 형태와 같은 건물입니다. 그런 건물도 없으면 거래의 전용면적과 1㎡ 안쪽으로 맞는 평형을 가진 건물이 하나뿐일 때 그 건물입니다. 찾지 못하면 건물을 비워 둡니다.
+- 헐린 건물은 `closed_building` 에 따로 둡니다 (폐쇄말소대장의 말소된 호가 있는 필지 + 주거 형태마다 한 줄). 헐리기 전의 거래가 붙을 곳이고 화면에는 나오지 않습니다.
+- 거래는 지번으로 만든 필지 번호로 계약일에 서 있던 건물을 찾아 붙습니다. 계약일 전에 헐린 건물은 보지 않고, 헐고 다시 지은 필지에서는 새 건물의 사용승인일이 계약일보다 늦으면 헐린 건물입니다. 그 필지에 건물이 하나면 그 건물이고, 여럿이면 거래를 받은 API 의 주거 형태와 같은 건물입니다. 그런 건물도 없으면 거래의 전용면적과 1㎡ 안쪽으로 맞는 평형을 가진 건물이 하나뿐일 때 그 건물입니다. 찾지 못하면 건물을 비워 둡니다.
 - 건물의 주거 형태는 건축물대장이, 거래의 주거 형태는 받은 API 가 정해서 둘이 다를 수 있습니다 (대장은 아파트인데 연립·다세대 API 로 거래가 오는 5층 건물 등).
 
 | 테이블 | 내용 |
@@ -39,8 +40,9 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `building` | 건물. 필지 + 주거 형태마다 한 줄 (건물명, 주소, 좌표, 경계, 세대수·동수·최고 층수·주차대수·사용승인일·용적률·건폐율) |
 | `building_parcel` | 건물에 속한 필지. 거래의 필지 번호로 건물을 찾는 표 |
 | `building_area_type` | 건물의 평형. 전용면적마다 공급면적과 세대수 |
-| `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다. 붙은 건물(`building_id`)과 그 건물의 평형(`building_area_type_id`)을 가리킵니다 |
-| `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번) |
+| `closed_building`, `closed_building_area_type` | 헐린 건물과 그 평형의 전용면적. 거래를 붙이는 데 필요한 값(필지, 주거 형태, 말소일)만 있습니다 |
+| `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다. 붙은 건물(`building_id`)과 그 건물의 평형(`building_area_type_id`)을 가리킵니다. 헐린 건물에 붙은 거래는 `closed_building_id` 를 가리킵니다 |
+| `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번). 전유부에는 폐쇄말소대장의 말소된 호가 말소일(`closed_date`)과 함께 들어 있습니다 |
 | `raw.api_response` | 실거래가 API 응답 원본 |
 | `collection_target`, `collection_job` | 수집 대상 시군구, 시군구 + 계약월 단위의 수집 작업 |
 
@@ -62,8 +64,8 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 | 순서 | API | 하는 일 |
 |---|---|---|
-| 1 | `POST /api/admin/register/source/load?directory=` | 건축물대장 파일을 대장 원본 테이블에 넣습니다. 폴더에 `recap-title.zip`, `title.zip`, `exclusive-area.zip`, `attached-jibun.zip` |
-| 2 | `POST /api/admin/building/load?directory=` | 대장 원본으로 건물·필지·평형을 만듭니다. 폴더에 공동주택가격정보 `AL_D167_*.zip` |
+| 1 | `POST /api/admin/register/source/load?directory=` | 건축물대장 파일을 대장 원본 테이블에 넣습니다. 폴더에 `recap-title.zip`, `title.zip`, `exclusive-area.zip`, `attached-jibun.zip`, 그 아래 `closed` 폴더에 폐쇄말소대장의 `exclusive-area.zip` |
+| 2 | `POST /api/admin/building/load?directory=` | 대장 원본으로 건물·필지·평형과 헐린 건물을 만듭니다. 폴더에 공동주택가격정보 `AL_D167_*.zip` |
 | 3 | `POST /api/admin/building/shapes/load?directory=` | 건물의 좌표와 경계를 채웁니다. 폴더에 연속지적도형정보 `AL_D002_*.zip`. 모든 필지가 폴더에 있는 시도에 속한 건물만 비우고 다시 채우므로 시도 파일을 한 폴더에 모아 두고 돌립니다 |
 | 4 | `POST /api/admin/collection/jobs?housingType=&from=&to=`, `POST /api/admin/collection/run` | 한 주거 형태(`APT`, `OFFI`, `ROW`)의 계약월 범위(`yyyyMM`) 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
 | 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재하면 거래의 건물·평형 연결이 비므로 그 뒤에 돌립니다 |

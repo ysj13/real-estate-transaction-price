@@ -176,6 +176,89 @@ class TradeApplyServiceTest {
     }
 
     @Test
+    void 계약일_전에_헐린_건물에는_붙지_않는다() {
+        // 거래는 2026년 10월이다
+        insertClosedBuilding(APARTMENT, FIRST_PNU, "2026-09-30");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isZero();
+    }
+
+    @Test
+    void 계약일_뒤에_헐린_건물만_있으면_그_건물에_붙고_평형은_비운다() {
+        long closedId = insertClosedBuilding(APARTMENT, FIRST_PNU, "2026-11-30");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(countOf("sale_transaction where closed_building_id = " + closedId
+                + " and building_id is null and building_area_type_id is null")).isEqualTo(1);
+    }
+
+    @Test
+    void 헐고_다시_지은_필지의_거래는_새_건물의_사용승인일이_계약일보다_늦으면_헐린_건물에_붙는다() {
+        long closedId = insertClosedBuilding(APARTMENT, FIRST_PNU, "2026-11-30");
+        long standingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, standingId);
+        approve(standingId, "2026-12-01");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(countOf("sale_transaction where closed_building_id = " + closedId)).isEqualTo(1);
+        assertThat(countOf("sale_transaction where building_id = " + standingId)).isZero();
+    }
+
+    @Test
+    void 일부만_헐린_단지의_거래는_서_있는_건물의_사용승인일이_계약일보다_이르므로_서_있는_건물에_붙는다() {
+        long closedId = insertClosedBuilding(APARTMENT, FIRST_PNU, "2026-11-30");
+        long standingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, standingId);
+        approve(standingId, "2000-01-01");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(countOf("sale_transaction where building_id = " + standingId)).isEqualTo(1);
+        assertThat(countOf("sale_transaction where closed_building_id = " + closedId)).isZero();
+    }
+
+    @Test
+    void 계약일_전에_헐린_건물과_새_건물이_있으면_사용승인일이_계약일보다_늦어도_새_건물에_붙는다() {
+        insertClosedBuilding(APARTMENT, FIRST_PNU, "2024-01-01");
+        long standingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, standingId);
+        approve(standingId, "2026-12-01");
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(countOf("sale_transaction where building_id = " + standingId)).isEqualTo(1);
+    }
+
+    @Test
+    void 주거_형태가_같은_건물이_없으면_헐린_건물도_전용면적으로_고른다() {
+        // 서 있는 것은 오피스텔, 헐린 것은 연립·다세대인데 거래는 아파트 API 로 온다. 거래의 전용면적은 46.51 이다
+        long officetelId = insertBuilding(HousingType.OFFI.name(), FIRST_PNU);
+        insertParcel(FIRST_PNU, HousingType.OFFI.name(), officetelId);
+        insertAreaType(officetelId, "29.80");
+        long closedId = insertClosedBuilding(HousingType.ROW.name(), FIRST_PNU, "2026-11-30");
+        jdbcTemplate.update("insert into closed_building_area_type (closed_building_id, exclusive_area) values (?, 46.20)", closedId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+
+        ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result.linkedCount()).isEqualTo(1);
+        assertThat(countOf("sale_transaction where closed_building_id = " + closedId)).isEqualTo(1);
+    }
+
+    @Test
     void 전용면적이_맞는_평형을_가진_건물이_둘이면_붙지_않는다() {
         String rowHouse = HousingType.ROW.name();
         String officetel = HousingType.OFFI.name();
@@ -381,6 +464,19 @@ class TradeApplyServiceTest {
     /** 건물 한 줄을 넣는다. 꼭 있어야 하는 칸만 채운다. */
     private long insertBuilding(String housingType, String pnu) {
         return insertBuilding(housingType, pnu, "테스트동");
+    }
+
+    /** 헐린 건물 한 줄을 넣는다. */
+    private long insertClosedBuilding(String housingType, String pnu, String closedDate) {
+        return jdbcTemplate.queryForObject("""
+                insert into closed_building (housing_type, pnu, closed_date, household_count)
+                values (?, ?, cast(? as date), 1)
+                returning id
+                """, Long.class, housingType, pnu, closedDate);
+    }
+
+    private void approve(long buildingId, String approvedDate) {
+        jdbcTemplate.update("update building set approved_date = cast(? as date) where id = ?", approvedDate, buildingId);
     }
 
     private long insertBuilding(String housingType, String pnu, String legalDongName) {

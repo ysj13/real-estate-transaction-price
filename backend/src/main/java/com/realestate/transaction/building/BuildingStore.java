@@ -40,6 +40,8 @@ import org.springframework.stereotype.Repository;
  *       두 건물이 같이 적은 것이면 넣지 않는다.</li>
  *   <li>평형: 전용면적(소수 둘째 자리)마다 한 줄. 공급면적은 그 평형에서 호가 가장 많은 값.</li>
  * </ul>
+ * 여기까지는 지금 대장의 호(말소일이 없는 줄)만 본다. 말소된 호로는 헐린 건물(closed_building)을 따로 만든다
+ * ({@link #replaceClosedBuildings}).
  */
 @Slf4j
 @Repository
@@ -47,6 +49,13 @@ import org.springframework.stereotype.Repository;
 class BuildingStore {
 
     private static final int FETCH_SIZE = 10_000;
+    /**
+     * 전유부 호의 용도 코드로 주거 형태를 정하는 식과 그 코드 목록. 주거 형태 이름은 HousingType 의 이름과 같아야 하고,
+     * 코드 목록은 RegisterSourceLoader.HOUSING_UNIT_CODES 와 같이 바뀌어야 한다
+     */
+    private static final String HOUSING_TYPE_OF_UNIT =
+            "case main_purpose_code when '02001' then 'APT' when '14202' then 'OFFI' else 'ROW' end";
+    private static final String HOUSING_UNIT_CODES = "'02001', '02002', '02003', '14202'";
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -54,23 +63,20 @@ class BuildingStore {
     void dropStaging() {
         jdbcTemplate.execute("""
                 drop table if exists stage_parcel_group, stage_unit, stage_member, stage_building, stage_title,
-                                     stage_detail, stage_road, stage_lot, stage_dong, stage_area_type
+                                     stage_detail, stage_road, stage_lot, stage_dong, stage_area_type, stage_closed_unit
                 """);
     }
 
-    /** 전유부에서 주거 형태가 있는 줄을 임시 테이블 stage_unit 에 모은다. */
+    /** 지금 대장의 전유부에서 주거 형태가 있는 줄을 임시 테이블 stage_unit 에 모은다. */
     void stageUnits(String[] sigunguCodes) {
         jdbcTemplate.execute("set local work_mem = '256MB'");
-        // 주거 형태 이름은 HousingType 의 이름과 같아야 하고, 코드 목록은 RegisterSourceLoader.HOUSING_UNIT_CODES 와 같이 바뀌어야 한다
         jdbcTemplate.update("""
                 create temp table stage_unit on commit drop as
-                select pnu, dong_name,
-                       case main_purpose_code when '02001' then 'APT' when '14202' then 'OFFI' else 'ROW' end as housing_type,
-                       exclusive_area, supply_area, unit_count
+                select pnu, dong_name, %s as housing_type, exclusive_area, supply_area, unit_count
                 from register_unit_area
-                where main_purpose_code in ('02001', '02002', '02003', '14202')
+                where main_purpose_code in (%s) and closed_date is null
                   and sigungu_code = any(?)
-                """, anyOf(sigunguCodes));
+                """.formatted(HOUSING_TYPE_OF_UNIT, HOUSING_UNIT_CODES), anyOf(sigunguCodes));
     }
 
     /** 대장에 그 주거 형태의 호가 있는 필지. 공동주택코드로 묶을 대상이다. {@link #stageUnits} 뒤에 부른다. */
@@ -346,12 +352,57 @@ class BuildingStore {
     }
 
     /**
+     * 헐린 건물 다시 만들기. 말소된 호(말소일이 있는 전유부 줄)가 있는 필지 + 주거 형태마다 한 줄이다.
+     * 말소일은 그 호들의 말소일 가운데 가장 늦은 날이고, 평형은 전용면적(소수 둘째 자리)마다 한 줄이다.
+     * 있던 헐린 건물(필지 + 주거 형태가 같은 줄)은 번호를 그대로 두고 값만 고친다. 대장에서 사라진 것은 지우고,
+     * 거기에 붙어 있던 거래는 건물이 빈다. 공동주택코드로 묶지 않고 부속지번도 보지 않는다 (지금 있는 단지의 자료다).
+     *
+     * @return 넣거나 고친 헐린 건물 수
+     */
+    int replaceClosedBuildings(String[] sigunguCodes) {
+        jdbcTemplate.update("""
+                create temp table stage_closed_unit on commit drop as
+                select pnu, %s as housing_type, round(exclusive_area, 2) as exclusive_area, unit_count, closed_date
+                from register_unit_area
+                where main_purpose_code in (%s) and closed_date is not null
+                  and sigungu_code = any(?)
+                """.formatted(HOUSING_TYPE_OF_UNIT, HOUSING_UNIT_CODES), anyOf(sigunguCodes));
+        jdbcTemplate.update("""
+                delete from closed_building c
+                where left(c.pnu, 5) = any(?)
+                  and not exists (select 1 from stage_closed_unit u where u.pnu = c.pnu and u.housing_type = c.housing_type)
+                """, anyOf(sigunguCodes));
+        int buildings = jdbcTemplate.update("""
+                insert into closed_building (pnu, housing_type, closed_date, household_count)
+                select pnu, housing_type, max(closed_date), sum(unit_count)
+                from stage_closed_unit
+                group by pnu, housing_type
+                on conflict (pnu, housing_type) do update set
+                    closed_date = excluded.closed_date, household_count = excluded.household_count
+                """);
+        jdbcTemplate.update("""
+                delete from closed_building_area_type t
+                using closed_building c
+                where c.id = t.closed_building_id and left(c.pnu, 5) = any(?)
+                """, anyOf(sigunguCodes));
+        jdbcTemplate.update("""
+                insert into closed_building_area_type (closed_building_id, exclusive_area)
+                select distinct c.id, u.exclusive_area
+                from stage_closed_unit u
+                join closed_building c on c.pnu = u.pnu and c.housing_type = u.housing_type
+                where u.exclusive_area between 5 and 400
+                """);
+        return buildings;
+    }
+
+    /**
      * 줄이 크게 바뀌었으니 조회 계획이 틀어지지 않게 통계를 새로 잡는다. 적재가 커밋된 뒤에 부른다.
      * 적재는 이미 끝났으므로 실패해도 예외를 내지 않고 경고만 남긴다.
      */
     void analyze() {
         try {
-            for (String table : List.of("building", "building_parcel", "building_area_type")) {
+            for (String table : List.of("building", "building_parcel", "building_area_type", "closed_building",
+                    "closed_building_area_type")) {
                 jdbcTemplate.execute("analyze " + table);
             }
         } catch (DataAccessException e) {

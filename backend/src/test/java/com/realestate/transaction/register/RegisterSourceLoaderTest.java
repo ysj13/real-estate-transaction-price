@@ -40,6 +40,41 @@ class RegisterSourceLoaderTest {
     private Path directory;
 
     @Test
+    void 폐쇄말소대장은_말소된_호만_말소일과_함께_전유부_묶음에_넣는다() throws IOException {
+        zip(RegisterSourceLoader.RECAP_TITLE_FILE);
+        zip(RegisterSourceLoader.ATTACHED_PARCEL_FILE);
+        zip(RegisterSourceLoader.TITLE_FILE,
+                title("T-1", SIGUNGU, "0001", "101동", "02000"));
+        zip(RegisterSourceLoader.UNIT_FILE,
+                unit("0001", "101동", "101", "1", "지상", "02001", "아파트", "84.9"),
+                unit("0005", "", "1", "1", "지상", "03001", "소매점", "30"));
+        zip(RegisterSourceLoader.CLOSED_UNIT_FILE,
+                closed(unit("0001", "101동", "101", "1", "지상", "02002", "연립주택", "49.5"), "2", "20230405"),
+                closed(unit("0001", "101동", "101", "2", "지상", "02002", "계단실", "10"), "2", "20230405"),
+                closed(unit("0001", "101동", "102", "1", "지상", "02002", "연립주택", "49.5"), "6", "20230405"),
+                // 대장을 합치느라 닫은 줄(폐쇄, 일부폐쇄)과 말소일을 읽을 수 없는 줄은 넣지 않는다
+                closed(unit("0001", "101동", "103", "1", "지상", "02002", "연립주택", "49.5"), "1", "20230405"),
+                closed(unit("0001", "101동", "104", "1", "지상", "02002", "연립주택", "49.5"), "7", "20230405"),
+                closed(unit("0001", "101동", "105", "1", "지상", "02002", "연립주택", "49.5"), "2", ""),
+                closed(unit("0005", "", "101", "1", "지상", "02002", "연립주택", "33"), "2", "20210607"));
+
+        loader.run(directory, Set.of(SIGUNGU));
+        loader.run(directory, Set.of(SIGUNGU));
+
+        // 같은 필지에 같은 동·호 이름이 있어도 지금 있는 호와 말소된 호는 따로 묶인다.
+        // 5번지는 말소된 주택 호만 있는 필지라서 지금 있는 상가 호와 표제부는 들어가지 않는다
+        assertThat(jdbcTemplate.queryForList("""
+                select pnu || ' ' || main_purpose_code || ' ' || exclusive_area || ' ' || unit_count || ' ' || supply_area || ' '
+                       || coalesce(closed_date::text, '')
+                  from register_unit_area where sigungu_code = ? order by pnu, main_purpose_code
+                """, String.class, SIGUNGU)).containsExactly(
+                "0000000000100010000 02001 84.9000 1 84.90 ",
+                "0000000000100010000 02002 49.5000 2 54.50 2023-04-05",
+                "0000000000100050000 02002 33.0000 1 33.00 2021-06-07");
+        assertThat(keys("register_title")).containsExactly("T-1");
+    }
+
+    @Test
     void 주거_필지의_대장_줄만_넣고_전유부는_묶어_넣는다() throws IOException {
         zip(RegisterSourceLoader.RECAP_TITLE_FILE,
                 recapTitle("R-1", SIGUNGU, "0001", "02000", "3"),
@@ -71,6 +106,7 @@ class RegisterSourceLoaderTest {
                 attached("R-1", "0001", "0000", "0001", "0001"),
                 attached("R-1", "0001", "0000", "0001", "0000"),
                 attached("R-3", "0003", "0000", "0003", "0001"));
+        zip(RegisterSourceLoader.CLOSED_UNIT_FILE);
 
         loader.run(directory, Set.of(SIGUNGU));
         loader.run(directory, Set.of(SIGUNGU));
@@ -117,12 +153,19 @@ class RegisterSourceLoaderTest {
     }
 
     private void zip(String file, String... lines) throws IOException {
+        Files.createDirectories(directory.resolve(file).getParent());
         try (OutputStream out = Files.newOutputStream(directory.resolve(file));
              ZipOutputStream zip = new ZipOutputStream(out)) {
             zip.putNextEntry(new ZipEntry("mart.txt"));
             zip.write(String.join("\r\n", lines).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
+    }
+
+    /** 지금 대장의 한 줄을 폐쇄말소대장의 줄로 바꾼다. 관리번호 뒤에 구분 코드, 구분 이름, 폐쇄말소일이 들어간다. */
+    private static String closed(String line, String kindCode, String closedDate) {
+        int firstBar = line.indexOf('|');
+        return line.substring(0, firstBar) + "|" + kindCode + "|구분|" + closedDate + line.substring(firstBar);
     }
 
     /** 총괄표제부 64열. 쓰는 열만 채운다. 대지는 법정동 00000 의 번-0000 이다. */

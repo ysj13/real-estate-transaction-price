@@ -4,12 +4,14 @@ import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * 건축물대장 파일의 한 줄을 register_* 테이블의 칸 순서대로 글자 배열로 바꾼다.
  * 값은 받은 그대로 두되, 숫자·날짜 칸은 DB 가 읽을 수 있는 글자만 남기고 나머지는 null 로 둔다.
  * 열 순서는 건축HUB 건축물대장 API 의 응답 항목 순서와 같다 (2026년 11월분 파일로 API 응답과 대조해 확인).
+ * 폐쇄말소대장의 전유공용면적 파일은 관리번호 뒤에 칸이 셋 더 있을 뿐 나머지 순서가 같아서, 그 칸을 뺀 뒤 같은 방법으로 바꾼다.
  */
 final class RegisterSourceRows {
 
@@ -28,7 +30,8 @@ final class RegisterSourceRows {
             family_count, unit_count, height, ground_floor_count, underground_floor_count, passenger_elevator_count,
             emergency_elevator_count, parking_count, permit_date, construction_start_date, approved_date, created_date""";
 
-    static final String UNIT_COLUMNS = "sigungu_code, pnu, dong_name, ho_name, is_exclusive, purpose_code, purpose_name, area";
+    static final String UNIT_COLUMNS =
+            "sigungu_code, pnu, dong_name, ho_name, is_exclusive, purpose_code, purpose_name, area, closed_date";
 
     static final String ATTACHED_PARCEL_COLUMNS = "register_key, sigungu_code, pnu, attached_pnu";
 
@@ -47,6 +50,11 @@ final class RegisterSourceRows {
     private static final Pattern RESIDENTIAL_COMMON =
             Pattern.compile("계단|복도|벽체|외벽|홀|승강기|엘리베이터|코아|코어|elev|e/v");
     private static final Pattern OTHER_COMMON = Pattern.compile("주차|지하|기계|전기|관리|경비|창고|대피");
+
+    /** 폐쇄말소대장 파일에서 관리번호 바로 뒤에 더 있는 칸의 수 (폐쇄말소 구분 코드, 구분 이름, 폐쇄말소일) */
+    static final int CLOSED_COLUMNS = 3;
+    /** 건물이나 그 일부가 없어져 대장에서 지워진 줄의 구분 코드. 말소, 일부말소 */
+    private static final Set<String> REMOVED_CODES = Set.of("2", "6");
 
     private RegisterSourceRows() {
     }
@@ -97,8 +105,28 @@ final class RegisterSourceRows {
     }
 
     /**
+     * 폐쇄말소대장의 전유공용면적 한 줄. 말소된 줄(말소, 일부말소)만 말소일과 함께 돌려준다.
+     * 대장을 합치거나 옮기느라 닫은 줄(폐쇄, 일부폐쇄)은 건물이 없어진 것이 아니라서 null 이다. 말소일을 읽을 수 없어도 null.
+     */
+    static String[] closedUnit(String[] c) {
+        if (c.length <= CLOSED_COLUMNS || !REMOVED_CODES.contains(c[1])) {
+            return null;
+        }
+        String closedDate = date(c[3]);
+        String[] current = new String[c.length - CLOSED_COLUMNS];
+        current[0] = c[0];
+        System.arraycopy(c, 1 + CLOSED_COLUMNS, current, 1, current.length - 1);
+        String[] row = unit(current);
+        if (closedDate == null || row == null) {
+            return null;
+        }
+        row[row.length - 1] = closedDate;
+        return row;
+    }
+
+    /**
      * 전유공용면적 한 줄. 전유 줄은 모두, 공용 줄은 공급면적에 드는 주거공용(지상의 계단·복도 등)만 돌려준다.
-     * 그 밖의 줄이나 읽을 수 없는 줄은 null.
+     * 그 밖의 줄이나 읽을 수 없는 줄은 null. 맨 뒤의 말소일은 비워 둔다 (지금 대장의 줄).
      */
     static String[] unit(String[] c) {
         if (c.length < UNIT_FILE_COLUMNS) {
@@ -120,7 +148,7 @@ final class RegisterSourceRows {
         }
         return new String[] {
                 c[8], pnu, cut(c[21].strip(), 200), cut(c[22].strip(), 200), bool(exclusive),
-                cut(c[34].strip(), 5), cut(c[35].strip(), 100), c[37].trim()
+                cut(c[34].strip(), 5), cut(c[35].strip(), 100), c[37].trim(), null
         };
     }
 
