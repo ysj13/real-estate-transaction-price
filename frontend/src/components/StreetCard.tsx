@@ -27,45 +27,57 @@ export interface StreetCardTarget {
   el: HTMLElement
 }
 
+/** 카드가 마커의 어느 쪽에 붙었는지: 아래로 폈는지, 카드 왼쪽 끝이 마커 가운데에서 얼마나 떨어졌는지(px) */
+interface Side {
+  below: boolean
+  offset: number
+}
+
 /**
  * 카드를 놓을 자리와, 카드가 펴지기 시작하는 점(transformOrigin).
  * 목록의 줄: 목록 오른쪽에, 자리가 없으면 왼쪽에, 높이는 그 줄에 맞춘다.
  * 그 건물의 마커(merged): 마커를 덮어 마커 아랫변에 카드 아랫변을 맞춘다. 마커가 커져 카드가 된 것처럼 보이고 꼬리는 그대로 남는다. 위에 자리가 없으면 아래로 편다.
- * 묶음 마커: 묶음의 값을 가리지 않게 마커 위에 띄운다
+ * 묶음 마커: 묶음의 값을 가리지 않게 마커 위에 띄운다.
+ * 마커의 어느 쪽에 붙일지는 카드가 뜰 때 한 번 정하고(side 가 null 일 때) 그 뒤로는 받은 side 를 그대로 쓴다.
+ * 그래야 지도를 옮겨 마커가 화면 가장자리에 가까워져도 카드가 뒤집히거나 밀리지 않고 마커에 붙은 채로 있다
  */
-function placeOf(el: HTMLElement, merged: boolean): React.CSSProperties {
+function placeOf(el: HTMLElement, merged: boolean, side: Side | null): { style: React.CSSProperties; side: Side | null } {
   const anchor = el.getBoundingClientRect()
   const list = el.closest('.bundle-pop')?.getBoundingClientRect()
   if (list) {
     const right = list.right + GAP + WIDTH <= window.innerWidth - GAP
     return {
-      left: right ? list.right + GAP : list.left - WIDTH - GAP,
-      top: Math.min(Math.max(GAP, anchor.top + anchor.height / 2 - PHOTO_HEIGHT / 2), window.innerHeight - PHOTO_HEIGHT - GAP),
-      transformOrigin: right ? 'left center' : 'right center',
+      style: {
+        left: right ? list.right + GAP : list.left - WIDTH - GAP,
+        top: Math.min(Math.max(GAP, anchor.top + anchor.height / 2 - PHOTO_HEIGHT / 2), window.innerHeight - PHOTO_HEIGHT - GAP),
+        transformOrigin: right ? 'left center' : 'right center',
+      },
+      side: null,
     }
   }
   const center = anchor.left + anchor.width / 2
-  const left = Math.min(Math.max(GAP, center - WIDTH / 2), window.innerWidth - WIDTH - GAP)
+  const { below, offset } = side ?? { below: anchor.top < ROOM_ABOVE, offset: Math.min(Math.max(GAP, center - WIDTH / 2), window.innerWidth - WIDTH - GAP) - center }
   const gap = merged ? -anchor.height : GAP
-  return anchor.top < ROOM_ABOVE
-    ? { left, top: anchor.bottom + gap, transformOrigin: `${center - left}px top` }
-    : { left, bottom: window.innerHeight - anchor.top + gap, transformOrigin: `${center - left}px bottom` }
+  return {
+    style: below
+      ? { left: center + offset, top: anchor.bottom + gap, transformOrigin: `${-offset}px top` }
+      : { left: center + offset, bottom: window.innerHeight - anchor.top + gap, transformOrigin: `${-offset}px bottom` },
+    side: { below, offset },
+  }
 }
 
 /**
  * 마커에 마우스를 올리면 마커가 커지며 펴지는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차, 마커에 적혀 있던 평수와 가격.
  * 묶음 목록의 줄에 올렸을 때는 목록 옆에 사진만 띄운다 (이름과 세대수는 그 줄에 이미 있다).
- * 카드는 가리키는 조각 위에 뜨고, 사용자가 지도를 움직이기 시작하면 화면의 그 자리에 멈춘다 (조각은 지도와 함께 옮겨 가고 카드는 남는다). 조각이 지도에서 내려가면 숨는다.
+ * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 옮기면 조각과 함께 옮겨 가고, 조각이 지도에서 내려가면 숨는다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
 export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
-  /** 자리를 멈춘 카드의 건물 번호. 멈추지 않았으면 null */
-  const stoppedFor = useRef<number | null>(null)
-  /** 지금 카드가 떠 있는 건물 번호. 떠 있지 않으면 null */
-  const shownId = useRef<number | null>(null)
+  /** 떠 있는 카드가 마커의 어느 쪽에 붙었는지. 카드가 내려가면 잊는다 */
+  const sideRef = useRef<{ shown: string; side: Side | null } | null>(null)
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
   const [found, setFound] = useState<{ id: number; scene: Scene | null } | null>(null)
 
@@ -117,41 +129,28 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
 
   /** 지금 떠 있는 카드: 건물과 뜬 곳(마커 위인지 목록 옆인지). 떠 있지 않으면 null */
   const shown = hidden ? null : `${id}-${onList}`
-  // 카드가 뜨면 조각 위에 자리를 잡고, 단지를 열며 지도가 스스로 옮겨 가는 동안에는 조각을 따라간다.
-  // 사용자가 지도를 움직이기 시작하면(아래의 입력) 그 자리에 멈춘다. 지도를 끄는 동안 마커가 다시 그려져 조각이 바뀌어도 멈춘 채로 둔다
+  // 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 조각에 붙은 채로 움직인다
   useLayoutEffect(() => {
-    shownId.current = shown == null ? null : (id ?? null)
-    if (!el || shown == null || id == null) return
+    if (!el || shown == null) {
+      sideRef.current = null
+      return
+    }
     let frame = 0
     const follow = () => {
-      if (stoppedFor.current === id) return
       const card = cardEl.current
       if (card && el.isConnected) {
-        const place = placeOf(el, merged)
-        card.style.left = `${place.left}px`
-        card.style.top = place.top == null ? '' : `${place.top}px`
-        card.style.bottom = place.bottom == null ? '' : `${place.bottom}px`
-        card.style.transformOrigin = String(place.transformOrigin)
+        const { style, side } = placeOf(el, merged, sideRef.current?.shown === shown ? sideRef.current.side : null)
+        sideRef.current = { shown, side }
+        card.style.left = `${style.left}px`
+        card.style.top = style.top == null ? '' : `${style.top}px`
+        card.style.bottom = style.bottom == null ? '' : `${style.bottom}px`
+        card.style.transformOrigin = String(style.transformOrigin)
       }
       frame = requestAnimationFrame(follow)
     }
     follow()
     return () => cancelAnimationFrame(frame)
-  }, [el, shown, id, merged])
-  // 누르기·키 입력: 카드가 떠 있으면 그 카드를 멈추고, 떠 있지 않으면 멈춤을 푼다 (같은 건물의 카드를 새로 띄우면 다시 마커 위에 뜬다).
-  // 휠은 멈추기만 한다. 확대·축소하는 동안 마커가 다시 그려지며 카드가 잠깐 내려가도 멈춤이 풀리지 않게 한다
-  useEffect(() => {
-    const press = () => (stoppedFor.current = shownId.current)
-    const wheel = () => (stoppedFor.current = shownId.current ?? stoppedFor.current)
-    window.addEventListener('pointerdown', press, true)
-    window.addEventListener('keydown', press, true)
-    window.addEventListener('wheel', wheel, { capture: true, passive: true })
-    return () => {
-      window.removeEventListener('pointerdown', press, true)
-      window.removeEventListener('keydown', press, true)
-      window.removeEventListener('wheel', wheel, true)
-    }
-  }, [])
+  }, [el, shown, merged])
 
   // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
   useEffect(() => {
