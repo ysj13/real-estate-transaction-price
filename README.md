@@ -51,13 +51,13 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 | API | 내용 |
 |---|---|
-| `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingType` 의 건물만 (기본 `APT`) |
-| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingType` 의 건물만 (기본 `APT`) |
+| `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
+| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
 | `GET /api/map/buildings/{id}/boundary` | 건물 경계 |
 | `GET /api/buildings/{id}` | 건물 기본정보 (최고 층수 `maxFloor`, 세대수·동수·주차대수·사용승인일, 평형) |
 | `GET /api/buildings/{id}/trades` | 건물의 매매 실거래 전부 (계약일 최신순). 거래마다 실거래에 적힌 단지명 `complexName` 이 있습니다 |
 | `GET /api/buildings/{id}/rents` | 건물의 전세·월세 실거래 전부 (계약일 최신순). 월세 `monthlyRent` 가 0 이면 전세이고, 계약 종류 `contractType`(신규·갱신)과 갱신요구권 사용 여부 `usedRenewalRight` 가 있습니다 |
-| `GET /api/search` | 건물·지역 이름 검색. `housingType` 의 건물만 (기본 `APT`) |
+| `GET /api/search` | 건물·지역 이름 검색. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
 
 ## 적재와 수집
 
@@ -74,16 +74,33 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 모두 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).
 
-## 데이터 출처
+## 데이터 출처와 받는 곳
 
-| 자료 | 출처 |
+데이터마다 만드는 기관이 달라 받는 곳도 다릅니다. 파일은 직접 내려받아 `data/` 아래에 넣고 (깃에는 올리지 않습니다), 실거래가는 API 로 수집합니다.
+
+### 파일로 받는 것
+
+| 자료 | 쓰는 곳 | 받는 곳 | 고를 것 | 넣는 곳과 이름 |
+|---|---|---|---|---|
+| 건축물대장 | 건물·필지·평형 | [건축HUB 대용량 제공 서비스](https://www.hub.go.kr/portal/opn/lps/idx-lgcpt-pvsn-srvc-list.do) (로그인 필요) | 구분 "건축물대장"의 총괄표제부, 표제부, 전유공용면적, 부속지번. 전국 파일 하나씩 | `data/building-register/연-월/` 에 `recap-title.zip`, `title.zip`, `exclusive-area.zip`, `attached-jibun.zip` 으로 이름을 바꿔 넣습니다 |
+| 폐쇄말소대장 | 헐린 건물 | 위와 같은 곳 | 구분 "폐쇄말소대장"의 전유공용면적 | 위 폴더 아래 `closed/exclusive-area.zip` |
+| 공동주택가격정보 | 같은 단지의 필지를 한 건물로 묶기 (공동주택코드) | [브이월드 공간정보 다운로드](https://www.vworld.kr/dtmk/dtmk_ntads_s001.do) (로그인 필요) | 공동주택가격정보, 시도별 (서울 11, 인천 28, 경기 41) | `data/vworld/AL_D167_시도_날짜.zip`, 받은 이름 그대로 |
+| 연속지적도형정보 | 건물의 좌표와 경계 | 위와 같은 곳 | 연속지적도형정보, 시도별, 구분 전체데이터, 형식 SHP | `data/vworld/AL_D002_시도_날짜.zip`, 받은 이름 그대로 |
+
+- 건축HUB 는 전월분을 다음 달 20일쯤 올립니다. 새로 받으면 "적재와 수집"의 1 → 2 → 3 → 5 순서로 다시 돌립니다.
+- 브이월드는 500MB 이상인 파일(연속지적도 경기, 약 783MB)을 "선택다운로드"로만 주고, 전용 다운로더가 깔려 있어야 받아집니다.
+
+### API 로 받는 것
+
+국토교통부 실거래가 자료이고, [공공데이터포털](https://www.data.go.kr)에서 자료마다 활용신청을 해서 받은 인증키를 `.env` 의 `MOLIT_SERVICE_KEY` 에 적습니다. 전체 파일은 제공되지 않습니다.
+
+| 자료 (공공데이터포털에서 찾는 이름) | 주소 (`https://apis.data.go.kr/1613000/` 뒤) |
 |---|---|
-| 건물·평형 | 건축물대장 파일 (건축데이터 민간개방 시스템) |
-| 필지 묶기 (공동주택코드) | 브이월드 공동주택가격정보 파일 |
-| 좌표·경계 | 브이월드 연속지적도형정보 파일 |
-| 아파트 매매 실거래가 | 국토교통부 실거래가 API (공공데이터포털 아파트 매매 실거래가 상세 자료) |
-| 오피스텔 매매 실거래가 | 국토교통부 실거래가 API (공공데이터포털 오피스텔 매매 실거래가 자료) |
-| 연립·다세대 매매 실거래가 | 국토교통부 실거래가 API (공공데이터포털 연립다세대 매매 실거래가 자료) |
-| 아파트·오피스텔·연립다세대 전월세 실거래가 | 국토교통부 실거래가 API (공공데이터포털 아파트, 오피스텔, 연립다세대 전월세 실거래가 자료) |
+| 아파트 매매 실거래가 상세 자료 | `RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev` |
+| 오피스텔 매매 실거래가 자료 | `RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade` |
+| 연립다세대 매매 실거래가 자료 | `RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2` |
+| 아파트 전월세 실거래가 자료 | `RTMSDataSvcAptRent/getRTMSDataSvcAptRent` |
+| 오피스텔 전월세 실거래가 자료 | `RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent` |
+| 연립다세대 전월세 실거래가 자료 | `RTMSDataSvcRHRent/getRTMSDataSvcRHRent` |
 
 K-apt 공동주택관리정보시스템과 브이월드 지오코딩 API 는 쓰지 않습니다.
