@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 64" width="236" height="64" role="img" aria-label="실거래뷰">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#F3A340"/>
+  <path d="M21 14V31H43V14M21 22.5H43M16 38.5H48M26 38.5V51M38 38.5V51" fill="none" stroke="#1F2328" stroke-width="5"/>
+  <!-- 이름 글자는 Pretendard 로 그린다. 이 글꼴이 없는 곳에서는 맑은 고딕 등으로 바뀌어 보인다 -->
+  <text x="74" y="45" font-family="'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" font-size="40" font-weight="700" letter-spacing="-1.5" fill="#1F2328">실거래뷰</text>
+</svg>
