@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding } from '../api/client'
 import { buildingLabel } from '../format'
 import { streetView } from '../streetView'
@@ -55,13 +55,15 @@ function placeOf(el: HTMLElement, merged: boolean): React.CSSProperties {
 /**
  * 마커에 마우스를 올리면 마커가 커지며 펴지는 카드: 거리뷰 사진과 건물 이름, 동 · 세대수 · 연차, 마커에 적혀 있던 평수와 가격.
  * 묶음 목록의 줄에 올렸을 때는 목록 옆에 사진만 띄운다 (이름과 세대수는 그 줄에 이미 있다).
- * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 끌어도 밀리지 않고, 조각이 지도에서 내려가면 숨는다.
+ * 카드는 가리키는 조각 위에 뜨고, 사용자가 지도를 움직이기 시작하면 화면의 그 자리에 멈춘다 (조각은 지도와 함께 옮겨 가고 카드는 남는다). 조각이 지도에서 내려가면 숨는다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
 export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const cardEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
+  /** 사용자가 지도를 움직이기 시작해 자리를 멈춘 카드 (shown 값). 멈추지 않았으면 null */
+  const stoppedFor = useRef<string | null>(null)
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
   const [found, setFound] = useState<{ id: number; scene: Scene | null } | null>(null)
 
@@ -111,9 +113,16 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const merged = el != null && !onList && el.dataset.building === String(marker?.id)
   const price = merged ? { area: el.querySelector('span')?.textContent, amount: el.querySelector('b')?.textContent } : null
 
-  // 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 한 몸처럼 움직인다
-  useEffect(() => {
-    if (!el || hidden) return
+  /** 지금 떠 있는 카드: 건물과 뜬 곳(마커 위인지 목록 옆인지). 떠 있지 않으면 null */
+  const shown = hidden ? null : `${id}-${onList}`
+  // 카드가 뜨면 조각 위에 자리를 잡고, 단지를 열며 지도가 스스로 옮겨 가는 동안에는 조각을 따라간다.
+  // 사용자가 마우스·휠·키보드로 무엇이든 하기 시작하면 그 자리에 멈추고, 이 카드가 내려갈 때까지 다시 옮기지 않는다
+  useLayoutEffect(() => {
+    if (!el || shown == null) {
+      stoppedFor.current = null
+      return
+    }
+    if (stoppedFor.current === shown) return
     let frame = 0
     const follow = () => {
       const card = cardEl.current
@@ -126,12 +135,20 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
       }
       frame = requestAnimationFrame(follow)
     }
-    frame = requestAnimationFrame(follow)
-    return () => cancelAnimationFrame(frame)
-  }, [el, hidden, merged])
+    const stop = () => {
+      stoppedFor.current = shown
+      cancelAnimationFrame(frame)
+    }
+    follow()
+    const inputs = ['pointerdown', 'wheel', 'keydown'] as const
+    inputs.forEach((type) => window.addEventListener(type, stop, { capture: true, passive: true }))
+    return () => {
+      cancelAnimationFrame(frame)
+      inputs.forEach((type) => window.removeEventListener(type, stop, { capture: true }))
+    }
+  }, [el, shown, merged])
 
   // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
-  const shown = hidden ? null : `${id}-${onList}`
   useEffect(() => {
     if (shown == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     cardEl.current?.animate(
@@ -144,7 +161,7 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   }, [shown])
   // 거리뷰가 든 칸(sv-photo)은 한 번 만든 것을 계속 쓰므로, 띄울 것이 없을 때도 같은 모양으로 그려 둔다
   return (
-    <div className={`sv-card${state}`} ref={cardEl} style={el ? placeOf(el, merged) : undefined} hidden={hidden}>
+    <div className={`sv-card${state}`} ref={cardEl} hidden={hidden}>
       <div className="sv-photo-box">
         <div className="sv-photo" ref={photoEl} />
         {scene && <div className="sv-date">{scene.date}</div>}
