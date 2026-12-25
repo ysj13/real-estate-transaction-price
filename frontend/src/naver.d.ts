@@ -22,7 +22,6 @@ declare namespace naver.maps {
     fromCoordToOffset(coord: LatLng): Point
     fromOffsetToCoord(offset: Point): LatLng
   }
-  const Position: { RIGHT_BOTTOM: number }
 
   class Map {
     constructor(
@@ -31,8 +30,6 @@ declare namespace naver.maps {
         center: LatLng
         zoom: number
         maxZoom?: number
-        zoomControl?: boolean
-        zoomControlOptions?: { position: number }
         /** GL(벡터) 방식으로 그린다. 맞춤 스타일은 이 방식에서만 된다 */
         gl?: boolean
         /** Map Style Editor 에서 발행한 스타일 ID */

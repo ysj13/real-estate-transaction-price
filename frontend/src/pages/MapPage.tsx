@@ -255,8 +255,6 @@ export function MapPage() {
           center: new naver.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
           zoom: START_ZOOM,
           maxZoom: MAX_ZOOM,
-          zoomControl: !mobile, // 폰에서는 두 손가락으로 확대·축소한다
-          zoomControlOptions: { position: naver.maps.Position.RIGHT_BOTTOM },
           gl: true,
           customStyleId: naverStyleId,
         })
