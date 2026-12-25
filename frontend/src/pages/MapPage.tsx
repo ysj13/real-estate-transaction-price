@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
@@ -127,12 +127,13 @@ export function MapPage() {
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
   const showsBuildings = zoom >= BUILDING_ZOOM
-  // 화면 범위의 단지. 범위가 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다
+  // 화면 범위의 단지. 범위만 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다.
+  // 주거 형태나 거래 유형이 바뀌면 앞의 것은 다른 조건의 값이라 보여 주지 않는다
   const { data, isFetching, isError } = useQuery({
     queryKey: ['map-markers', bounds, housingTypes, dealKind],
     queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, signal),
     enabled: bounds != null && showsBuildings,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === housingTypes && previousQuery.queryKey[3] === dealKind ? previous : undefined),
     staleTime: 60_000,
   })
   const markers = useMemo(() => data ?? [], [data])
@@ -516,7 +517,9 @@ export function MapPage() {
           </BottomSheet>
         )}
       </div>
-      {selectedId != null && <BuildingPanel buildingId={selectedId} dealKind={dealKind} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />}
+      {selectedId != null && (
+        <BuildingPanel key={dealKind} buildingId={selectedId} dealKind={dealKind} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />
+      )}
       {mapState === 'failed' ? (
         <div className="hint">지도를 불러오지 못했습니다</div>
       ) : (
