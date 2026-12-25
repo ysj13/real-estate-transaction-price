@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchBuilding, fetchRents, fetchSales } from '../api/client'
-import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, yearMonthOf } from '../format'
+import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
+import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -161,6 +161,10 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   })
   // 실거래가의 탭. 지도의 거래 유형으로 열리고, 패널에서 바꾼 탭은 다른 건물로 옮겨 가도 이어진다
   const [kind, setKind] = useState<DealTab>(dealKind)
+  const nearbyQuery = useQuery({
+    queryKey: ['nearby', buildingId],
+    queryFn: () => fetchNearby(buildingId),
+  })
   // 전세·월세는 그 탭을 처음 열 때 받는다
   const rentsQuery = useQuery({
     queryKey: ['rents', buildingId],
@@ -466,7 +470,27 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
 
             {/* 5. 부가 정보 / 6. 호재 (항목 미정) */}
             <h3>주변 정보</h3>
-            <div className="todo">학군 · 교통 · 병원 · 편의시설 (준비 중)</div>
+            <div className="history-title">
+              지하철역 <span>직선거리 1km 안 · 걷는 시간은 직선거리로 어림</span>
+            </div>
+            {nearbyQuery.data &&
+              (nearbyQuery.data.subwayStations.length > 0 ? (
+                <table>
+                  <tbody>
+                    {nearbyQuery.data.subwayStations.map((station) => (
+                      <tr key={`${station.name} ${station.lineName}`}>
+                        <td className="k">{[station.name, station.lineName].filter(Boolean).join(' · ')}</td>
+                        <td className="v">
+                          {count(station.distanceMeters, 'm')} · 약 {walkMinutes(station.distanceMeters)}분
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="empty-box">1km 안에 지하철역이 없습니다.</div>
+              ))}
+            {nearbyQuery.isError && <div className="empty-box">지하철역을 불러오지 못했습니다.</div>}
             <h3>호재 · 관련 정보</h3>
             <div className="todo">준비 중</div>
           </div>

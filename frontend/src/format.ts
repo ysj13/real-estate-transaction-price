@@ -46,3 +46,11 @@ export function formatMonthDay(date: string): string {
 export function yearMonthOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
+
+/** 걷는 속도. 부동산 표시·광고에서 쓰는 분당 80m */
+const WALK_METERS_PER_MINUTE = 80
+
+/** 거리(미터)를 걷는 시간(분)으로 어림한다. 올림한다 (81m 는 2분) */
+export function walkMinutes(meters: number): number {
+  return Math.ceil(meters / WALK_METERS_PER_MINUTE)
+}

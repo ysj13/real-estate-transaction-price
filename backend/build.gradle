@@ -26,6 +26,7 @@ dependencies {
 	implementation 'tools.jackson.dataformat:jackson-dataformat-xml'
 	implementation 'com.github.gavlyukovskiy:p6spy-spring-boot-starter:2.1.0'
 	implementation 'org.locationtech.jts:jts-core:1.20.0'
+	implementation 'org.apache.poi:poi-ooxml:5.4.1'
 	compileOnly 'org.projectlombok:lombok'
 	// 파일을 COPY 로 넣는 코드(jdbc/CopyRows, 대장 원본 적재와 건물 적재, 좌표·경계 적재가 쓴다)가 드라이버의 COPY API 를 직접 쓴다
 	implementation 'org.postgresql:postgresql'

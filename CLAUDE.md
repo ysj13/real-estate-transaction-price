@@ -22,7 +22,7 @@
 ## 백엔드
 
 - 조회는 계층별 패키지: `controller` → `service` → `repository`, 응답은 `dto`, 엔티티는 `domain`.
-- 수집·적재는 기능별 패키지: `collection`(실거래), `register`(대장 원본), `building`(건물 만들기). 그 안의 클래스는 밖에서 쓰지 않으면 패키지 전용으로 둔다.
+- 수집·적재는 기능별 패키지: `collection`(실거래), `register`(대장 원본), `building`(건물 만들기), `nearby`(주변 정보 자료). 그 안의 클래스는 밖에서 쓰지 않으면 패키지 전용으로 둔다.
 - 조회 SQL 은 저장소(`repository`)에 둔다. Spring Data JPA 를 쓰고 복잡한 집계는 `@Query(nativeQuery = true)` 로 적는다. 대량 저장은 JdbcTemplate 묶음 저장이나 COPY 로 한다. 이유: 수백만 줄을 엔티티로 넣으면 느리다.
 - 엔티티는 읽기 전용이고 화면에 나가는 칸만 적는다. 테이블에 있는 나머지 칸은 클래스 주석에 이름만 적는다.
 - 이름은 가리키는 것을 그대로 적는다: 매매는 `Sale`, 전세·월세는 `Rent`, 실거래 API 에서 받은 것은 `Trade`.

@@ -42,6 +42,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `building_area_type` | 건물의 평형. 전용면적마다 공급면적과 세대수 |
 | `closed_building`, `closed_building_area_type` | 헐린 건물과 그 평형의 전용면적. 거래를 붙이는 데 필요한 값(필지, 주거 형태, 말소일)만 있습니다 |
 | `rent_transaction` | 전세·월세 거래 한 건. 월세가 0 이면 전세입니다. 건물·평형·헐린 건물에 붙는 방식은 매매와 같습니다 |
+| `subway_station` | 지하철역. 역 하나의 노선 하나가 한 줄입니다. 받은 그대로 담고, 건물과의 거리는 조회할 때 좌표로 계산합니다. |
 | `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다. 붙은 건물(`building_id`)과 그 건물의 평형(`building_area_type_id`)을 가리킵니다. 헐린 건물에 붙은 거래는 `closed_building_id` 를 가리킵니다 |
 | `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번). 전유부에는 폐쇄말소대장의 말소된 호가 말소일(`closed_date`)과 함께 들어 있습니다 |
 | `raw.api_response` | 실거래가 API 응답 원본 |
@@ -57,6 +58,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `GET /api/buildings/{id}` | 건물 기본정보 (최고 층수 `maxFloor`, 세대수·동수·주차대수·사용승인일, 평형) |
 | `GET /api/buildings/{id}/sales` | 건물의 매매 실거래 전부 (계약일 최신순). 거래마다 실거래에 적힌 단지명 `complexName` 이 있습니다 |
 | `GET /api/buildings/{id}/rents` | 건물의 전세·월세 실거래 전부 (계약일 최신순). 월세 `monthlyRent` 가 0 이면 전세이고, 계약 종류 `contractType`(신규·갱신)과 갱신요구권 사용 여부 `usedRenewalRight` 가 있습니다 |
+| `GET /api/buildings/{id}/nearby` | 건물 주변 정보. 지금은 직선거리 1km 안의 지하철역(`subwayStations`: 역 이름, 노선명, 직선거리 미터)을 가까운 순으로 줍니다. 환승역은 노선마다 한 줄입니다. 걷는 길의 거리가 아닙니다. |
 | `GET /api/search` | 건물·지역 이름 검색. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
 
 ## 적재와 수집
@@ -71,8 +73,9 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | 3 | `POST /api/admin/building/shapes/load?directory=` | 건물의 좌표와 경계를 채웁니다. 폴더에 연속지적도형정보 `AL_D002_*.zip`. 모든 필지가 폴더에 있는 시도에 속한 건물만 비우고 다시 채우므로 시도 파일을 한 폴더에 모아 두고 돌립니다 |
 | 4 | `POST /api/admin/collection/jobs?tradeKind=&housingType=&from=&to=`, `POST /api/admin/collection/run` | 한 거래 종류(`SALE` 매매, `RENT` 전월세), 한 주거 형태(`APT`, `OFFI`, `ROW`)의 계약월 범위(`yyyyMM`) 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
 | 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재하면 거래의 건물·평형 연결이 비므로 그 뒤에 돌립니다 |
+| 6 | `POST /api/admin/nearby/subway-stations/load?file=` | 지하철역 파일(xlsx)을 넣습니다. 있던 줄을 모두 지우고 다시 넣으며, 바로 끝나고 넣은 줄 수와 그중 좌표 없이 넣은 줄 수를 돌려줍니다. 다른 단계와 순서가 없습니다. |
 
-모두 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).
+1~5 는 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).
 
 ## 데이터 출처와 받는 곳
 
@@ -86,6 +89,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | 폐쇄말소대장 | 헐린 건물 | 위와 같은 곳 | 구분 "폐쇄말소대장"의 전유공용면적 | 위 폴더 아래 `closed/exclusive-area.zip` |
 | 공동주택가격정보 | 같은 단지의 필지를 한 건물로 묶기 (공동주택코드) | [브이월드 공간정보 다운로드](https://www.vworld.kr/dtmk/dtmk_ntads_s001.do) (로그인 필요) | 공동주택가격정보, 시도별 (서울 11, 인천 28, 경기 41) | `data/vworld/AL_D167_시도_날짜.zip`, 받은 이름 그대로 |
 | 연속지적도형정보 | 건물의 좌표와 경계 | 위와 같은 곳 | 연속지적도형정보, 시도별, 구분 전체데이터, 형식 SHP | `data/vworld/AL_D002_시도_날짜.zip`, 받은 이름 그대로 |
+| 전국도시철도역사정보표준데이터 | 건물 가까이의 지하철역 | [철도 데이터 포털](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32) (로그인 없음. [공공데이터포털 안내](https://www.data.go.kr/data/15013205/standard.do)) | "다운로드" 단추 하나 (xlsx, 전국 1,099줄) | `data/subway-station/stations.xlsx` |
 
 - 건축HUB 는 전월분을 다음 달 20일쯤 올립니다. 새로 받으면 "적재와 수집"의 1 → 2 → 3 → 5 순서로 다시 돌립니다.
 - 브이월드는 500MB 이상인 파일(연속지적도 경기, 약 783MB)을 "선택다운로드"로만 주고, 전용 다운로더가 깔려 있어야 받아집니다.

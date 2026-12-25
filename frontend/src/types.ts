@@ -133,3 +133,15 @@ export interface SearchResult {
     legalDongName: string
   }[]
 }
+
+/** 건물 가까이의 지하철역 한 줄 (역 하나의 노선 하나). 이름과 노선명은 받은 그대로다. distanceMeters 는 건물에서의 직선거리(미터) */
+export interface NearbySubwayStation {
+  name: string
+  lineName: string | null
+  distanceMeters: number
+}
+
+/** 건물 주변 정보. subwayStations 는 직선거리 1km 안의 역, 가까운 순 */
+export interface Nearby {
+  subwayStations: NearbySubwayStation[]
+}
