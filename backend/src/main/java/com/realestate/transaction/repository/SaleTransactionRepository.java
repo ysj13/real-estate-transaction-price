@@ -2,13 +2,15 @@ package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.SaleTransaction;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface SaleTransactionRepository extends JpaRepository<SaleTransaction, Long> {
+/** 매매 거래 조회. 지도에 적는 매매 가격도 여기서 낸다 (MapPriceRepository). */
+public interface SaleTransactionRepository extends JpaRepository<SaleTransaction, Long>, MapPriceRepository {
 
     /** 한 건물의 거래를 최근 계약일 순으로 모두 조회한다. 같은 날이면 나중에 저장된 것부터. */
     List<SaleTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId);
@@ -21,13 +23,8 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             """)
     List<BigDecimal> findDistinctAreasByBuildingId(@Param("buildingId") Long buildingId);
 
-    /**
-     * 좌표가 사각형 범위 안에 있는 그 주거 형태 건물들의 전용면적별 거래 요약. 해제된 거래는 뺀다.
-     * 건물을 고르는 조건은 BuildingRepository.findInBounds 와 같다. 건물 번호를 넘겨받지 않으므로 범위 안 건물이 많아도 된다.
-     * dealCount 는 그 면적의 전체 거래 수, avgAmount 는 그 면적이 마지막으로 거래된 달의 평균 금액이다.
-     * lastYearMonth 는 그 달(YYYYMM), lastDealCount 는 그 달의 거래 수다. 비슷한 면적끼리 합쳐 평균을 낼 때 쓴다.
-     * 마지막 계약일이 든 달의 첫날부터의 거래가 곧 그 달의 거래다 (그보다 늦은 거래는 없다).
-     */
+    /** 매매의 전용면적별 거래 요약. 해제된 거래는 뺀다. 가격은 거래금액이다. */
+    @Override
     @Query(nativeQuery = true, value = """
             with a as (
                 select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_date) as last_date
@@ -55,18 +52,38 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
             @Param("northLatitude") BigDecimal northLatitude,
             @Param("eastLongitude") BigDecimal eastLongitude);
 
-    /** findAreaPricesInBounds 의 한 줄. */
-    interface AreaPriceRow {
-        Long getBuildingId();
-
-        BigDecimal getExclusiveArea();
-
-        Long getDealCount();
-
-        BigDecimal getAvgAmount();
-
-        String getLastYearMonth();
-
-        Long getLastDealCount();
-    }
+    /** 매매의 지역별 대표 평형대와 가격. 해제된 거래는 뺀다. 가격은 거래금액이다. */
+    @Override
+    @Query(nativeQuery = true, value = """
+            with households as (
+                select left(b.sigungu_code || b.legal_dong_code, :regionCodeLength) as region_code,
+                       cast(floor(t.exclusive_area) as int) as band, sum(t.household_count) as households
+                from building_area_type t
+                join building b on b.id = t.building_id
+                where b.housing_type in (:housingTypes) and b.latitude is not null
+                group by 1, 2
+            ),
+            building_price as (
+                select left(b.sigungu_code || b.legal_dong_code, :regionCodeLength) as region_code,
+                       cast(floor(t.exclusive_area) as int) as band, avg(s.deal_amount) as amount
+                from sale_transaction s
+                join building_area_type t on t.id = s.building_area_type_id
+                join building b on b.id = t.building_id
+                where b.housing_type in (:housingTypes) and b.latitude is not null
+                  and not s.is_canceled and s.deal_date >= :since
+                group by b.id, 1, 2
+            ),
+            price as (
+                select region_code, band, count(*) as priced_count, avg(amount) as amount
+                from building_price
+                group by region_code, band
+            )
+            select distinct on (h.region_code)
+                   h.region_code as "regionCode", h.band as "area", cast(round(p.amount) as bigint) as "averageAmount"
+            from households h
+            join price p on p.region_code = h.region_code and p.band = h.band
+            order by h.region_code, h.households desc, p.priced_count desc, h.band
+            """)
+    List<RegionPriceRow> findRegionPrices(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since,
+                                          @Param("regionCodeLength") int regionCodeLength);
 }

@@ -1,11 +1,13 @@
 package com.realestate.transaction.service;
 
+import com.realestate.transaction.domain.DealKind;
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.RegionSummaryResponse;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.BuildingRepository.DongAggregateRow;
-import com.realestate.transaction.repository.BuildingRepository.RegionPriceRow;
+import com.realestate.transaction.repository.MapPriceRepositories;
+import com.realestate.transaction.repository.MapPriceRepository.RegionPriceRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,13 +28,14 @@ import java.util.TreeMap;
 public class RegionSummaryService {
 
     private final BuildingRepository buildingRepository;
+    private final MapPriceRepositories mapPriceRepositories;
 
     /**
      * 지역 요약 목록. 그 주거 형태들 건물의 법정동별 집계를 unit 에 맞게 더한다.
-     * 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이고, 오늘부터 1년 전까지의 거래를 쓴다 (RegionSummaryResponse 참고).
+     * 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이고, 그 거래 유형의 오늘부터 1년 전까지의 거래를 쓴다 (RegionSummaryResponse 참고).
      * 지역 수가 정해져 있어(수도권은 시도 3, 시군구 80여 개, 법정동 1천여 개) 범위 없이 전부 돌려준다.
      */
-    public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit, Set<HousingType> housingTypes) {
+    public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit, Set<HousingType> housingTypes, DealKind dealKind) {
         Set<String> names = HousingType.names(housingTypes);
         int codeLength = regionCodeLength(unit);
         Map<String, RegionSum> sums = new TreeMap<>();
@@ -41,7 +44,7 @@ public class RegionSummaryService {
             sums.computeIfAbsent(code, key -> new RegionSum(regionName(unit, row))).add(row);
         }
         Map<String, RegionPriceRow> prices = new HashMap<>();
-        for (RegionPriceRow row : buildingRepository.findRegionPrices(names, LocalDate.now().minusYears(1), codeLength)) {
+        for (RegionPriceRow row : mapPriceRepositories.of(dealKind).findRegionPrices(names, LocalDate.now().minusYears(1), codeLength)) {
             prices.put(row.getRegionCode(), row);
         }
 

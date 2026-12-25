@@ -1,6 +1,7 @@
 package com.realestate.transaction.service;
 
 import com.realestate.transaction.domain.Building;
+import com.realestate.transaction.domain.DealKind;
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
@@ -9,9 +10,10 @@ import com.realestate.transaction.dto.RentResponse;
 import com.realestate.transaction.dto.SaleResponse;
 import com.realestate.transaction.exception.BuildingNotFoundException;
 import com.realestate.transaction.repository.BuildingRepository;
+import com.realestate.transaction.repository.MapPriceRepositories;
+import com.realestate.transaction.repository.MapPriceRepository.AreaPriceRow;
 import com.realestate.transaction.repository.RentTransactionRepository;
 import com.realestate.transaction.repository.SaleTransactionRepository;
-import com.realestate.transaction.repository.SaleTransactionRepository.AreaPriceRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,19 +32,20 @@ public class BuildingService {
     private final BuildingRepository buildingRepository;
     private final SaleTransactionRepository saleTransactionRepository;
     private final RentTransactionRepository rentTransactionRepository;
+    private final MapPriceRepositories mapPriceRepositories;
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태들의 건물을 돌려주고,
-     * 건물마다 전용면적별 거래 요약을 붙인다. 거래가 없는 건물도 돌려준다. 범위 검증은 부르는 쪽에서 한다.
+     * 건물마다 그 거래 유형의 전용면적별 거래 요약을 붙인다. 거래가 없는 건물도 돌려준다. 범위 검증은 부르는 쪽에서 한다.
      */
     public List<MapMarkerResponse> findMapMarkers(
             BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude,
-            Set<HousingType> housingTypes) {
+            Set<HousingType> housingTypes, DealKind dealKind) {
         Set<String> names = HousingType.names(housingTypes);
         List<Building> buildings = buildingRepository.findInBounds(
                 names, southLatitude, westLongitude, northLatitude, eastLongitude);
 
-        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = saleTransactionRepository
+        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = mapPriceRepositories.of(dealKind)
                 .findAreaPricesInBounds(names, southLatitude, westLongitude, northLatitude, eastLongitude)
                 .stream()
                 .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(

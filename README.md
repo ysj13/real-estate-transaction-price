@@ -51,8 +51,8 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 
 | API | 내용 |
 |---|---|
-| `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
-| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
+| `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 가격은 `dealKind` 의 거래로 냅니다 (`SALE` 매매, `JEONSE` 전세, 기본 `SALE`) |
+| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 가격은 `dealKind` 의 거래로 냅니다 |
 | `GET /api/map/buildings/{id}/boundary` | 건물 경계 |
 | `GET /api/buildings/{id}` | 건물 기본정보 (최고 층수 `maxFloor`, 세대수·동수·주차대수·사용승인일, 평형) |
 | `GET /api/buildings/{id}/sales` | 건물의 매매 실거래 전부 (계약일 최신순). 거래마다 실거래에 적힌 단지명 `complexName` 이 있습니다 |

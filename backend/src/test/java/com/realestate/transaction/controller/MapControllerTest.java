@@ -3,6 +3,7 @@ package com.realestate.transaction.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.realestate.transaction.domain.DealKind;
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.RegionSummaryResponse;
@@ -54,7 +55,7 @@ class MapControllerTest {
         BigDecimal north = number("37.51");
         BigDecimal east = number("127.04");
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, Set.of(HousingType.APT));
+        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, Set.of(HousingType.APT), DealKind.SALE);
 
         assertThat(markers).isNotEmpty();
         assertThat(markers).allSatisfy(marker -> {
@@ -68,7 +69,7 @@ class MapControllerTest {
 
     @Test
     void 건물이_없는_범위는_빈_목록이다() {
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT));
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
 
         assertThat(markers).isEmpty();
     }
@@ -76,30 +77,30 @@ class MapControllerTest {
     @Test
     void 꼭짓점이_뒤바뀌면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.51"), number("127.02"), number("37.49"), number("127.04"), Set.of(HousingType.APT)))
+                number("37.51"), number("127.02"), number("37.49"), number("127.04"), Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.49"), number("127.04"), number("37.51"), number("127.02"), Set.of(HousingType.APT)))
+                number("37.49"), number("127.04"), number("37.51"), number("127.02"), Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 범위가_너무_넓으면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.31"), number("127.1"), Set.of(HousingType.APT)))
+                number("37.0"), number("127.0"), number("37.31"), number("127.1"), Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.1"), number("127.31"), Set.of(HousingType.APT)))
+                number("37.0"), number("127.0"), number("37.1"), number("127.31"), Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void 지역_요약은_단위가_커질수록_지역_수가_준다() {
-        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT));
-        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT));
-        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT));
+        List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT), DealKind.SALE);
+        List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT), DealKind.SALE);
+        List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT), DealKind.SALE);
 
         assertThat(sidos).isNotEmpty();
         assertThat(sigungus).hasSizeGreaterThan(sidos.size());
@@ -123,15 +124,15 @@ class MapControllerTest {
         long unnamedRowHouse = insertBuilding("ROW", "0000000000100020000", null, "37.06", "125.06", null);
         insertBuilding("APT", "0000000000100030000", "좌표없는아파트", null, null, null);
 
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT)))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE))
                 .extracting(MapMarkerResponse::id).containsExactly(apartment);
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.OFFI)))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.OFFI), DealKind.SALE))
                 .extracting(MapMarkerResponse::id).containsExactly(officetel);
         // 주거 형태를 여러 개 고르면 고른 형태의 건물이 모두 나온다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT, HousingType.OFFI)))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT, HousingType.OFFI), DealKind.SALE))
                 .extracting(MapMarkerResponse::id).containsExactlyInAnyOrder(apartment, officetel);
         // 이름이 없는 건물도 마커로 나온다. 이름은 null 이고 화면이 법정동 이름과 지번으로 대신한다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.ROW)))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.ROW), DealKind.SALE))
                 .singleElement()
                 .satisfies(marker -> {
                     assertThat(marker.id()).isEqualTo(unnamedRowHouse);
@@ -153,7 +154,7 @@ class MapControllerTest {
         // 건물에 붙지 못한 거래는 어느 건물에도 세지 않는다
         insertTrade(null, "2026-06-01", 77777, "84.5", false);
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT));
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
 
         assertThat(markers).singleElement().satisfies(marker -> {
             assertThat(marker.areaPrices()).hasSize(2);
@@ -173,6 +174,74 @@ class MapControllerTest {
     }
 
     @Test
+    void 전세를_고르면_마커의_가격은_월세가_없는_전월세_거래의_보증금이다() {
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertRent(building, "2026-03-05", 50000, 0, "84.5");
+        insertRent(building, "2026-05-02", 60000, 0, "84.5");
+        insertRent(building, "2026-05-20", 64000, 0, "84.5");
+        // 월세는 전세 가격에 들어가지 않는다. 마지막으로 거래된 달도 전세만으로 정한다
+        insertRent(building, "2026-06-10", 10000, 200, "84.5");
+        insertRent(building, "2026-06-11", 5000, 100, "59.9");
+        // 건물에 붙지 못한 거래는 어느 건물에도 세지 않는다
+        insertRent(null, "2026-06-01", 77777, 0, "84.5");
+        insertTrade(building, "2026-05-03", 120000, "84.5", false);
+
+        List<MapMarkerResponse> jeonse = mapController.getMarkers(
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE);
+        List<MapMarkerResponse> sale = mapController.getMarkers(
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
+
+        assertThat(jeonse).singleElement().satisfies(marker ->
+                assertThat(marker.areaPrices()).singleElement().satisfies(price -> {
+                    assertThat(price.exclusiveArea()).isEqualByComparingTo("84.5");
+                    assertThat(price.dealCount()).isEqualTo(3);
+                    assertThat(price.avgAmount()).isEqualTo(62000);
+                    assertThat(price.lastYearMonth()).isEqualTo("202605");
+                    assertThat(price.lastDealCount()).isEqualTo(2);
+                }));
+        // 매매를 고르면 전월세가 섞이지 않는다
+        assertThat(sale).singleElement().satisfies(marker ->
+                assertThat(marker.areaPrices()).singleElement().satisfies(price -> {
+                    assertThat(price.dealCount()).isEqualTo(1);
+                    assertThat(price.avgAmount()).isEqualTo(120000);
+                }));
+    }
+
+    @Test
+    void 전세를_고르면_지역_요약의_가격은_최근_1년_전세_보증금이다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertAreaType(building, "84.5", 100);
+        String lastMonth = LocalDate.now().minusMonths(1).toString();
+        insertRent(building, lastMonth, 50000, 0, "84.5");
+        insertRent(building, lastMonth, 54000, 0, "84.5");
+        // 월세, 1년이 넘은 전세, 건물에 붙지 못한 전세, 매매는 들어가지 않는다
+        insertRent(building, lastMonth, 10000, 200, "84.5");
+        insertRent(building, LocalDate.now().minusYears(2).toString(), 10000, 0, "84.5");
+        insertRent(null, lastMonth, 77777, 0, "84.5");
+        insertTrade(building, lastMonth, 120000, "84.5", false);
+
+        assertThat(testRegion(DealKind.JEONSE)).satisfies(region -> {
+            assertThat(region.representativeArea()).isEqualTo(84);
+            assertThat(region.averageAmount()).isEqualTo(52000);
+        });
+        assertThat(testRegion(DealKind.SALE).averageAmount()).isEqualTo(120000);
+    }
+
+    @Test
+    void 전세_거래가_없는_지역은_건물_수만_있고_가격이_비어_있다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertAreaType(building, "84.5", 100);
+        insertTrade(building, LocalDate.now().minusMonths(1).toString(), 120000, "84.5", false);
+
+        assertThat(testRegion(DealKind.JEONSE)).satisfies(region -> {
+            assertThat(region.representativeArea()).isNull();
+            assertThat(region.averageAmount()).isNull();
+        });
+    }
+
+    @Test
     void 지역_요약은_요청한_주거_형태의_건물과_거래만_센다() {
         jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
@@ -185,7 +254,7 @@ class MapControllerTest {
         // 대장에 없는 평형의 거래는 평형에 붙지 못해 요약에 들어가지 않는다
         insertTrade(building, lastMonth, 99999, "59.9", false);
 
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT)))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT), DealKind.SALE))
                 .filteredOn(region -> region.name().equals("테스트구"))
                 .singleElement()
                 .satisfies(region -> {
@@ -194,11 +263,11 @@ class MapControllerTest {
                     assertThat(region.representativeArea()).isEqualTo(84);
                     assertThat(region.averageAmount()).isEqualTo(11000);
                 });
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT)))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT), DealKind.SALE))
                 .extracting(RegionSummaryResponse::name).contains("테스트도");
-        assertThat(mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT)))
+        assertThat(mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT), DealKind.SALE))
                 .extracting(RegionSummaryResponse::name).contains("테스트동");
-        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.OFFI)))
+        assertThat(mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.OFFI), DealKind.SALE))
                 .extracting(RegionSummaryResponse::name).doesNotContain("테스트구");
     }
 
@@ -257,7 +326,11 @@ class MapControllerTest {
     }
 
     private RegionSummaryResponse testRegion() {
-        return mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT)).stream()
+        return testRegion(DealKind.SALE);
+    }
+
+    private RegionSummaryResponse testRegion(DealKind dealKind) {
+        return mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT), dealKind).stream()
                 .filter(region -> region.name().equals("테스트구"))
                 .findFirst().orElseThrow();
     }
@@ -282,5 +355,21 @@ class MapControllerTest {
                        'APT', ?, '테스트동', '1', '테스트', cast(? as date), ?, sale.exclusive_area, 3, ?
                 from (values (cast(? as bigint), cast(? as numeric))) sale (building_id, exclusive_area)
                 """, SIGUNGU, dealDate, dealAmount, isCanceled, buildingId, exclusiveArea);
+    }
+
+    /**
+     * 아파트 전월세 한 건을 넣는다. monthlyRent 가 0 이면 전세다. buildingId 가 null 이면 건물에 붙지 못한 거래다.
+     * 그 건물에 전용면적이 같은 평형이 있으면 그 평형에 붙이고, 없으면 평형 없이 넣는다.
+     */
+    private void insertRent(Long buildingId, String dealDate, int deposit, int monthlyRent, String exclusiveArea) {
+        jdbcTemplate.update("""
+                insert into rent_transaction (building_id, building_area_type_id, housing_type, sigungu_code, legal_dong_name,
+                                              jibun, complex_name, deal_date, deposit, monthly_rent, exclusive_area, floor)
+                select rent.building_id,
+                       (select id from building_area_type t
+                        where t.building_id = rent.building_id and t.exclusive_area = rent.exclusive_area),
+                       'APT', ?, '테스트동', '1', '테스트', cast(? as date), ?, ?, rent.exclusive_area, 3
+                from (values (cast(? as bigint), cast(? as numeric))) rent (building_id, exclusive_area)
+                """, SIGUNGU, dealDate, deposit, monthlyRent, buildingId, exclusiveArea);
     }
 }

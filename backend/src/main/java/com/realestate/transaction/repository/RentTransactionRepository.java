@@ -1,11 +1,81 @@
 package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.RentTransaction;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-public interface RentTransactionRepository extends JpaRepository<RentTransaction, Long> {
+/** 전세·월세 거래 조회. 지도에 적는 전세 가격도 여기서 낸다 (MapPriceRepository). */
+public interface RentTransactionRepository extends JpaRepository<RentTransaction, Long>, MapPriceRepository {
 
     /** 한 건물의 전세·월세 거래를 최근 계약일 순으로 모두 조회한다. 같은 날이면 나중에 저장된 것부터. */
     List<RentTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId);
+
+    /** 전세의 전용면적별 거래 요약. 월세가 있는 거래는 뺀다. 가격은 보증금이다. */
+    @Override
+    @Query(nativeQuery = true, value = """
+            with a as (
+                select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_date) as last_date
+                from rent_transaction s
+                join building b on b.id = s.building_id
+                where b.housing_type in (:housingTypes)
+                  and b.latitude between :southLatitude and :northLatitude
+                  and b.longitude between :westLongitude and :eastLongitude
+                  and s.monthly_rent = 0 and s.exclusive_area is not null
+                group by s.building_id, s.exclusive_area
+            )
+            select a.building_id as "buildingId", a.exclusive_area as "exclusiveArea",
+                   a.deal_count as "dealCount", avg(s.deposit) as "avgAmount",
+                   to_char(a.last_date, 'YYYYMM') as "lastYearMonth", count(*) as "lastDealCount"
+            from a
+            join rent_transaction s on s.building_id = a.building_id and s.exclusive_area = a.exclusive_area
+                                   and s.deal_date >= cast(date_trunc('month', a.last_date) as date) and s.monthly_rent = 0
+            group by a.building_id, a.exclusive_area, a.deal_count, a.last_date
+            order by a.building_id, a.exclusive_area
+            """)
+    List<AreaPriceRow> findAreaPricesInBounds(
+            @Param("housingTypes") Set<String> housingTypes,
+            @Param("southLatitude") BigDecimal southLatitude,
+            @Param("westLongitude") BigDecimal westLongitude,
+            @Param("northLatitude") BigDecimal northLatitude,
+            @Param("eastLongitude") BigDecimal eastLongitude);
+
+    /** 전세의 지역별 대표 평형대와 가격. 월세가 있는 거래는 뺀다. 가격은 보증금이다. */
+    @Override
+    @Query(nativeQuery = true, value = """
+            with households as (
+                select left(b.sigungu_code || b.legal_dong_code, :regionCodeLength) as region_code,
+                       cast(floor(t.exclusive_area) as int) as band, sum(t.household_count) as households
+                from building_area_type t
+                join building b on b.id = t.building_id
+                where b.housing_type in (:housingTypes) and b.latitude is not null
+                group by 1, 2
+            ),
+            building_price as (
+                select left(b.sigungu_code || b.legal_dong_code, :regionCodeLength) as region_code,
+                       cast(floor(t.exclusive_area) as int) as band, avg(s.deposit) as amount
+                from rent_transaction s
+                join building_area_type t on t.id = s.building_area_type_id
+                join building b on b.id = t.building_id
+                where b.housing_type in (:housingTypes) and b.latitude is not null
+                  and s.monthly_rent = 0 and s.deal_date >= :since
+                group by b.id, 1, 2
+            ),
+            price as (
+                select region_code, band, count(*) as priced_count, avg(amount) as amount
+                from building_price
+                group by region_code, band
+            )
+            select distinct on (h.region_code)
+                   h.region_code as "regionCode", h.band as "area", cast(round(p.amount) as bigint) as "averageAmount"
+            from households h
+            join price p on p.region_code = h.region_code and p.band = h.band
+            order by h.region_code, h.households desc, p.priced_count desc, h.band
+            """)
+    List<RegionPriceRow> findRegionPrices(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since,
+                                          @Param("regionCodeLength") int regionCodeLength);
 }
