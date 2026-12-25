@@ -46,7 +46,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
 
     /**
      * 법정동별 그 주거 형태의 건물 수와 좌표 합. 좌표가 있는 건물만 센다. 시군구·시도 요약은 이 결과를 더해서 만든다.
-     * 대표 평형대와 가격은 findRegionPrices 로 따로 구한다. SearchService 의 지역 검색이 같은 집계를 SQL 안에 갖고 있다.
+     * 대표 평형대와 가격은 findRegionPrices 로 따로 구한다. searchRegions 가 같은 집계를 SQL 안에 갖고 있다.
      */
     @Query(nativeQuery = true, value = """
             select b.sigungu_code as "sigunguCode", min(t.name) as "sigunguName",
@@ -105,6 +105,96 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
             """)
     List<RegionPriceRow> findRegionPrices(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since,
                                           @Param("regionCodeLength") int regionCodeLength);
+
+    /**
+     * 이름에 검색어가 든 시군구와 법정동. 그 주거 형태의 좌표가 있는 건물이 하나라도 있는 지역만 나온다.
+     * 띄어쓰기와 대소문자를 무시한다. 이름이 검색어로 시작하는 것(띄어 쓴 뒤 낱말이 검색어로 시작해도 같다)을 먼저,
+     * 그 안에서는 시군구, 건물이 많은 곳 순이다.
+     * dong 은 findDongAggregates 와 같은 집계다. 검색에 나오는 지역과 지도의 지역 요약이 같아야 하므로 조건을 바꾸면 두 곳을 같이 바꾼다.
+     * 시군구 이름에서 시도를 떼는 규칙도 지역 요약 쪽(RegionSummaryService)과 같다.
+     *
+     * @param contains            like 꼴: 검색어가 어디든 들어 있음 (%검색어%)
+     * @param startsWith          like 꼴: 검색어로 시작함 (검색어%)
+     * @param startsWithAfterSpace like 꼴: 띄어 쓴 뒤 낱말이 검색어로 시작함 (% 검색어%)
+     */
+    @Query(nativeQuery = true, value = """
+            with dong as (
+                select b.sigungu_code, min(t.name) as sigungu_name, b.legal_dong_code,
+                       min(b.legal_dong_name) as legal_dong_name,
+                       count(*) as building_count, sum(b.latitude) as latitude_sum, sum(b.longitude) as longitude_sum
+                from building b
+                left join collection_target t on t.sigungu_code = b.sigungu_code
+                where b.housing_type in (:housingTypes) and b.latitude is not null
+                group by b.sigungu_code, b.legal_dong_code
+            ), region as (
+                select 'DONG' as unit, sigungu_code || legal_dong_code as code, legal_dong_name as name,
+                       sigungu_name as parent_name, building_count,
+                       latitude_sum / building_count as latitude, longitude_sum / building_count as longitude
+                from dong
+                union all
+                select 'SIGUNGU', sigungu_code,
+                       coalesce(substr(min(sigungu_name), strpos(min(sigungu_name), ' ') + 1), sigungu_code),
+                       nullif(split_part(min(sigungu_name), ' ', 1), ''), sum(building_count),
+                       sum(latitude_sum) / sum(building_count), sum(longitude_sum) / sum(building_count)
+                from dong
+                group by sigungu_code
+            )
+            select unit as "unit", code as "code", name as "name", parent_name as "parentName",
+                   round(latitude, 6) as "latitude", round(longitude, 6) as "longitude"
+            from region
+            where replace(name, ' ', '') ilike :contains
+            order by (replace(name, ' ', '') ilike :startsWith or name ilike :startsWithAfterSpace) desc,
+                     (unit = 'SIGUNGU') desc, building_count desc, code
+            limit :limit
+            """)
+    List<RegionSearchRow> searchRegions(@Param("housingTypes") Set<String> housingTypes, @Param("contains") String contains,
+                                        @Param("startsWith") String startsWith,
+                                        @Param("startsWithAfterSpace") String startsWithAfterSpace, @Param("limit") int limit);
+
+    /**
+     * 이름에 검색어가 든 그 주거 형태의 좌표가 있는 건물. 띄어쓰기와 대소문자를 무시하고, 이름이 없는 건물은 나오지 않는다.
+     * 이름이 검색어로 시작하는 것을 먼저, 그 안에서는 세대수가 많은 순이다.
+     * 색인 없이 그 주거 형태의 건물을 전부 훑는다. 느려지면 그때 색인을 만든다.
+     *
+     * @param contains   like 꼴: 검색어가 어디든 들어 있음 (%검색어%)
+     * @param startsWith like 꼴: 검색어로 시작함 (검색어%)
+     */
+    @Query(nativeQuery = true, value = """
+            select b.id as "id", b.name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName"
+            from building b
+            left join collection_target t on t.sigungu_code = b.sigungu_code
+            where b.housing_type in (:housingTypes) and b.latitude is not null and replace(b.name, ' ', '') ilike :contains
+            order by (replace(b.name, ' ', '') ilike :startsWith) desc, b.household_count desc nulls last, b.name, b.id
+            limit :limit
+            """)
+    List<BuildingSearchRow> searchBuildings(@Param("housingTypes") Set<String> housingTypes, @Param("contains") String contains,
+                                            @Param("startsWith") String startsWith, @Param("limit") int limit);
+
+    /** searchRegions 의 한 줄. unit 은 SIGUNGU 또는 DONG. parentName 은 모르면 null. */
+    interface RegionSearchRow {
+        String getUnit();
+
+        String getCode();
+
+        String getName();
+
+        String getParentName();
+
+        BigDecimal getLatitude();
+
+        BigDecimal getLongitude();
+    }
+
+    /** searchBuildings 의 한 줄. regionName 은 수집 대상에 없는 시군구면 null. */
+    interface BuildingSearchRow {
+        Long getId();
+
+        String getName();
+
+        String getRegionName();
+
+        String getLegalDongName();
+    }
 
     /** findAreaTypes 의 한 줄. supplyArea 는 없으면 null. */
     interface AreaTypeRow {
