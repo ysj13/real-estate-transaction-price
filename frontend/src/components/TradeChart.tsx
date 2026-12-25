@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { formatAmount, roundToMillion, wonShort, yearMonthOf } from '../format'
 import type { Trade } from '../types'
+import { Segmented } from './Segmented'
 
 const PERIODS: [number, string][] = [
   [12, '1년'],
@@ -119,24 +120,21 @@ export function TradeChart({ trades }: { trades: Trade[] }) {
 
   return (
     <>
-      <div className="periods">
-        {PERIODS.map(([value, text]) => (
-          <button
-            key={value}
-            className={value === period ? 'on' : ''}
-            onClick={() => {
-              setPeriod(value)
-              setHover(null)
-            }}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        className="periods"
+        options={PERIODS}
+        value={period}
+        onChange={(value) => {
+          setPeriod(value)
+          setHover(null)
+        }}
+      />
       {!chart ? (
-        <div className="empty-box">이 기간에는 거래가 없습니다</div>
+        <div className="empty-box rise" key={period}>
+          이 기간에는 거래가 없습니다
+        </div>
       ) : (
-        <div className="chart-wrap" onMouseMove={onMove} onClick={onMove} onMouseLeave={() => setHover(null)}>
+        <div className="chart-wrap rise" key={period} onMouseMove={onMove} onClick={onMove} onMouseLeave={() => setHover(null)}>
           {i !== null && (
             <div className="tip" style={{ left: `clamp(84px, ${(chart.xs[i] / W) * 100}%, calc(100% - 84px))` }}>
               <b>{chart.months[i].replace('-', '.')}</b>

@@ -6,6 +6,7 @@ import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, Rent, Trade } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
+import { Segmented } from './Segmented'
 import { TradeChart } from './TradeChart'
 
 const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
@@ -282,7 +283,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
           </div>
         )}
         {b && (
-          <>
+          // 단지가 바뀌면 내용을 새로 올려 서서히 나타나게 한다
+          <div className="rise" key={b.id}>
             {/* 1. 건물명 */}
             <div className="p-head">
               <div>
@@ -298,13 +300,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             {/* 3. 평형별 · 거래 유형별 실거래가 추이 */}
             <h3>실거래가</h3>
             <div className="deal-row">
-              <div className="types">
-                {DEAL_KINDS.map(([value, label]) => (
-                  <button key={value} className={kind === value ? 'on' : ''} onClick={() => setKind(value)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented className="types" options={DEAL_KINDS} value={kind} onChange={setKind} />
               {current && (
                 <div className="area-pick" ref={pickRef}>
                   <button className="area-btn" aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking(!picking)}>
@@ -329,76 +325,80 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                 </div>
               )}
             </div>
-            {dealsQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
-            {dealsQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
-            {deals &&
-              (last && monthAverage != null ? (
-                <>
-                  {/* 월세는 보증금과 월세 두 값이라 평균과 그래프를 내지 않고 내역만 보여 준다 */}
-                  {kind !== 'MONTHLY' && (
-                    <>
-                      <div className="answer">
-                        <div className="label">{kind === 'SALE' ? '월 평균 실거래가' : '월 평균 전세 보증금'}</div>
-                        <div className="price">{formatAmount(monthAverage)}</div>
-                        {change != null && (
-                          <div className="meta">
-                            1년 전보다{' '}
-                            <span className={change >= 0 ? 'up' : 'down'}>
-                              {change >= 0 ? '+' : ''}
-                              {change.toFixed(1)}%
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ marginTop: 14 }}>
-                        <TradeChart key={listKey} trades={trades} />
-                      </div>
-                    </>
-                  )}
-                  <div className="history">
-                    <div className="history-title">
-                      실거래 내역 <span>{trades.length.toLocaleString('ko-KR')}건</span>
-                    </div>
-                    <table className="hist">
-                      <thead>
-                        <tr>
-                          <th>계약일</th>
-                          <th>면적</th>
-                          <th>층</th>
-                          <th>{kind === 'SALE' ? '가격' : kind === 'JEONSE' ? '보증금' : '보증금 / 월세'}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {trades.slice(0, shown).map((t) => (
-                          <tr key={t.id} className={t.isCanceled ? 'cancel' : ''}>
-                            <td className="k">
-                              {formatDate(t.dealDate)}
-                              {t.isCanceled && <span className="tag">해제</span>}
-                              {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
-                              {t.contractNote && <small className="complex">{t.contractNote}</small>}
-                            </td>
-                            <td>{areaText(t.exclusiveArea)}㎡</td>
-                            <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
-                            <td className="v">
-                              {formatAmount(t.dealAmount)}
-                              {t.monthlyRent != null && ` / ${formatAmount(t.monthlyRent)}`}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {trades.length > shown && (
-                      <button className="more" onClick={() => setMore({ key: listKey, shown: shown + 10 })}>
-                        더 보기 ({shown} / {trades.length.toLocaleString('ko-KR')})
-                      </button>
+            {/* 거래 유형이나 면적이 바뀌면 아래 내용을 새로 올려 서서히 나타나게 한다 */}
+            <div className="rise" key={listKey}>
+              {dealsQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
+              {dealsQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
+              {deals &&
+                (last && monthAverage != null ? (
+                  <>
+                    {/* 월세는 보증금과 월세 두 값이라 평균과 그래프를 내지 않고 내역만 보여 준다 */}
+                    {kind !== 'MONTHLY' && (
+                      <>
+                        <div className="answer">
+                          <div className="label">{kind === 'SALE' ? '월 평균 실거래가' : '월 평균 전세 보증금'}</div>
+                          <div className="price">{formatAmount(monthAverage)}</div>
+                          {change != null && (
+                            <div className="meta">
+                              1년 전보다{' '}
+                              <span className={change >= 0 ? 'up' : 'down'}>
+                                {change >= 0 ? '+' : ''}
+                                {change.toFixed(1)}%
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ marginTop: 14 }}>
+                          <TradeChart trades={trades} />
+                        </div>
+                      </>
                     )}
+                    <div className="history">
+                      <div className="history-title">
+                        실거래 내역 <span>{trades.length.toLocaleString('ko-KR')}건</span>
+                      </div>
+                      <table className="hist">
+                        <thead>
+                          <tr>
+                            <th>계약일</th>
+                            <th>면적</th>
+                            <th>층</th>
+                            <th>{kind === 'SALE' ? '가격' : kind === 'JEONSE' ? '보증금' : '보증금 / 월세'}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {/* 더 보기로 새로 붙는 줄(처음 5건 뒤)은 서서히 나타난다. 처음 5건은 위의 틀과 함께 나타난다 */}
+                          {trades.slice(0, shown).map((t, i) => (
+                            <tr key={t.id} className={[t.isCanceled && 'cancel', i >= 5 && 'rise'].filter(Boolean).join(' ')}>
+                              <td className="k">
+                                {formatDate(t.dealDate)}
+                                {t.isCanceled && <span className="tag">해제</span>}
+                                {showsComplexName && t.complexName && <small className="complex">{t.complexName}</small>}
+                                {t.contractNote && <small className="complex">{t.contractNote}</small>}
+                              </td>
+                              <td>{areaText(t.exclusiveArea)}㎡</td>
+                              <td>{t.floor == null ? '-' : `${t.floor}층`}</td>
+                              <td className="v">
+                                {formatAmount(t.dealAmount)}
+                                {t.monthlyRent != null && ` / ${formatAmount(t.monthlyRent)}`}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {trades.length > shown && (
+                        <button className="more" onClick={() => setMore({ key: listKey, shown: shown + 10 })}>
+                          더 보기 ({shown} / {trades.length.toLocaleString('ko-KR')})
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="empty-box">
+                    {current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}
                   </div>
-                </>
-              ) : (
-                <div className="empty-box">
-                  {current == null ? `${DEAL_KINDS.find(([value]) => value === kind)![1]} 거래가 없습니다.` : `전용 ${current.areaLabel}는 거래가 없습니다.`}
-                </div>
-              ))}
+                ))}
+            </div>
 
             {/* 4. 건물 상세 정보 */}
             <h3>단지 상세 정보</h3>
@@ -442,7 +442,7 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
             <div className="todo">학군 · 교통 · 병원 · 편의시설 (준비 중)</div>
             <h3>호재 · 관련 정보</h3>
             <div className="todo">준비 중</div>
-          </>
+          </div>
         )}
       </aside>
       <div className="mp-sb" ref={barRef} hidden />

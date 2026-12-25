@@ -3,7 +3,21 @@
 /* 대표색은 호박색 한 값(--accent)이고 그래프 선에만 쓴다. 나머지는 먹색이다 */
 .map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#f3a340; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
-.map-screen button { font: inherit; color: inherit; cursor: pointer; }
+.map-screen button { font: inherit; color: inherit; cursor: pointer; transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+/* 화면이 바뀌는 곳의 전환. 새로 뜨는 것은 살짝 올라오며 서서히 나타난다: 단지 패널의 내용, 거래 유형·면적·기간을 바꾼 뒤의 내용, 떠오르는 목록들 */
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes panel-in { from { opacity: 0; transform: translateX(-14px); } }
+.map-screen .rise, .map-screen .pop, .map-screen .area-pop, .map-screen .results, .map-screen .ctl-message { animation: rise-in .26s cubic-bezier(.2,.8,.2,1); }
+.map-screen .hint { animation: fade-in .26s ease; }
+.map-screen .mp-panel { animation: panel-in .3s cubic-bezier(.2,.8,.2,1); }
+/* 단지를 열고 닫을 때 검색창과 필터가 자리를 옮기는 것도 미끄러지듯 옮긴다 */
+.map-screen .top { transition: left .3s cubic-bezier(.2,.8,.2,1), gap .3s cubic-bezier(.2,.8,.2,1); }
+.map-screen .search { transition: width .3s cubic-bezier(.2,.8,.2,1), background-color .3s ease, box-shadow .3s ease; }
+/* 움직임을 줄이도록 설정한 기기에서는 전환을 모두 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  .map-screen *, .map-screen *::before, .map-screen *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
 .map-screen input[type='checkbox'] { accent-color: var(--text); }
 .map-screen .mp-map { width: 100%; height: 100%; } /* 네이버 지도가 이 칸의 position 을 relative 로 바꾸므로 크기로 채운다 */
 .map-screen .top { position: absolute; top: 24px; left: 24px; z-index: 1002; display: flex; gap: 10px; align-items: flex-start; }
@@ -79,9 +93,13 @@
 .map-screen .p-name { font-size: 26px; letter-spacing: -.5px; font-weight: 800; line-height: 1.3; }
 .map-screen .p-sub { color: var(--sub); margin-top: 2px; }
 .map-screen .close { display: grid; place-items: center; padding: 0; border: 0; background: var(--bg); width: 32px; height: 32px; border-radius: 50%; flex: none; }
-.map-screen .periods { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; margin-bottom: 12px; }
-.map-screen .periods button { flex: 1; padding: 6px 0; border: 0; border-radius: 10px; background: none; color: var(--sub); font-size: 13px; }
-.map-screen .periods button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+/* 여럿 중 하나를 고르는 단추 줄 (Segmented.tsx). 단추 폭이 모두 같고, 흰 알약(::before)이 고른 자리(--i 번째, 모두 --n 개)로 미끄러져 간다 */
+.map-screen .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; }
+.map-screen .seg::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n)); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.12); transform: translateX(calc(var(--i) * (100% + 4px))); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.map-screen .seg button { position: relative; padding: 6px 16px; border: 0; border-radius: 10px; background: none; color: var(--sub); white-space: nowrap; }
+.map-screen .seg button.on { color: var(--text); font-weight: 700; }
+.map-screen .periods { margin-bottom: 12px; }
+.map-screen .periods button { padding: 6px 0; font-size: 13px; }
 .map-screen .chart-wrap { position: relative; }
 .map-screen .tip { position: absolute; top: -10px; transform: translateX(-50%); z-index: 1; background: #191919; color: #fff; font-size: 12px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; }
 .map-screen .tip b { margin-right: 6px; }
@@ -114,10 +132,7 @@
 .map-screen tr.cancel .tag { text-decoration: none; display: inline-block; margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--sub); }
 .map-screen .more { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 14px; background: var(--bg); color: var(--text); font-weight: 600; }
 .map-screen .p-addr { margin-top: 4px; }
-.map-screen .types { display: flex; flex: none; white-space: nowrap; gap: 4px; background: var(--bg); padding: 4px; border-radius: 14px; }
-.map-screen .types button { padding: 6px 16px; border: 0; border-radius: 10px; background: none; color: var(--sub); }
-.map-screen .types button.on { background: var(--surface); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
-.map-screen .types button:disabled { color: #b6bbc3; cursor: default; }
+.map-screen .types { flex: none; }
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
@@ -218,6 +233,7 @@
   .map-screen .mk { padding: 6px 10px 7px; border-radius: 9px; }
   /* 단지 화면은 지도를 다 덮는다. 검색창과 필터는 그 밑에 깔린다 */
   .map-screen .mp-panel { inset: 0; width: auto; z-index: 1003; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) 16px calc(40px + env(safe-area-inset-bottom, 0px)); scrollbar-width: auto; overscroll-behavior: contain; }
+  .map-screen .mp-panel { animation-name: rise-in; }
   .map-screen .mp-panel::before { display: none; }
   .map-screen .mp-sb { display: none; }
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -10px; background: var(--surface); }
