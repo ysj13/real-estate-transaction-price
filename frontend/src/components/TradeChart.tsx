@@ -37,6 +37,7 @@ function monthsFor(count: number, firstYearMonth: string | undefined): string[] 
 /**
  * 한 전용면적의 실거래가 그래프.
  * 위는 시세(월 평균 곡선 + 개별 거래 점), 아래는 월별 거래량 막대. 해제된 거래는 뺀다.
+ * 가격이 동떨어진 거래(위아래 5%씩)는 축에 넣지 않아 점이 보이지 않을 수 있다. 내역에는 그대로 있다.
  */
 export function TradeChart({ trades }: { trades: Sale[] }) {
   const [period, setPeriod] = useState(36)
@@ -55,9 +56,11 @@ export function TradeChart({ trades }: { trades: Sale[] }) {
     ok.forEach((t) => byMonth[index.get(t.dealDate.slice(0, 7))!].push(t))
     const avgs = byMonth.map((m) => (m.length ? m.reduce((a, t) => a + t.dealAmount, 0) / m.length : null))
     const counts = byMonth.map((m) => m.length)
-    const prices = ok.map((t) => t.dealAmount)
-    const min = Math.min(...prices)
-    const max = Math.max(...prices)
+    // 세로축은 월 평균 전부와 개별 거래의 가운데 90%를 담는다. 동떨어진 거래 몇 건이 축을 넓혀 선이 납작해지지 않게 한다
+    const prices = ok.map((t) => t.dealAmount).sort((p, q) => p - q)
+    const shownAvgs = avgs.filter((v): v is number => v !== null)
+    const min = Math.min(prices[Math.floor((prices.length - 1) * 0.05)], ...shownAvgs)
+    const max = Math.max(prices[Math.ceil((prices.length - 1) * 0.95)], ...shownAvgs)
 
     // 세로축 눈금: 1·2·5 단위로 떨어지는 간격 (만원)
     const raw = Math.max((max - min) / 3, 1000)
@@ -101,7 +104,9 @@ export function TradeChart({ trades }: { trades: Sale[] }) {
       ticks: ticks.map((v) => ({ y: y(v), text: wonShort(v) })),
       path,
       onlyPoint: pts.length === 1 ? pts[0] : null,
-      dots: ok.map((t) => ({ id: t.id, x: tradeX(t), y: y(t.dealAmount) })),
+      // 축 밖으로 나가는 거래는 점을 찍지 않는다. 점이 많을수록 옅게 찍어 평균 선이 묻히지 않게 한다
+      dots: ok.filter((t) => t.dealAmount >= lo && t.dealAmount <= hi).map((t) => ({ id: t.id, x: tradeX(t), y: y(t.dealAmount) })),
+      dotOpacity: Math.max(0.25, Math.min(1, 60 / ok.length)),
       bars: counts.map((count, i) => ({ x: x(i) - barWidth / 2, h: (count / maxCount) * (VOLUME_BASE - VOLUME_TOP) })),
       barWidth,
       xs: months.map((_, i) => x(i)),
@@ -158,9 +163,11 @@ export function TradeChart({ trades }: { trades: Sale[] }) {
             {chart.bars.map((b, k) => (
               <rect key={k} x={b.x} y={VOLUME_BASE - b.h} width={chart.barWidth} height={b.h} fill="#b9bec7" />
             ))}
-            {chart.dots.map((d) => (
-              <circle key={d.id} cx={d.x} cy={d.y} r={2.2} fill="#c5cad3" />
-            ))}
+            <g opacity={chart.dotOpacity}>
+              {chart.dots.map((d) => (
+                <circle key={d.id} cx={d.x} cy={d.y} r={2} fill="#aeb4be" />
+              ))}
+            </g>
             <path d={chart.path} fill="none" style={{ stroke: ACCENT }} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
             {chart.onlyPoint && <circle cx={chart.onlyPoint[0]} cy={chart.onlyPoint[1]} r={3} style={{ fill: ACCENT }} />}
             {i !== null && chart.ys[i] !== null && <circle cx={chart.xs[i]} cy={chart.ys[i]!} r={5} style={{ fill: ACCENT }} stroke="#fff" strokeWidth={2} />}
