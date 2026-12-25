@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { isPyFiltered, PY_MAX } from '../mapUtil'
+import { DEFAULT_HOUSING, isPyFiltered, PY_MAX } from '../mapUtil'
 import type { HousingType } from '../types'
+import { useIsMobile } from '../useIsMobile'
+import { BottomSheet } from './BottomSheet'
 
 interface Choice<T> {
   value: T
@@ -21,6 +23,34 @@ const DEALS: Choice<string>[] = [
 ]
 const PY_TICKS = [10, 20, 30, 40, 50, 60]
 
+const pyLabelOf = (lo: number, hi: number) => (!isPyFiltered(lo, hi) ? '평수' : lo === 0 ? `${hi}평 이하` : hi >= PY_MAX ? `${lo}평 이상` : `${lo}~${hi}평`)
+/** 체크 하나를 뒤집은 결과. 고른 값은 목록 순서로 둔다 (같은 조합이면 같은 조회가 된다) */
+const toggled = <T extends string>(choices: Choice<T>[], picked: T[], value: T) =>
+  choices.map((c) => c.value).filter((v) => (v === value ? !picked.includes(v) : picked.includes(v)))
+
+/** 평수 범위를 고르는 양쪽 손잡이 막대 */
+function PySlider({ lo, hi, onChange }: { lo: number; hi: number; onChange: (lo: number, hi: number) => void }) {
+  return (
+    <>
+      <div className="range">
+        <div className="track">
+          <div className="fill" style={{ left: `${(lo / PY_MAX) * 100}%`, right: `${100 - (hi / PY_MAX) * 100}%` }} />
+        </div>
+        <input type="range" min={0} max={PY_MAX} step={5} value={lo} onChange={(e) => onChange(Math.min(Number(e.target.value), hi - 5), hi)} />
+        <input type="range" min={0} max={PY_MAX} step={5} value={hi} onChange={(e) => onChange(lo, Math.max(Number(e.target.value), lo + 5))} />
+      </div>
+      <div className="ticks">
+        {PY_TICKS.map((t) => (
+          <span key={t} style={{ left: `${(t / PY_MAX) * 100}%` }}>
+            {t}
+            {t === PY_MAX ? '+' : ''}
+          </span>
+        ))}
+      </div>
+    </>
+  )
+}
+
 type FilterKey = 'housing' | 'deal' | 'py'
 
 interface Props {
@@ -32,8 +62,77 @@ interface Props {
   onPyChange: (lo: number, hi: number) => void
 }
 
-/** 지도 위의 필터: 주거 형태(여러 개), 거래 유형, 평수 범위 */
-export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
+/** 지도 위의 필터: 주거 형태(여러 개), 거래 유형, 평수 범위. 폰 폭에서는 단추 하나로 접고 아래 시트에서 고른다 */
+export function MapFilters(props: Props) {
+  return useIsMobile() ? <FilterSheet {...props} /> : <FilterChips {...props} />
+}
+
+/** 폰 폭의 필터: 단추 하나를 누르면 시트가 올라온다. 시트에서 고른 것은 "적용"을 눌러야 지도에 반영된다 */
+function FilterSheet({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
+  /** 시트에서 고르는 중인 값. 시트가 닫혀 있으면 null */
+  const [draft, setDraft] = useState<{ housing: HousingType[]; lo: number; hi: number } | null>(null)
+  const changed = housingTypes.join() !== DEFAULT_HOUSING.join() || isPyFiltered(pyLo, pyHi)
+  return (
+    <>
+      <button className={`chip filter-btn${changed ? ' changed' : ''}`} aria-label="필터" onClick={() => setDraft({ housing: housingTypes, lo: pyLo, hi: pyHi })}>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+          <path d="M3 6h8M15 6h2M3 14h2M9 14h8" />
+          <circle cx="13" cy="6" r="2" />
+          <circle cx="7" cy="14" r="2" />
+        </svg>
+      </button>
+      {draft && (
+        <BottomSheet dim onClose={() => setDraft(null)}>
+          <div className="sheet-title">필터</div>
+          <h4>주거 형태</h4>
+          <div className="f-opts">
+            {HOUSING.map((choice) => (
+              <button
+                key={choice.value}
+                className={draft.housing.includes(choice.value) ? 'on' : ''}
+                onClick={() => {
+                  const next = toggled(HOUSING, draft.housing, choice.value)
+                  // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 눌러도 꺼지지 않는다
+                  if (next.length > 0) setDraft({ ...draft, housing: next })
+                }}
+              >
+                {choice.label}
+              </button>
+            ))}
+          </div>
+          <h4>거래 유형</h4>
+          <div className="f-opts">
+            {DEALS.map((choice) => (
+              <button key={choice.value} className={choice.todo ? '' : 'on'} disabled={choice.todo}>
+                {choice.label}
+              </button>
+            ))}
+          </div>
+          <h4>
+            평수 <small>{isPyFiltered(draft.lo, draft.hi) ? pyLabelOf(draft.lo, draft.hi) : '전체'}</small>
+          </h4>
+          <PySlider lo={draft.lo} hi={draft.hi} onChange={(lo, hi) => setDraft({ ...draft, lo, hi })} />
+          <div className="f-foot">
+            <button onClick={() => setDraft({ housing: DEFAULT_HOUSING, lo: 0, hi: PY_MAX })}>초기화</button>
+            <button
+              className="f-apply"
+              onClick={() => {
+                if (draft.housing.join() !== housingTypes.join()) onHousingTypesChange(draft.housing)
+                onPyChange(draft.lo, draft.hi)
+                setDraft(null)
+              }}
+            >
+              적용
+            </button>
+          </div>
+        </BottomSheet>
+      )}
+    </>
+  )
+}
+
+/** 넓은 화면의 필터: 필터마다 단추가 있고, 누르면 그 아래에 고르는 창이 뜬다 */
+function FilterChips({ housingTypes, onHousingTypesChange, pyLo, pyHi, onPyChange }: Props) {
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null)
   const filtering = isPyFiltered(pyLo, pyHi)
 
@@ -45,12 +144,12 @@ export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onP
     return () => document.removeEventListener('click', close)
   }, [openFilter])
 
-  const pyLabel = !filtering ? '평수' : pyLo === 0 ? `${pyHi}평 이하` : pyHi >= PY_MAX ? `${pyLo}평 이상` : `${pyLo}~${pyHi}평`
+  const pyLabel = pyLabelOf(pyLo, pyHi)
   const toggle = (key: FilterKey) => (e: React.MouseEvent) => {
     e.stopPropagation()
     setOpenFilter(openFilter === key ? null : key)
   }
-  /** 여러 개를 고르는 체크박스 필터. 고른 값은 목록 순서로 넘긴다 (같은 조합이면 같은 조회가 된다) */
+  /** 여러 개를 고르는 체크박스 필터 */
   const checkFilter = <T extends string>(key: FilterKey, choices: Choice<T>[], picked: T[], onChange: (values: T[]) => void) => {
     const on = choices.filter((choice) => picked.includes(choice.value))
     return (
@@ -71,7 +170,7 @@ export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onP
                     checked={checked}
                     disabled={choice.todo}
                     onChange={() => {
-                      const next = choices.map((c) => c.value).filter((v) => (v === choice.value ? !checked : picked.includes(v)))
+                      const next = toggled(choices, picked, choice.value)
                       // 하나는 늘 골라 두어야 해서 마지막 남은 하나는 눌러도 꺼지지 않는다
                       if (next.length > 0) onChange(next)
                     }}
@@ -102,21 +201,7 @@ export function MapFilters({ housingTypes, onHousingTypesChange, pyLo, pyHi, onP
               <b>{filtering ? pyLabel : '전체 평수'}</b>
               <small>공급 평형 기준 (전용면적으로 추정)</small>
             </div>
-            <div className="range">
-              <div className="track">
-                <div className="fill" style={{ left: `${(pyLo / PY_MAX) * 100}%`, right: `${100 - (pyHi / PY_MAX) * 100}%` }} />
-              </div>
-              <input type="range" min={0} max={PY_MAX} step={5} value={pyLo} onChange={(e) => onPyChange(Math.min(Number(e.target.value), pyHi - 5), pyHi)} />
-              <input type="range" min={0} max={PY_MAX} step={5} value={pyHi} onChange={(e) => onPyChange(pyLo, Math.max(Number(e.target.value), pyLo + 5))} />
-            </div>
-            <div className="ticks">
-              {PY_TICKS.map((t) => (
-                <span key={t} style={{ left: `${(t / PY_MAX) * 100}%` }}>
-                  {t}
-                  {t === PY_MAX ? '+' : ''}
-                </span>
-              ))}
-            </div>
+            <PySlider lo={pyLo} hi={pyHi} onChange={onPyChange} />
             <button className="sl-reset" onClick={() => onPyChange(0, PY_MAX)}>
               전체 평수
             </button>

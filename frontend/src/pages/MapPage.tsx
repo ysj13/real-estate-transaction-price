@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
 import type { MapBounds } from '../api/client'
+import { BottomSheet } from '../components/BottomSheet'
 import { BuildingPanel } from '../components/BuildingPanel'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
@@ -10,9 +11,10 @@ import { StreetCard } from '../components/StreetCard'
 import type { StreetCardTarget } from '../components/StreetCard'
 import { buildingLabel, wonShort } from '../format'
 import { loadNaverMaps, naverStyleId } from '../naverLoader'
-import { bundleByDistance, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
+import { bundleByDistance, DEFAULT_HOUSING, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
+import { useIsMobile } from '../useIsMobile'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
@@ -51,8 +53,10 @@ const MAX_ZOOM = 18
 const SELECT_ZOOM = 16
 /** 지도가 이 시간(ms) 동안 움직이지 않으면 멈춘 것으로 본다 */
 const SETTLE_MS = 150
-/** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다 */
+/** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다. 폰 폭에서는 단지 화면이 지도를 다 덮으므로 밀지 않는다 */
 const PANEL_SHIFT = 200
+/** 폰 폭에서 묶음 목록 시트가 올라오면 그 묶음의 마커를 시트 위에 남은 지도의 이 높이(비율)쯤으로 올린다 */
+const SHEET_MARKER_AT = 0.6
 
 interface Member {
   marker: MapMarker
@@ -114,7 +118,9 @@ function overlayElement(html: string): HTMLElement {
 
 export function MapPage() {
   /** 지도와 검색이 조회하는 주거 형태들. 필터에서 여러 개를 고른다 */
-  const [housingTypes, setHousingTypes] = useState<HousingType[]>(['APT'])
+  const [housingTypes, setHousingTypes] = useState<HousingType[]>(DEFAULT_HOUSING)
+  /** 폰 폭인가. 묶음 목록을 시트로 띄우고, 거리뷰 카드는 띄우지 않는다 */
+  const mobile = useIsMobile()
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
   const [zoom, setZoom] = useState(START_ZOOM)
   const [markerWidth, setMarkerWidth] = useState(DEFAULT_MARKER_WIDTH)
@@ -143,6 +149,9 @@ export function MapPage() {
   const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
 
   const navigate = useNavigate()
+  const location = useLocation()
+  /** 지도에서 단지를 열어 방문 기록에 한 칸 쌓았는가. 그러면 닫을 때 그 칸을 되돌린다 (폰의 뒤로 가기와 같은 길) */
+  const opened = (location.state as { opened?: boolean } | null)?.opened === true
   const { buildingId } = useParams()
   const [params] = useSearchParams()
   // 주소에 숫자가 아닌 값이 들어오면 고르지 않은 것으로 본다
@@ -192,14 +201,17 @@ export function MapPage() {
     (id: number | null, area?: number) => {
       setOpenBundle(null)
       if (id == null) {
-        navigate('/', { replace: true })
+        if (opened) navigate(-1)
+        else navigate('/', { replace: true })
         return
       }
       const m = byId.get(id)
       const picked = area ?? (m ? (stat(m, pyLo, pyHi) ?? stat(m))?.area : undefined)
-      navigate(`/buildings/${id}${picked == null ? '' : `?area=${picked}`}`, { replace: true })
+      // 단지가 열려 있지 않을 때만 방문 기록에 쌓는다. 그래야 뒤로 가기 한 번에 지도로 돌아온다
+      const stacks = selectedId == null
+      navigate(`/buildings/${id}${picked == null ? '' : `?area=${picked}`}`, { replace: !stacks, state: { opened: stacks || opened } })
     },
-    [byId, pyLo, pyHi, navigate],
+    [byId, pyLo, pyHi, navigate, selectedId, opened],
   )
 
   /** 단지 마커나 묶음 목록의 줄에 마우스를 잠깐 올려 두면 그 건물의 거리뷰 카드를 띄우고, 벗어나면 내린다 */
@@ -243,13 +255,15 @@ export function MapPage() {
           center: new naver.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
           zoom: START_ZOOM,
           maxZoom: MAX_ZOOM,
-          zoomControl: true,
+          zoomControl: !mobile, // 폰에서는 두 손가락으로 확대·축소한다
           zoomControlOptions: { position: naver.maps.Position.RIGHT_BOTTOM },
           gl: true,
           customStyleId: naverStyleId,
         })
         map = created
-        naver.maps.Event.addListener(created, 'click', () => setOpenBundle(null)) // 지도의 빈 곳을 누르면 목록을 닫는다
+        // 지도의 빈 곳을 누르면 목록을 닫는다. 마우스로는 click, 손가락으로는 tap 으로 온다
+        naver.maps.Event.addListener(created, 'click', () => setOpenBundle(null))
+        naver.maps.Event.addListener(created, 'tap', () => setOpenBundle(null))
         // 움직임이나 확대·축소가 멈추면 그 화면의 배율과 범위를 읽는다. 움직이는 도중의 값은 따라가지 않는다.
         // (GL 방식 지도의 idle 은 타일을 다 받은 뒤에야 와서 몇 초씩 늦다. 그래서 범위가 바뀌는 신호가 잠잠해지기를 기다린다)
         // 눈금에 맞춘 범위가 같으면 다시 조회하지 않는다
@@ -280,6 +294,8 @@ export function MapPage() {
       mapRef.current = null
       map?.destroy()
     }
+    // 지도는 한 번만 만든다. 폰 폭 여부는 만들 때의 값을 쓴다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 지금 배율과 필터에 맞게 마커를 다시 그린다.
@@ -334,6 +350,8 @@ export function MapPage() {
       window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
     })
     overlaysRef.current = next
+    // 마우스를 올려 둔 조각이 내려갔으면(목록에서 단지를 골라 목록이 닫혔으면) 잊는다. 그래야 고른 단지의 카드가 이어서 뜬다
+    setHovered((h) => (h && (!h.el.isConnected || h.el.closest('.ov.out')) ? null : h))
     setSelectedEl(
       selectedId == null
         ? null
@@ -364,7 +382,8 @@ export function MapPage() {
         // data-members 로 고른 단지가 든 묶음을 찾는다. 고른 단지의 거리뷰 카드를 그 묶음 위에 띄운다
         const html = `<div class="mk ${st ? '' : 'none'}" data-members="${members.map((x) => x.marker.id).join(' ')}"><span>${members.length}개 단지</span><b>${st ? wonShort(st.price) : '거래 없음'}</b></div>`
         put(latLng(m), html, st ? zIndex : zIndex - 500, () => setOpenBundle(openBundle === m.id ? null : m.id))
-        if (openBundle !== m.id) return
+        // 폰 폭에서는 목록을 지도 위가 아니라 아래 시트로 띄운다
+        if (openBundle !== m.id || mobile) return
 
         // 묶인 단지 목록
         const rows = members
@@ -381,7 +400,7 @@ export function MapPage() {
         if (list) ['wheel', 'mousedown', 'touchstart', 'dblclick'].forEach((type) => list.addEventListener(type, (e) => e.stopPropagation()))
       })
     }
-  }, [mapState, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select])
+  }, [mapState, showsBuildings, regionUnit, regions, bounds, bundles, selectedId, selectedMarker, openBundle, select, mobile])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
@@ -416,8 +435,8 @@ export function MapPage() {
     }
     const projection = map.getProjection()
     const point = projection.fromCoordToOffset(position)
-    map.panTo(projection.fromOffsetToCoord(new naver.maps.Point(point.x - PANEL_SHIFT, point.y)))
-  }, [mapState, selectedId, selectedLat, selectedLng])
+    map.panTo(projection.fromOffsetToCoord(new naver.maps.Point(point.x - (mobile ? 0 : PANEL_SHIFT), point.y)))
+  }, [mapState, selectedId, selectedLat, selectedLng, mobile])
 
   // 고른 단지의 강조. 경계가 있으면 마커 목록에 없는 건물이어도 경계선을 그린다.
   // 경계가 없는 단지는 마커가 있을 때 세대수에 비례한 크기의 원으로 대신한다. 경계를 아직 모르거나 고른 단지가 없으면 지운다.
@@ -435,6 +454,22 @@ export function MapPage() {
     } else clearShapes()
   }, [mapState, selectedBoundary, circleLat, circleLng, circleRadius, showShapes, clearShapes])
 
+  /** 폰 폭에서 시트로 띄울 묶음의 단지들 */
+  const sheetMembers = mobile && openBundle != null ? bundles.find((members) => members[0].marker.id === openBundle) : undefined
+  const sheetRef = useRef<HTMLDivElement>(null)
+  // 시트가 올라오면 그 묶음의 마커가 시트에 가려지지 않게 지도를 올린다
+  useEffect(() => {
+    const map = mapRef.current
+    const sheet = sheetRef.current?.querySelector<HTMLElement>('.sheet')
+    const marker = mapEl.current?.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-members~="${openBundle}"]`)
+    if (!map || !sheet || !marker) return
+    const sheetTop = window.innerHeight - sheet.offsetHeight
+    const bottom = marker.getBoundingClientRect().bottom
+    if (bottom > sheetTop * SHEET_MARKER_AT) map.panBy(new naver.maps.Point(0, bottom - sheetTop * SHEET_MARKER_AT))
+    // 묶음을 열 때 한 번만 옮긴다. 지도가 움직여 묶음이 다시 계산돼도 또 옮기지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBundle, mobile])
+
   /** 지역을 고르면 그 지역이 화면에 차는 배율로 옮긴다 */
   const goRegion = (region: SearchResult['regions'][number]) => {
     const map = mapRef.current
@@ -447,7 +482,9 @@ export function MapPage() {
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
       {/* 다른 마커에 올리면 그 건물의 카드를, 아니면 고른 단지의 카드를 띄운다 */}
-      <StreetCard target={hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null)} map={mapState === 'ready' ? mapRef.current : null} />
+      {!mobile && (
+        <StreetCard target={hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null)} map={mapState === 'ready' ? mapRef.current : null} />
+      )}
       <div className="top">
         <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
@@ -464,6 +501,26 @@ export function MapPage() {
             setPyHi(hi)
           }}
         />
+      </div>
+      {/* 폰 폭의 묶음 목록. 줄을 누르면 그 단지가 열린다 */}
+      <div ref={sheetRef}>
+        {sheetMembers && (
+          <BottomSheet key={openBundle} onClose={() => setOpenBundle(null)}>
+            <div className="sheet-title">{sheetMembers.length}개 단지</div>
+            <div className="sheet-list">
+              {sheetMembers.map(({ marker, stat: s }) => (
+                <button key={marker.id} onClick={() => select(marker.id)}>
+                  <span>
+                    <b>{buildingLabel(marker)}</b>
+                    <small>{[s && `${pyOf(s.area)}평`, marker.householdCount != null && `${marker.householdCount.toLocaleString('ko-KR')}세대`].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  {/* 거래가 없으면 가격 자리에 흐리게 적는다 */}
+                  {s ? <em>{wonShort(s.price)}</em> : <em className="none">거래 없음</em>}
+                </button>
+              ))}
+            </div>
+          </BottomSheet>
+        )}
       </div>
       {selectedId != null && (
         <BuildingPanel buildingId={selectedId} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />

@@ -45,6 +45,8 @@ declare namespace naver.maps {
     /** 지금 화면에 보이는 범위 */
     getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
+    /** 화면을 픽셀만큼 옮긴다. y 가 양수면 지도 위의 것들이 위로 올라간다 */
+    panBy(offset: Point): void
     /** 부드럽게 옮긴다 */
     panTo(latlng: LatLng): void
     getProjection(): MapProjection
@@ -96,7 +98,7 @@ declare namespace naver.maps {
 
   namespace Event {
     /** 돌려주는 값은 removeListener 에 넘겨 듣기를 그만둘 때 쓴다 */
-    function addListener(target: Map, type: 'click' | 'bounds_changed', handler: () => void): object
+    function addListener(target: Map, type: 'click' | 'tap' | 'bounds_changed', handler: () => void): object
     /** 장면을 띄우려 할 때마다 온다. status 가 'OK' 가 아니면 그 자리에 거리뷰가 없다 */
     function addListener(target: Panorama, type: 'pano_status', handler: (status: string) => void): object
     function removeListener(listener: object): void

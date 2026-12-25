@@ -140,3 +140,64 @@
 .map-screen .sv-body { padding: 12px 14px; font-size: 12.5px; }
 .map-screen .sv-body b { display: block; font-size: 16px; font-weight: 800; color: var(--text); }
 .map-screen .sv-body span { display: block; margin-top: 2px; color: var(--sub); }
+/* 뒤로 가기 줄은 폰 폭에서만 보인다 */
+.map-screen .p-bar { display: none; }
+
+/* 아래 시트 (폰 폭에서 필터, 묶음 목록, 면적 선택에 쓴다). 내용 높이만큼만 올라오고 길면 화면의 70% 에서 멈춘다. 시간은 BottomSheet.tsx 의 LEAVE_MS 와 같다 */
+.map-screen .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1101; max-height: 70dvh; display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.16); touch-action: none; transition: transform .28s cubic-bezier(.2,.8,.2,1); animation: sheet-in .28s cubic-bezier(.2,.8,.2,1); }
+.map-screen .sheet.dragging { transition: none; }
+.map-screen .sheet.leaving { transform: translateY(100%); }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+.map-screen .sheet-dim { position: fixed; inset: 0; z-index: 1100; background: rgba(0,0,0,.35); transition: opacity .28s; animation: dim-in .28s; }
+.map-screen .sheet-dim.leaving { opacity: 0; }
+@keyframes dim-in { from { opacity: 0; } }
+.map-screen .sheet-grip { flex: none; padding: 9px 0 7px; cursor: grab; }
+.map-screen .sheet-grip::before { content: ''; display: block; width: 38px; height: 4px; margin: 0 auto; border-radius: 999px; background: #d5d9df; }
+.map-screen .sheet-close { position: absolute; right: 12px; top: 14px; z-index: 1; }
+.map-screen .sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); text-align: left; font-weight: 500; }
+.map-screen .sheet-title { padding: 6px 44px 10px 0; font-size: 17px; font-weight: 800; }
+.map-screen .sheet h4 { margin: 18px 0 8px; font-size: 14px; }
+.map-screen .sheet h4 small { margin-left: 6px; color: var(--sub); font-weight: 500; }
+/* 묶음 목록의 줄 */
+.map-screen .sheet-list button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; }
+.map-screen .sheet-list button:last-child { border-bottom: 0; }
+.map-screen .sheet-list b { display: block; font-size: 16px; font-weight: 700; }
+.map-screen .sheet-list small { color: var(--sub); font-size: 13px; }
+.map-screen .sheet-list em { flex: none; font-style: normal; font-size: 16px; font-weight: 800; white-space: nowrap; }
+.map-screen .sheet-list em.none { font-size: 13px; font-weight: 500; color: #9aa1ab; }
+/* 필터 시트의 선택 단추와 아래 단추들 */
+.map-screen .f-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.map-screen .f-opts button { height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-weight: 600; }
+.map-screen .f-opts button.on { background: var(--text); border-color: var(--text); color: #fff; }
+.map-screen .f-opts button:disabled { color: #b6bbc3; cursor: default; }
+.map-screen .f-foot { display: flex; gap: 8px; margin-top: 28px; }
+.map-screen .f-foot button { height: 50px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--bg); font-weight: 700; }
+.map-screen .f-foot .f-apply { flex: 1; background: var(--text); color: #fff; }
+/* 면적 선택 시트의 줄 */
+.map-screen .area-list button { display: flex; width: 100%; align-items: baseline; justify-content: space-between; padding: 14px 0; border: 0; border-bottom: 1px solid var(--border); background: none; font-size: 15px; text-align: left; }
+.map-screen .area-list button:last-child { border-bottom: 0; }
+.map-screen .area-list button.on { font-weight: 800; }
+.map-screen .area-list button small { color: var(--sub); font-size: 13px; font-weight: 500; }
+.map-screen .area-list .similar { justify-content: flex-start; padding: 0 0 12px; }
+
+/* 폰 폭. 기준은 useIsMobile.ts 와 같아야 한다 */
+@media (max-width: 767px) {
+  /* 검색창이 폭을 채우고 필터는 단추 하나로 접힌다. 기기의 시계 줄·카메라 구멍만큼 내려 둔다 */
+  .map-screen .top { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
+  .map-screen .search { flex: 1; min-width: 0; width: auto; }
+  .map-screen .search input { font-size: 16px; } /* 16px 보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
+  .map-screen .filter-btn { position: relative; flex: none; display: grid; place-items: center; width: 44px; padding: 0; }
+  .map-screen .filter-btn.changed::after { content: ''; position: absolute; right: 9px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
+  .map-screen .hint { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  /* 마커는 손가락으로 누르기 쉽게 조금 키운다 */
+  .map-screen .mk { padding: 6px 10px 7px; border-radius: 9px; }
+  /* 단지 화면은 지도를 다 덮는다. 검색창과 필터는 그 밑에 깔린다 */
+  .map-screen .mp-panel { inset: 0; width: auto; z-index: 1003; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) 16px calc(40px + env(safe-area-inset-bottom, 0px)); scrollbar-width: auto; overscroll-behavior: contain; }
+  .map-screen .mp-panel::before { display: none; }
+  .map-screen .mp-sb { display: none; }
+  .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -10px; background: var(--surface); }
+  .map-screen .p-bar button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; }
+  .map-screen .p-head .close { display: none; }
+  .map-screen h3 { margin: 28px -16px 0; padding: 24px 16px 14px; }
+  .map-screen .area-pick { position: static; }
+}

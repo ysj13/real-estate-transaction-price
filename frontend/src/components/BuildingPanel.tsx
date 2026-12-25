@@ -4,6 +4,8 @@ import { fetchBuilding, fetchTrades } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, roundToMillion, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import type { BuildingDetail, Trade } from '../types'
+import { useIsMobile } from '../useIsMobile'
+import { BottomSheet } from './BottomSheet'
 import { TradeChart } from './TradeChart'
 
 const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
@@ -98,7 +100,19 @@ function CloseIcon() {
   )
 }
 
-/** 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재 */
+/** 폰 폭에서 닫기 대신 보이는 뒤로 가기 화살표 */
+function BackIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M13.5 4.5L7 11l6.5 6.5" />
+    </svg>
+  )
+}
+
+/**
+ * 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재.
+ * 폰 폭에서는 화면을 다 덮고, 닫기 대신 맨 위의 뒤로 가기로 빠져나간다 (모양은 MapPage.css 가 바꾼다)
+ */
 export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
   const tradesQuery = useQuery({
@@ -110,6 +124,8 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const [grouped, setGrouped] = useState(true)
   // 면적 선택 목록이 열려 있는지
   const [picking, setPicking] = useState(false)
+  /** 폰 폭인가. 면적 선택 목록을 단추 아래가 아니라 아래 시트로 띄운다 */
+  const mobile = useIsMobile()
   const pickRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
@@ -175,9 +191,41 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
   const monthAverage = last ? roundToMillion(average(valid.filter((t) => t.dealDate.slice(0, 7) === last.dealDate.slice(0, 7)))) : null
   const change = yearChange(valid)
 
+  /** 면적 선택 목록의 내용: 유사면적 묶기와 평형들 */
+  const areaOptions = b && (
+    <>
+      {groupAreas(b.exclusiveAreas, (a) => a).some((g) => g.length > 1) && (
+        <label className="similar">
+          <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
+          유사면적 묶기
+        </label>
+      )}
+      {choices.map((c) => (
+        <button
+          key={c.areas[0]}
+          role="option"
+          aria-selected={c === current}
+          className={c === current ? 'on' : ''}
+          onClick={() => {
+            onAreaChange(c.areas[0])
+            setPicking(false)
+          }}
+        >
+          {c.label}
+          {c.households > 0 && <small>{c.households.toLocaleString()}세대</small>}
+        </button>
+      ))}
+    </>
+  )
+
   return (
     <>
       <aside className="mp-panel" ref={panelRef} onScroll={updateBar}>
+        <div className="p-bar">
+          <button aria-label="뒤로" onClick={onClose}>
+            <BackIcon />
+          </button>
+        </div>
         {building.isPending && <div className="empty-box">단지 정보를 불러오는 중입니다.</div>}
         {building.isError && (
           <div className="p-head">
@@ -218,31 +266,19 @@ export function BuildingPanel({ buildingId, area, onAreaChange, onClose }: Props
                       <path d={picking ? 'M1 5l4-4 4 4' : 'M1 1l4 4 4-4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </button>
-                  {picking && (
-                    <div className="area-pop" role="listbox" aria-label="전용면적">
-                      {groupAreas(b.exclusiveAreas, (a) => a).some((g) => g.length > 1) && (
-                        <label className="similar">
-                          <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
-                          유사면적 묶기
-                        </label>
-                      )}
-                      {choices.map((c) => (
-                        <button
-                          key={c.areas[0]}
-                          role="option"
-                          aria-selected={c === current}
-                          className={c === current ? 'on' : ''}
-                          onClick={() => {
-                            onAreaChange(c.areas[0])
-                            setPicking(false)
-                          }}
-                        >
-                          {c.label}
-                          {c.households > 0 && <small>{c.households.toLocaleString()}세대</small>}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  {picking &&
+                    (mobile ? (
+                      <BottomSheet dim onClose={() => setPicking(false)}>
+                        <div className="sheet-title">전용면적</div>
+                        <div className="area-list" role="listbox" aria-label="전용면적">
+                          {areaOptions}
+                        </div>
+                      </BottomSheet>
+                    ) : (
+                      <div className="area-pop" role="listbox" aria-label="전용면적">
+                        {areaOptions}
+                      </div>
+                    ))}
                 </div>
               )}
             </div>

@@ -1,5 +1,8 @@
 import { roundToMillion } from './format'
-import type { MapMarker } from './types'
+import type { HousingType, MapMarker } from './types'
+
+/** 처음 골라 두는 주거 형태 */
+export const DEFAULT_HOUSING: HousingType[] = ['APT']
 
 /** 1평 = 3.3058㎡ */
 const PY = 3.3058
