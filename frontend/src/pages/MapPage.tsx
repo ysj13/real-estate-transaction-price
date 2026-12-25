@@ -468,17 +468,17 @@ export function MapPage() {
     zoomToRegion(map, region)
   }
 
-  // 거리뷰 카드는 두 장이다. 고른 단지의 카드는 마우스가 어디에 있든 그 단지에 붙어 있고, 다른 마커에 올리면 그 건물의 카드가 하나 더 뜬다.
-  // 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 카드가 목록을 덮는다
-  const selectedCard: StreetCardTarget | null = openBundle == null && selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null
-  const hoveredCard: StreetCardTarget | null = openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : hovered?.marker.id === selectedCard?.marker.id ? null : hovered
+  // 거리뷰 카드는 두 장이다. 고른 단지의 카드는 단지 패널 옆 정해진 자리에 떠서 지도를 움직여도 그대로 있고, 마커에 올리면 그 건물의 카드가 마커에 하나 더 뜬다.
+  // 고른 단지의 마커에 올렸을 때는 같은 카드를 또 띄우지 않는다. 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 카드가 목록을 덮는다
+  const selectedCard = selectedMarker ? { marker: selectedMarker, el: selectedEl } : null
+  const hoveredCard: StreetCardTarget | null = openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : hovered?.marker.id === selectedId ? null : hovered
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
       {!mobile && (
         <>
-          <StreetCard target={selectedCard} map={mapState === 'ready' ? mapRef.current : null} />
+          <StreetCard pinned target={selectedCard} map={mapState === 'ready' ? mapRef.current : null} />
           <StreetCard target={hoveredCard} map={mapState === 'ready' ? mapRef.current : null} />
         </>
       )}
