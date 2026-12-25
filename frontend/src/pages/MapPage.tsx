@@ -5,6 +5,7 @@ import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuil
 import type { MapBounds } from '../api/client'
 import { BottomSheet } from '../components/BottomSheet'
 import { BuildingPanel } from '../components/BuildingPanel'
+import { MapControls } from '../components/MapControls'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
 import { StreetCard } from '../components/StreetCard'
@@ -483,6 +484,7 @@ export function MapPage() {
       {!mobile && (
         <StreetCard target={hovered ?? (selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null)} map={mapState === 'ready' ? mapRef.current : null} />
       )}
+      <MapControls getMap={() => mapRef.current} />
       <div className="top">
         <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters

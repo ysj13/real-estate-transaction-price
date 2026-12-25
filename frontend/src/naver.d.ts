@@ -38,7 +38,8 @@ declare namespace naver.maps {
     )
     /** 배율. 숫자가 클수록 확대다. GL 방식에서는 소수로도 나온다 */
     getZoom(): number
-    setZoom(zoom: number): void
+    /** effect 를 켜면 배율이 부드럽게 바뀐다 */
+    setZoom(zoom: number, effect?: boolean): void
     /** 지금 화면에 보이는 범위 */
     getBounds(): LatLngBounds
     setCenter(latlng: LatLng): void
