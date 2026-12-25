@@ -182,7 +182,7 @@
 .map-screen .sv-body b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-screen .sv-body span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 카드가 덮은 마커의 평수와 가격. 마커와 같은 글씨로 적는다 */
-.map-screen .sv-price { display: flex; align-items: baseline; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+.map-screen .sv-price { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; }
 .map-screen .sv-price small { font-size: 11px; color: var(--sub); }
 .map-screen .sv-price em { font-style: normal; font-size: 15px; font-weight: 800; color: var(--text); }
 /* 뒤로 가기 줄은 폰 폭에서만 보인다 */

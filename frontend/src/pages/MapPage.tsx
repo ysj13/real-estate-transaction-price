@@ -22,12 +22,12 @@ import './MapPage.css'
 const START_CENTER = { lat: 37.4975, lng: 127.06 }
 // 네이버 지도 배율(zoom)은 숫자가 클수록 확대다. GL 방식 지도 기준이다 (같은 숫자에서 일반 방식보다 두 배 크게 그린다).
 // GL 방식은 배율이 소수로도 멈추므로(휠 한 칸에 0.15 쯤) 경계를 정수 사이에 둔다.
-// 14.5 이상은 단지(바탕 지도에 아파트 이름이 보이기 시작하는 배율), 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
-const BUILDING_ZOOM = 14.5
+// 13.5 이상은 단지(바탕 지도에 아파트 이름이 보이기 시작하는 배율), 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
+const BUILDING_ZOOM = 13.5
 const DONG_ZOOM = 11.5
 const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
-const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 14, DONG: 16 }
+const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 13, DONG: 16 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
 /** 마커에 마우스를 이만큼(ms) 올려 두면 거리뷰 카드를 띄운다 */
