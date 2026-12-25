@@ -9,9 +9,17 @@ class TradeSourceTest {
 
     @Test
     void 주거_형태로_API_를_찾는다() {
-        assertThat(TradeSource.of(HousingType.APT)).isEqualTo(TradeSource.MOLIT_APARTMENT_TRADE);
-        assertThat(TradeSource.of(HousingType.OFFI)).isEqualTo(TradeSource.MOLIT_OFFICETEL_TRADE);
-        assertThat(TradeSource.of(HousingType.ROW)).isEqualTo(TradeSource.MOLIT_ROW_HOUSE_TRADE);
+        assertThat(TradeSource.of(TradeKind.SALE, HousingType.APT)).isEqualTo(TradeSource.MOLIT_APARTMENT_TRADE);
+        assertThat(TradeSource.of(TradeKind.SALE, HousingType.OFFI)).isEqualTo(TradeSource.MOLIT_OFFICETEL_TRADE);
+        assertThat(TradeSource.of(TradeKind.SALE, HousingType.ROW)).isEqualTo(TradeSource.MOLIT_ROW_HOUSE_TRADE);
+    }
+
+    @Test
+    void 같은_주거_형태라도_거래_종류가_다르면_다른_API_다() {
+        assertThat(TradeSource.of(TradeKind.RENT, HousingType.APT)).isEqualTo(TradeSource.MOLIT_APARTMENT_RENT);
+        assertThat(TradeSource.of(TradeKind.RENT, HousingType.OFFI)).isEqualTo(TradeSource.MOLIT_OFFICETEL_RENT);
+        assertThat(TradeSource.of(TradeKind.RENT, HousingType.ROW)).isEqualTo(TradeSource.MOLIT_ROW_HOUSE_RENT);
+        assertThat(TradeSource.MOLIT_APARTMENT_RENT.kind()).isEqualTo(TradeKind.RENT);
     }
 
     @Test

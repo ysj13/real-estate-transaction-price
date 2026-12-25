@@ -2,6 +2,7 @@ package com.realestate.transaction.controller;
 
 import com.realestate.transaction.collection.CollectionJobStore.FailedJob;
 import com.realestate.transaction.collection.CollectionRunner;
+import com.realestate.transaction.collection.TradeKind;
 import com.realestate.transaction.collection.TradeReapplyRunner;
 import com.realestate.transaction.domain.HousingType;
 import java.time.YearMonth;
@@ -47,16 +48,17 @@ public class CollectionAdminController {
     }
 
     /**
-     * 한 주거 형태의 계약월 범위(양 끝 포함) 작업을 대기로 만든다.
-     * 예: POST /api/admin/collection/jobs?housingType=OFFI&from=202201&to=202612
-     * 거래를 받지 않는 주거 형태이거나 시작 월이 끝 월보다 늦으면 400.
+     * 한 거래 종류, 한 주거 형태의 계약월 범위(양 끝 포함) 작업을 대기로 만든다.
+     * 예: POST /api/admin/collection/jobs?tradeKind=RENT&housingType=OFFI&from=202201&to=202612
+     * 받지 않는 거래이거나 시작 월이 끝 월보다 늦으면 400.
      */
     @PostMapping("/jobs")
-    public EnqueueResponse enqueue(@RequestParam HousingType housingType,
+    public EnqueueResponse enqueue(@RequestParam TradeKind tradeKind,
+                                   @RequestParam HousingType housingType,
                                    @RequestParam @DateTimeFormat(pattern = "yyyyMM") YearMonth from,
                                    @RequestParam @DateTimeFormat(pattern = "yyyyMM") YearMonth to) {
         try {
-            return new EnqueueResponse(collectionRunner.enqueue(housingType, from, to));
+            return new EnqueueResponse(collectionRunner.enqueue(tradeKind, housingType, from, to));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }

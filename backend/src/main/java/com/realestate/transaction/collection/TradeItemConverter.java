@@ -25,6 +25,10 @@ final class TradeItemConverter {
     private static final Pattern JIBUN = Pattern.compile("(산)?\\s*(\\d{1,4})(?:-(\\d{1,4}))?");
     private static final String LAND = "1";
     private static final String MOUNTAIN = "2";
+    /** 계약 기간의 형식: 시작 연.월~끝 연.월. 예: 24.11~26.11 */
+    private static final Pattern CONTRACT_TERM = Pattern.compile("(\\d{2})\\.(\\d{1,2})\\s*~\\s*(\\d{2})\\.(\\d{1,2})");
+    /** 계약갱신요구권을 썼을 때 오는 값 */
+    private static final String RENEWAL_RIGHT_USED = "사용";
 
     /** 법정동 이름으로 법정동 코드를 찾는 방법. 변환이 DB 를 모르게 하려고 밖에서 받는다. */
     @FunctionalInterface
@@ -42,7 +46,7 @@ final class TradeItemConverter {
     }
 
     /**
-     * 거래 1건. sale_transaction 한 줄이 된다.
+     * 매매 거래 1건. sale_transaction 한 줄이 된다.
      *
      * @param pnu           필지 번호 19자리. 건물을 찾는 데만 쓰고 저장하지 않는다. 만들 수 없으면 null
      * @param legalDongName 법정동 이름, 받은 그대로
@@ -68,6 +72,81 @@ final class TradeItemConverter {
     }
 
     /**
+     * 전세·월세 거래 1건. rent_transaction 한 줄이 된다.
+     *
+     * @param pnu                필지 번호 19자리. 건물을 찾는 데만 쓰고 저장하지 않는다. 만들 수 없으면 null
+     * @param monthlyRent        월세 (만원). 0 이면 전세
+     * @param contractStartMonth 계약 기간의 시작 월 (그 달 1일). 계약 기간이 비어 있으면 null
+     * @param contractEndMonth   계약 기간의 끝 월 (그 달 1일)
+     * @param contractType       계약 구분, 받은 그대로 (신규, 갱신)
+     */
+    record RentRow(
+            String pnu,
+            String legalDongName,
+            String jibun,
+            String complexName,
+            LocalDate dealDate,
+            int deposit,
+            int monthlyRent,
+            BigDecimal exclusiveArea,
+            Integer floor,
+            Integer buildYear,
+            LocalDate contractStartMonth,
+            LocalDate contractEndMonth,
+            String contractType,
+            boolean usedRenewalRight,
+            Integer previousDeposit,
+            Integer previousMonthlyRent
+    ) {
+    }
+
+    /** 계약일. 연·월·일이 하나라도 없으면 예외. */
+    static LocalDate dealDateOf(TradeItem item) {
+        return LocalDate.of(
+                Integer.parseInt(required(item.dealYear(), "dealYear", item)),
+                Integer.parseInt(required(item.dealMonth(), "dealMonth", item)),
+                Integer.parseInt(required(item.dealDay(), "dealDay", item)));
+    }
+
+    /** 매매 항목과 같은 방법으로 필지 번호를 만든다. 인자는 {@link #toSaleRow} 와 같다. */
+    static RentRow toRentRow(TradeItem item, String requestedSigunguCode, LegalDongCodeFinder legalDongCodeFinder) {
+        LocalDate[] contractMonths = contractMonthsOf(item.contractTerm());
+        return new RentRow(
+                pnuOf(item, requestedSigunguCode, legalDongCodeFinder),
+                required(item.umdNm(), "umdNm", item),
+                clean(item.jibun()),
+                complexNameOf(item),
+                dealDateOf(item),
+                Integer.parseInt(required(item.deposit(), "deposit", item).replace(",", "")),
+                Integer.parseInt(required(item.monthlyRent(), "monthlyRent", item).replace(",", "")),
+                toDecimal(item.excluUseAr()),
+                toInteger(item.floor()),
+                toInteger(item.buildYear()),
+                contractMonths[0],
+                contractMonths[1],
+                clean(item.contractType()),
+                RENEWAL_RIGHT_USED.equals(clean(item.useRRRight())),
+                toInteger(item.preDeposit()),
+                toInteger(item.preMonthlyRent())
+        );
+    }
+
+    /** 계약 기간을 {시작 월, 끝 월} 로 읽는다. 비어 있으면 둘 다 null. 형식이 다르면 예외. */
+    private static LocalDate[] contractMonthsOf(String contractTerm) {
+        String cleaned = clean(contractTerm);
+        if (cleaned == null) {
+            return new LocalDate[] {null, null};
+        }
+        Matcher matcher = CONTRACT_TERM.matcher(cleaned);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("계약 기간을 읽지 못했습니다 (yy.MM~yy.MM 이 아님): " + cleaned);
+        }
+        return new LocalDate[] {
+                LocalDate.of(2000 + Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), 1),
+                LocalDate.of(2000 + Integer.parseInt(matcher.group(3)), Integer.parseInt(matcher.group(4)), 1)};
+    }
+
+    /**
      * @param requestedSigunguCode 수집할 때 요청한 시군구 코드. 항목에 sggCd 가 없을 때 필지 번호를 만드는 데 대신 쓴다.
      * @param legalDongCodeFinder  항목에 법정동 코드가 없을 때 법정동 이름으로 코드를 찾는 방법
      */
@@ -78,10 +157,7 @@ final class TradeItemConverter {
                 required(item.umdNm(), "umdNm", item),
                 clean(item.jibun()),
                 complexNameOf(item),
-                LocalDate.of(
-                        Integer.parseInt(required(item.dealYear(), "dealYear", item)),
-                        Integer.parseInt(required(item.dealMonth(), "dealMonth", item)),
-                        Integer.parseInt(required(item.dealDay(), "dealDay", item))),
+                dealDateOf(item),
                 Integer.parseInt(required(item.dealAmount(), "dealAmount", item).replace(",", "")),
                 toDecimal(item.excluUseAr()),
                 clean(item.aptDong()),
@@ -152,7 +228,7 @@ final class TradeItemConverter {
     }
 
     /** 단지명. API 마다 필드 이름이 다르고 한 항목에는 하나만 온다. */
-    private static String complexNameOf(TradeItem item) {
+    static String complexNameOf(TradeItem item) {
         return orElse(clean(item.aptNm()), orElse(clean(item.offiNm()), clean(item.mhouseNm())));
     }
 

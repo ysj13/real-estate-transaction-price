@@ -27,6 +27,7 @@ class TradeApplyServiceTest {
     private static final String SIGUNGU_CODE = "00000";
     private static final TradeSource SOURCE = TradeSource.MOLIT_APARTMENT_TRADE;
     private static final TradeSource OFFICETEL_SOURCE = TradeSource.MOLIT_OFFICETEL_TRADE;
+    private static final TradeSource RENT_SOURCE = TradeSource.MOLIT_APARTMENT_RENT;
     private static final String DEAL_YEAR_MONTH = "202610";
     private static final String PREVIOUS_YEAR_MONTH = "202609";
     private static final String APARTMENT = HousingType.APT.name();
@@ -359,7 +360,7 @@ class TradeApplyServiceTest {
 
         ApplyResult result = tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
 
-        assertThat(result.saleCount()).isEqualTo(2);
+        assertThat(result.tradeCount()).isEqualTo(2);
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
     }
 
@@ -439,6 +440,85 @@ class TradeApplyServiceTest {
 
         tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
         assertThat(heldAdvisoryLocks()).isEqualTo(before + 2);
+    }
+
+    @Test
+    void 전월세는_매매와_같은_방법으로_건물과_평형에_붙어_전월세_테이블에_들어간다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU, "신사동");
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        insertAreaType(buildingId, "46.5");
+        saveRentRaw(List.of(rentItem("591-11", "46.51", "50")));
+
+        ApplyResult result = tradeApplyService.apply(RENT_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(1, 1));
+        Map<String, Object> row = jdbcTemplate.queryForMap("""
+                select housing_type, legal_dong_name, jibun, complex_name, deal_date::text as deal_date, deposit, monthly_rent,
+                       contract_start_month::text as contract_start_month, contract_end_month::text as contract_end_month,
+                       contract_type, used_renewal_right, previous_deposit,
+                       (select t.exclusive_area::text from building_area_type t where t.id = r.building_area_type_id) as area
+                from rent_transaction r
+                where building_id = ?
+                """, buildingId);
+        assertThat(row).containsEntry("housing_type", "APT")
+                .containsEntry("legal_dong_name", "신사동")
+                .containsEntry("jibun", "591-11")
+                .containsEntry("complex_name", "테스트아파트")
+                .containsEntry("deal_date", "2026-10-02")
+                .containsEntry("deposit", 120_000)
+                .containsEntry("monthly_rent", 50)
+                .containsEntry("contract_start_month", "2026-11-01")
+                .containsEntry("contract_end_month", "2028-11-01")
+                .containsEntry("contract_type", "갱신")
+                .containsEntry("used_renewal_right", true)
+                .containsEntry("previous_deposit", 110_000)
+                .containsEntry("area", "46.50");
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isZero();
+    }
+
+    @Test
+    void 전월세도_계약일_뒤에_헐린_건물에_붙는다() {
+        // 전월세는 법정동 코드를 주지 않아 이름으로 찾는다. 그 이름을 아는 건물이 같은 법정동의 다른 필지에 있다.
+        insertBuilding(APARTMENT, "0000010700109990000", "신사동");
+        long closedId = insertClosedBuilding(APARTMENT, FIRST_PNU, "2027-03-01");
+        saveRentRaw(List.of(rentItem("591-11", "46.51", "0")));
+
+        ApplyResult result = tradeApplyService.apply(RENT_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(result).isEqualTo(new ApplyResult(1, 1));
+        assertThat(countOf("rent_transaction where closed_building_id = " + closedId
+                + " and building_id is null and monthly_rent = 0")).isEqualTo(1);
+    }
+
+    @Test
+    void 전월세를_반영해도_같은_시군구_같은_달의_매매는_그대로이고_다시_반영해도_건수가_늘지_않는다() {
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        saveRentRaw(List.of(rentItem("591-11", "46.51", "50"), rentItem("1-1", "59.9", "0")));
+
+        tradeApplyService.apply(RENT_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        ApplyResult again = tradeApplyService.apply(RENT_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(again).isEqualTo(new ApplyResult(2, 0));
+        assertThat(countOf("rent_transaction where sigungu_code = '00000'")).isEqualTo(2);
+        assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
+    }
+
+    /** 전월세 항목(2026-10-02 계약, 신사동). 실제 응답을 아직 받지 못해 공개 명세의 필드 이름으로 만든다. */
+    private TradeItem rentItem(String jibun, String exclusiveArea, String monthlyRent) {
+        return jsonMapper.convertValue(Map.ofEntries(
+                Map.entry("aptNm", "테스트아파트"), Map.entry("umdNm", "신사동"), Map.entry("jibun", jibun),
+                Map.entry("dealYear", "2026"), Map.entry("dealMonth", "10"), Map.entry("dealDay", "2"),
+                Map.entry("deposit", "120,000"), Map.entry("monthlyRent", monthlyRent),
+                Map.entry("excluUseAr", exclusiveArea), Map.entry("floor", "7"), Map.entry("buildYear", "2003"),
+                Map.entry("contractTerm", "26.11~28.11"), Map.entry("contractType", "갱신"),
+                Map.entry("useRRRight", "사용"), Map.entry("preDeposit", "110,000"), Map.entry("preMonthlyRent", "40")),
+                TradeItem.class);
+    }
+
+    private void saveRentRaw(List<TradeItem> items) {
+        rawStore.replace(RENT_SOURCE.name(), TradeCollectService.requestKeyOf(SIGUNGU_CODE, DEAL_YEAR_MONTH),
+                items.stream().map(jsonMapper::writeValueAsString).toList());
     }
 
     /** 그 건물에 붙은 거래의 평형 전용면적. 평형에 붙지 못했으면 null. */

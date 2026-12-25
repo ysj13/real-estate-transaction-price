@@ -51,7 +51,7 @@ class CollectionRunnerTest {
 
     @Test
     void 켜져_있는_수집_대상마다_달별_작업을_만든다() {
-        int enqueued = collectionRunner.enqueue(HousingType.APT, MONTH.minusMonths(2), MONTH);
+        int enqueued = collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH.minusMonths(2), MONTH);
 
         assertThat(enqueued).isEqualTo(3);
         assertThat(statusOf("209912")).isEqualTo("PENDING");
@@ -59,7 +59,7 @@ class CollectionRunnerTest {
 
     @Test
     void 성공하면_건수와_함께_성공으로_기록한다() {
-        collectionRunner.enqueue(HousingType.APT, MONTH, MONTH);
+        collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH, MONTH);
         given(tradeApplyService.apply(SOURCE, "00000", "209912")).willReturn(new ApplyResult(7, 3));
 
         String reason = collectionRunner.runPendingJobs();
@@ -72,7 +72,7 @@ class CollectionRunnerTest {
 
     @Test
     void 하루_한도에_걸리면_작업을_대기로_돌리고_멈춘다() {
-        collectionRunner.enqueue(HousingType.APT, MONTH.minusMonths(1), MONTH);
+        collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH.minusMonths(1), MONTH);
         given(tradeCollectService.collect(any(), anyString(), anyString()))
                 .willThrow(new MolitDailyLimitExceededException("서비스 요청제한횟수 초과에러"));
 
@@ -86,19 +86,19 @@ class CollectionRunnerTest {
 
     @Test
     void 다시_만들면_성공했던_작업도_대기로_돌아간다() {
-        collectionRunner.enqueue(HousingType.APT, MONTH, MONTH);
+        collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH, MONTH);
         given(tradeApplyService.apply(SOURCE, "00000", "209912")).willReturn(new ApplyResult(0, 0));
         collectionRunner.runPendingJobs();
         assertThat(statusOf("209912")).isEqualTo("SUCCEEDED");
 
-        collectionRunner.enqueue(HousingType.APT, MONTH, MONTH);
+        collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH, MONTH);
 
         assertThat(statusOf("209912")).isEqualTo("PENDING");
     }
 
     @Test
     void 실패한_작업을_보여_주고_다시_대기로_돌린다() {
-        collectionRunner.enqueue(HousingType.APT, MONTH, MONTH);
+        collectionRunner.enqueue(TradeKind.SALE, HousingType.APT, MONTH, MONTH);
         jdbcTemplate.update(
                 "update collection_job set status = 'FAILED', error_message = '테스트 오류' where sigungu_code = '00000'");
 

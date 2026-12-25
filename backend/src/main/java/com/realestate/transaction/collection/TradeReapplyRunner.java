@@ -40,21 +40,21 @@ public class TradeReapplyRunner {
      *
      * @param totalBatches 원본에 있는 묶음(API + 시군구 + 계약월) 수
      * @param doneBatches  반영을 끝낸 묶음 수
-     * @param saleCount    반영한 거래 건수
+     * @param tradeCount    반영한 거래 건수
      * @param linkedCount  그 가운데 건물에 붙은 거래 건수
      * @param stopReason   멈춘 이유. 오류로 멈췄으면 어느 묶음에서 왜 멈췄는지. 도는 중이면 null
      */
-    public record Progress(int totalBatches, int doneBatches, long saleCount, long linkedCount, String stopReason) {
+    public record Progress(int totalBatches, int doneBatches, long tradeCount, long linkedCount, String stopReason) {
 
         /** 묶음 하나를 반영한 결과를 더한다. */
         Progress plus(ApplyResult result) {
-            return new Progress(totalBatches, doneBatches + 1, saleCount + result.saleCount(),
+            return new Progress(totalBatches, doneBatches + 1, tradeCount + result.tradeCount(),
                     linkedCount + result.linkedCount(), null);
         }
 
         /** 멈춘 이유만 바꾼다. */
         Progress withStopReason(String reason) {
-            return new Progress(totalBatches, doneBatches, saleCount, linkedCount, reason);
+            return new Progress(totalBatches, doneBatches, tradeCount, linkedCount, reason);
         }
     }
 
@@ -116,12 +116,12 @@ public class TradeReapplyRunner {
             if (progress.doneBatches() % LOG_EVERY_BATCHES == 0) {
                 log.info("거래 다시 반영 {}/{} 묶음 (방금: {}, 거래 {}건 가운데 {}건이 건물에 붙음)",
                         progress.doneBatches(), progress.totalBatches(), batch,
-                        progress.saleCount(), progress.linkedCount());
+                        progress.tradeCount(), progress.linkedCount());
             }
         }
         progress = progress.withStopReason("끝까지 처리함");
         log.info("거래 다시 반영 끝: 묶음 {}개, 거래 {}건 가운데 {}건이 건물에 붙음",
-                progress.doneBatches(), progress.saleCount(), progress.linkedCount());
+                progress.doneBatches(), progress.tradeCount(), progress.linkedCount());
     }
 
     /**

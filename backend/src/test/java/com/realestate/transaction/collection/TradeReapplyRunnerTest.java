@@ -73,7 +73,7 @@ class TradeReapplyRunnerTest {
         Progress progress = runner.progress();
         assertThat(progress.totalBatches()).isEqualTo(3);
         assertThat(progress.doneBatches()).isEqualTo(1);
-        assertThat(progress.saleCount()).isEqualTo(5);
+        assertThat(progress.tradeCount()).isEqualTo(5);
         assertThat(progress.linkedCount()).isEqualTo(3);
         assertThat(progress.stopReason()).contains("00000-202610").contains("필수 값 umdNm 이 없습니다");
         verify(tradeApplyService, never()).apply(SOURCE, "00000", "202611");

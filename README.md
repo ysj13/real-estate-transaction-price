@@ -1,7 +1,7 @@
 # 부동산 실거래가 조회 (real-estate-transaction-price)
 
 건축물대장으로 건물을 만들고, 국토교통부 실거래가 공개 데이터를 수집해 건물별 실거래가를 지도에 보여 주는 서비스입니다.
-지금 거래는 수도권(서울·경기·인천)의 아파트, 오피스텔, 연립·다세대 매매를 수집합니다. 단독·다가구는 다루지 않습니다 (실거래의 지번이 가려져 와서 거래를 건물에 붙일 수 없습니다).
+지금 거래는 수도권(서울·경기·인천)의 아파트, 오피스텔, 연립·다세대 매매를 수집합니다. 전세·월세는 수집 코드와 테이블만 있고 아직 받지 않았습니다 (API 활용신청이 필요합니다). 단독·다가구는 다루지 않습니다 (실거래의 지번이 가려져 와서 거래를 건물에 붙일 수 없습니다).
 
 ## 기술 스택
 
@@ -41,6 +41,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | `building_parcel` | 건물에 속한 필지. 거래의 필지 번호로 건물을 찾는 표 |
 | `building_area_type` | 건물의 평형. 전용면적마다 공급면적과 세대수 |
 | `closed_building`, `closed_building_area_type` | 헐린 건물과 그 평형의 전용면적. 거래를 붙이는 데 필요한 값(필지, 주거 형태, 말소일)만 있습니다 |
+| `rent_transaction` | 전세·월세 거래 한 건. 월세가 0 이면 전세입니다. 건물·평형·헐린 건물에 붙는 방식은 매매와 같습니다 |
 | `sale_transaction` | 매매 거래 한 건. 모든 주거 형태가 같이 씁니다. 붙은 건물(`building_id`)과 그 건물의 평형(`building_area_type_id`)을 가리킵니다. 헐린 건물에 붙은 거래는 `closed_building_id` 를 가리킵니다 |
 | `register_recap_title`, `register_title`, `register_unit_area`, `register_attached_parcel` | 건축물대장 원본 (총괄표제부, 표제부, 전유부, 부속지번). 전유부에는 폐쇄말소대장의 말소된 호가 말소일(`closed_date`)과 함께 들어 있습니다 |
 | `raw.api_response` | 실거래가 API 응답 원본 |
@@ -67,7 +68,7 @@ frontend/   React 애플리케이션 (지도 화면 하나)
 | 1 | `POST /api/admin/register/source/load?directory=` | 건축물대장 파일을 대장 원본 테이블에 넣습니다. 폴더에 `recap-title.zip`, `title.zip`, `exclusive-area.zip`, `attached-jibun.zip`, 그 아래 `closed` 폴더에 폐쇄말소대장의 `exclusive-area.zip` |
 | 2 | `POST /api/admin/building/load?directory=` | 대장 원본으로 건물·필지·평형과 헐린 건물을 만듭니다. 폴더에 공동주택가격정보 `AL_D167_*.zip` |
 | 3 | `POST /api/admin/building/shapes/load?directory=` | 건물의 좌표와 경계를 채웁니다. 폴더에 연속지적도형정보 `AL_D002_*.zip`. 모든 필지가 폴더에 있는 시도에 속한 건물만 비우고 다시 채우므로 시도 파일을 한 폴더에 모아 두고 돌립니다 |
-| 4 | `POST /api/admin/collection/jobs?housingType=&from=&to=`, `POST /api/admin/collection/run` | 한 주거 형태(`APT`, `OFFI`, `ROW`)의 계약월 범위(`yyyyMM`) 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
+| 4 | `POST /api/admin/collection/jobs?tradeKind=&housingType=&from=&to=`, `POST /api/admin/collection/run` | 한 거래 종류(`SALE` 매매, `RENT` 전월세), 한 주거 형태(`APT`, `OFFI`, `ROW`)의 계약월 범위(`yyyyMM`) 수집 작업을 만들고, 거래를 수집해 건물에 붙입니다 |
 | 5 | `POST /api/admin/collection/reapply` | 받아 둔 실거래 원본을 API 를 부르지 않고 다시 반영합니다. 건물을 다시 적재하면 거래의 건물·평형 연결이 비므로 그 뒤에 돌립니다 |
 
 모두 뒤에서 돌고, 진행은 각 경로의 `/status` 로 봅니다 (예: `GET /api/admin/register/source/status`).

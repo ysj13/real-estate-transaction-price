@@ -3,6 +3,7 @@ package com.realestate.transaction.collection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.realestate.transaction.collection.TradeItemConverter.RentRow;
 import com.realestate.transaction.collection.TradeItemConverter.SaleRow;
 import java.io.IOException;
 import java.io.InputStream;
@@ -210,6 +211,68 @@ class TradeItemConverterTest {
         assertThat(sale.complexName()).isEqualTo("꿈꾸지오(697-23)");
         assertThat(sale.pnu()).isEqualTo("1168010100106970023");
         assertThat(sale.dealAmount()).isEqualTo(32_000);
+    }
+
+    @Test
+    void 전월세_항목을_보증금과_월세와_계약_기간으로_바꾼다() {
+        RentRow rent = TradeItemConverter.toRentRow(rentItem(Map.of()), REQUESTED_SIGUNGU_CODE, GANGNAM_CODES);
+
+        assertThat(rent.pnu()).isEqualTo("1168010500101440001");
+        assertThat(rent.complexName()).isEqualTo("테스트아파트");
+        assertThat(rent.dealDate()).isEqualTo(LocalDate.of(2026, 10, 2));
+        assertThat(rent.deposit()).isEqualTo(120_000);
+        assertThat(rent.monthlyRent()).isEqualTo(50);
+        assertThat(rent.exclusiveArea()).isEqualByComparingTo(new BigDecimal("84.97"));
+        assertThat(rent.contractStartMonth()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(rent.contractEndMonth()).isEqualTo(LocalDate.of(2028, 11, 1));
+        assertThat(rent.contractType()).isEqualTo("갱신");
+        assertThat(rent.usedRenewalRight()).isTrue();
+        assertThat(rent.previousDeposit()).isEqualTo(110_000);
+        assertThat(rent.previousMonthlyRent()).isEqualTo(40);
+    }
+
+    @Test
+    void 전월세_항목의_계약_기간과_종전_금액이_비어_있으면_비워_둔다() {
+        RentRow rent = TradeItemConverter.toRentRow(rentItem(Map.of("contractTerm", " ", "contractType", " ",
+                "useRRRight", " ", "preDeposit", " ", "preMonthlyRent", " ", "monthlyRent", "0")),
+                REQUESTED_SIGUNGU_CODE, GANGNAM_CODES);
+
+        assertThat(rent.monthlyRent()).isZero();
+        assertThat(rent.contractStartMonth()).isNull();
+        assertThat(rent.contractEndMonth()).isNull();
+        assertThat(rent.contractType()).isNull();
+        assertThat(rent.usedRenewalRight()).isFalse();
+        assertThat(rent.previousDeposit()).isNull();
+        assertThat(rent.previousMonthlyRent()).isNull();
+    }
+
+    @Test
+    void 전월세_항목의_계약_기간이_다른_형식이면_예외를_던진다() {
+        assertThatThrownBy(() -> TradeItemConverter.toRentRow(rentItem(Map.of("contractTerm", "2026년 11월")),
+                REQUESTED_SIGUNGU_CODE, GANGNAM_CODES))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("계약 기간");
+    }
+
+    @Test
+    void 전월세_항목에_보증금이_없으면_예외를_던진다() {
+        assertThatThrownBy(() -> TradeItemConverter.toRentRow(rentItem(Map.of("deposit", " ")),
+                REQUESTED_SIGUNGU_CODE, GANGNAM_CODES))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("deposit");
+    }
+
+    /** 전월세 항목. 실제 응답을 아직 받지 못해 공개 명세의 필드 이름으로 만든다 (삼성동 144-1). */
+    private TradeItem rentItem(Map<String, String> changes) {
+        Map<String, String> fields = new java.util.HashMap<>(Map.ofEntries(
+                Map.entry("aptNm", "테스트아파트"), Map.entry("umdNm", "삼성동"), Map.entry("jibun", "144-1"),
+                Map.entry("dealYear", "2026"), Map.entry("dealMonth", "10"), Map.entry("dealDay", "2"),
+                Map.entry("deposit", "120,000"), Map.entry("monthlyRent", "50"), Map.entry("excluUseAr", "84.97"),
+                Map.entry("floor", "7"), Map.entry("buildYear", "2003"), Map.entry("contractTerm", "26.11~28.11"),
+                Map.entry("contractType", "갱신"), Map.entry("useRRRight", "사용"),
+                Map.entry("preDeposit", "110,000"), Map.entry("preMonthlyRent", "40")));
+        fields.putAll(changes);
+        return jsonMapper.convertValue(fields, TradeItem.class);
     }
 
     private String officetelPnuWith(Map<String, String> changes) {

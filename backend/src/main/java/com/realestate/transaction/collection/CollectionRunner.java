@@ -47,14 +47,14 @@ public class CollectionRunner {
     private volatile String lastStopReason;
 
     /**
-     * 한 주거 형태의 거래를 받는 계약월 범위의 작업을 대기 상태로 만든다 (양 끝 포함).
+     * 한 거래 종류, 한 주거 형태의 거래를 받는 계약월 범위의 작업을 대기 상태로 만든다 (양 끝 포함).
      * 대상은 collection_target 에서 켜져 있는 시군구 전부다.
      *
      * @return 대기로 만든 작업 수
-     * @throws IllegalArgumentException 그 주거 형태의 API 를 아직 받지 않거나 시작 월이 끝 월보다 늦을 때
+     * @throws IllegalArgumentException 그런 API 를 받지 않거나 시작 월이 끝 월보다 늦을 때
      */
-    public int enqueue(HousingType housingType, YearMonth from, YearMonth to) {
-        TradeSource source = TradeSource.of(housingType);
+    public int enqueue(TradeKind kind, HousingType housingType, YearMonth from, YearMonth to) {
+        TradeSource source = TradeSource.of(kind, housingType);
         if (from.isAfter(to)) {
             throw new IllegalArgumentException("시작 월이 끝 월보다 늦습니다: " + from + " ~ " + to);
         }
@@ -166,7 +166,7 @@ public class CollectionRunner {
             try {
                 tradeCollectService.collect(source, collectionJob.sigunguCode(), collectionJob.dealYearMonth());
                 return tradeApplyService.apply(source, collectionJob.sigunguCode(), collectionJob.dealYearMonth())
-                        .saleCount();
+                        .tradeCount();
             } catch (MolitDailyLimitExceededException e) {
                 throw e; // 다시 해도 소용없다
             } catch (RuntimeException e) {
