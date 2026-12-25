@@ -32,6 +32,10 @@ export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props)
 
   return (
     <div className="card search">
+      <svg className="search-icon" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M12.2 12.2L16 16" />
+      </svg>
       <input
         type="search"
         placeholder="단지 이름이나 동 이름 검색"
