@@ -10,6 +10,9 @@ import { BottomSheet } from './BottomSheet'
 import { Segmented } from './Segmented'
 import { TradeChart } from './TradeChart'
 
+/** 주변 지하철역으로 보여 주는 걷는 시간의 상한(분). 이보다 가까운 역만 보여 준다 */
+const MAX_WALK_MINUTES = 10
+
 const count = (value: number | null, unit = '') => (value == null ? '-' : `${value.toLocaleString('ko-KR')}${unit}`)
 const average = (list: Sale[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
@@ -166,6 +169,8 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
     queryKey: ['nearby', buildingId],
     queryFn: () => fetchNearby(buildingId),
   })
+  /** 걸어서 MAX_WALK_MINUTES 분 미만인 역만 보여 준다. 아직 받지 못했으면 undefined */
+  const walkableStations = nearbyQuery.data?.subwayStations.filter((station) => walkMinutes(station.distanceMeters) < MAX_WALK_MINUTES)
   // 전세·월세는 그 탭을 처음 열 때 받는다
   const rentsQuery = useQuery({
     queryKey: ['rents', buildingId],
@@ -472,22 +477,22 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
             {/* 5. 부가 정보 / 6. 호재 (항목 미정) */}
             <h3>주변 정보</h3>
             <div className="history-title">
-              지하철역 <span>직선거리 1km 안 · 걷는 시간은 직선거리로 어림</span>
+              지하철역 <span>걸어서 {MAX_WALK_MINUTES}분 미만 · 걷는 시간은 직선거리로 어림</span>
             </div>
-            {nearbyQuery.data &&
-              (nearbyQuery.data.subwayStations.length > 0 ? (
+            {walkableStations &&
+              (walkableStations.length > 0 ? (
                 <table>
                   <tbody>
-                    {nearbyQuery.data.subwayStations.map((station) => (
+                    {walkableStations.map((station) => (
                       <tr key={`${station.name} ${station.lineName}`}>
-                        <td className="k">
-                          {station.name}
+                        <td className="subway-line-cell">
                           {station.lineName && (
                             <span className="subway-line" style={{ background: subwayLineColor(station.lineName) ?? undefined }}>
                               {station.lineName}
                             </span>
                           )}
                         </td>
+                        <td className="k">{station.name}</td>
                         <td className="v">
                           {count(station.distanceMeters, 'm')} · 약 {walkMinutes(station.distanceMeters)}분
                         </td>
@@ -496,7 +501,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                   </tbody>
                 </table>
               ) : (
-                <div className="empty-box">1km 안에 지하철역이 없습니다.</div>
+                <div className="empty-box">걸어서 {MAX_WALK_MINUTES}분 미만인 지하철역이 없습니다.</div>
               ))}
             {nearbyQuery.isError && <div className="empty-box">지하철역을 불러오지 못했습니다.</div>}
             <h3>호재 · 관련 정보</h3>
