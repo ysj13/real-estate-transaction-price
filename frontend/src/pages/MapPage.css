@@ -156,12 +156,8 @@
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
-/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다 */
-.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); transform-origin: 50% calc(100% + 7px); transition: transform .18s cubic-bezier(.2,.8,.2,1); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
-/* 마우스를 올리면 꼬리 끝을 중심으로 조금 커진다. 이어서 그 자리에서 거리뷰 카드가 펴진다. 손가락으로 누르는 기기는 누른 뒤에도 올린 상태가 남으므로 뺀다 */
-@media (hover: hover) {
-  .map-screen .mk:hover { transform: translate(-50%, calc(-100% - 7px)) scale(1.08); }
-}
+/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다. 마우스를 올려도 마커는 커지지 않는다 (그 자리에서 거리뷰 카드가 펴지는 움직임 하나만 둔다) */
+.map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
 .map-screen .mk b { display: block; font-size: 15px; font-weight: 800; }
