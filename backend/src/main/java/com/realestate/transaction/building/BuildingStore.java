@@ -63,7 +63,7 @@ class BuildingStore {
     void dropStaging() {
         jdbcTemplate.execute("""
                 drop table if exists stage_parcel_group, stage_unit, stage_member, stage_building, stage_title,
-                                     stage_detail, stage_road, stage_lot, stage_dong, stage_area_type, stage_closed_unit
+                                     stage_detail, stage_road, stage_lot, stage_road_address, stage_dong, stage_area_type, stage_closed_unit
                 """);
     }
 
@@ -107,6 +107,7 @@ class BuildingStore {
         stageBuildings();
         stageTitles();
         stageLots();
+        stageRoadAddressNames();
         stageLegalDongNames(sigunguCodes);
         return jdbcTemplate.queryForObject("select count(*) from stage_building", Integer.class);
     }
@@ -214,6 +215,18 @@ class BuildingStore {
         jdbcTemplate.execute("create index on stage_lot (pnu)");
     }
 
+    /** 필지마다 도로명주소 건물DB 의 시군구용 건물명 가운데 가장 흔한 값. 단지 전체의 이름이다. */
+    private void stageRoadAddressNames() {
+        jdbcTemplate.execute("""
+                create temp table stage_road_address on commit drop as
+                select pnu, mode() within group (order by sigungu_building_name) as name
+                from road_address_building
+                where pnu in (select pnu from stage_building) and sigungu_building_name is not null
+                group by pnu
+                """);
+        jdbcTemplate.execute("create index on stage_road_address (pnu)");
+    }
+
     /** 법정동 이름. 대지위치에서 시도·시군구와 지번을 뺀 부분 가운데 가장 흔한 값. */
     private void stageLegalDongNames(String[] sigunguCodes) {
         jdbcTemplate.update("""
@@ -234,6 +247,8 @@ class BuildingStore {
 
     /**
      * 건물 넣기. 있던 건물(주거 형태 + 대표 필지가 같은 줄)은 번호를 그대로 두고 값만 고친다.
+     * 이름은 총괄표제부, 표제부, 도로명주소 건물명 순으로 있는 것을 쓴다.
+     * 표제부 이름이 도로명주소 건물명으로 시작하고 더 길면(뒤에 동 이름 등이 붙은 것) 도로명주소 건물명을 쓴다. 빈칸은 견주지 않는다.
      * 세대당 5대를 넘는 주차대수는 동마다 단지 전체 값을 적은 대장이라 믿을 수 없어 비운다.
      *
      * @return 넣거나 고친 건물 수. 법정동 이름을 찾지 못한 건물은 빠진다
@@ -242,7 +257,12 @@ class BuildingStore {
         return jdbcTemplate.update("""
                 insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun, road_address,
                                       approved_date, household_count, dong_count, max_floor, parking_count, floor_area_ratio, building_coverage_ratio)
-                select b.housing_type, b.pnu, coalesce(l.name, d.name), substr(b.pnu, 1, 5), substr(b.pnu, 6, 5), g.name,
+                select b.housing_type, b.pnu,
+                       coalesce(l.name,
+                                case when length(replace(d.name, ' ', '')) > length(replace(a.name, ' ', ''))
+                                          and starts_with(replace(d.name, ' ', ''), replace(a.name, ' ', '')) then a.name else d.name end,
+                                a.name),
+                       substr(b.pnu, 1, 5), substr(b.pnu, 6, 5), g.name,
                        case substr(b.pnu, 11, 1) when '2' then '산' else '' end || substr(b.pnu, 12, 4)::int
                            || case when substr(b.pnu, 16, 4)::int > 0 then '-' || substr(b.pnu, 16, 4)::int else '' end,
                        r.road_address, d.approved_date, b.household_count, b.dong_count, d.max_floor,
@@ -254,6 +274,7 @@ class BuildingStore {
                 left join stage_detail d on d.housing_type = b.housing_type and d.root_pnu = b.root_pnu
                 left join stage_road r on r.housing_type = b.housing_type and r.pnu = b.pnu
                 left join stage_lot l on l.pnu = b.pnu
+                left join stage_road_address a on a.pnu = b.pnu
                 left join (
                     select m.housing_type, m.root_pnu, sum(s.parking_count)::int as parking_count
                     from stage_member m join stage_lot s on s.pnu = m.pnu

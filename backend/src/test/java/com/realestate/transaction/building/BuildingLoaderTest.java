@@ -164,6 +164,39 @@ class BuildingLoaderTest {
     }
 
     @Test
+    void 표제부_이름이_도로명주소_건물명으로_시작하고_더_길면_도로명주소_건물명을_쓰고_아니면_표제부_이름을_쓴다() {
+        // 3번지: 표제부 "시험빌라", 도로명주소 "시험 빌라" (빈칸만 다름) → 표제부 이름 그대로
+        roadAddress(P3, "시험 빌라");
+        // 5번지: 표제부 "오번지아파트 301동", 도로명주소 "오번지 아파트" 두 줄과 "경비실" 한 줄 → 가장 흔한 "오번지 아파트"
+        unit(P5, "301동", "02001", "59", 2, "79");
+        collectiveTitle("T-5-NAME", P5, "301동", "오번지아파트 301동", SIGUNGU_NAME + " 시험동 5번지", "2005-01-01", 5, null);
+        roadAddress(P5, "오번지 아파트");
+        roadAddress(P5, "오번지 아파트");
+        roadAddress(P5, "경비실");
+        // 1번지 오피스텔: 표제부 "시험오피스텔", 도로명주소 "다른이름" → 서로 다른 이름이면 표제부 이름
+        roadAddress(P1, "다른이름");
+
+        loader.run(directory, Set.of(SIGUNGU));
+
+        assertThat(building("ROW", P3)).containsEntry("name", "시험빌라");
+        assertThat(building("APT", P5)).containsEntry("name", "오번지 아파트");
+        assertThat(building("OFFI", P1)).containsEntry("name", "시험오피스텔");
+    }
+
+    @Test
+    void 대장에_이름이_없으면_도로명주소_건물명을_쓰고_총괄표제부_이름이_있으면_그_이름이_먼저다() {
+        roadAddress(P4, "사번지빌라");
+        roadAddress(P2, "시험아파트 2단지 도로명");
+        String recapName = recapTitleName(P2);
+
+        loader.run(directory, Set.of(SIGUNGU));
+
+        assertThat(building("ROW", P4)).containsEntry("name", "사번지빌라");
+        assertThat(recapName).isNotBlank();
+        assertThat(building("APT", P2)).containsEntry("name", recapName);
+    }
+
+    @Test
     void 같은_필지의_일반건축물_표제부는_아파트의_사용승인일과_최고_층수에_섞이지_않는다() {
         // 5번지의 아파트는 동 이름이 비어 있어서, 같은 필지에 남아 있는 동 이름이 빈 옛 일반건축물과 동 이름이 같다
         unit(P5, "", "02001", "84.9", 10, "110");
@@ -351,6 +384,19 @@ class BuildingLoaderTest {
                 insert into register_attached_parcel (register_key, sigungu_code, pnu, attached_pnu)
                 values (?, ?, ?, ?)
                 """, registerKey, SIGUNGU, pnu, attachedPnu);
+    }
+
+    /** 도로명주소 건물DB 의 한 줄. 시군구용 건물명만 적는다. */
+    private void roadAddress(String pnu, String sigunguBuildingName) {
+        jdbcTemplate.update("""
+                insert into road_address_building (building_management_number, sigungu_code, pnu, sigungu_building_name, is_apartment_house)
+                values (?, ?, ?, ?, true)
+                """, pnu + "000001", SIGUNGU, pnu, sigunguBuildingName);
+    }
+
+    /** 그 필지의 총괄표제부 이름. */
+    private String recapTitleName(String pnu) {
+        return jdbcTemplate.queryForObject("select max(building_name) from register_recap_title where pnu = ?", String.class, pnu);
     }
 
     /** 집합건축물의 표제부 한 줄 (동 하나). 법정동은 필지 번호에서 읽는다. */
