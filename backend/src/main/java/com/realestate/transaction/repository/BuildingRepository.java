@@ -74,7 +74,8 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * @param longitude  지도 중심의 경도. 모르면 null
      */
     @Query(nativeQuery = true, value = """
-            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName"
+            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+                   b.latitude as "latitude", b.longitude as "longitude"
             from building b
             left join collection_target t on t.sigungu_code = b.sigungu_code
             where b.housing_type in (:housingTypes) and b.latitude is not null
@@ -92,7 +93,51 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                                             @Param("latitude") Double latitude, @Param("longitude") Double longitude,
                                             @Param("limit") int limit);
 
-    /** searchBuildings 의 한 줄. regionName 은 수집 대상에 없는 시군구면 null. */
+    /**
+     * 그 지역들 안에 있는 그 주거 형태의 좌표와 이름이 있는 건물. 세대수가 많은 순이다.
+     *
+     * @param sigunguCodes 지역 코드들의 앞 5자리 (시군구 코드). 색인으로 추리는 데 쓴다
+     * @param regionCodes  지역 코드들. 시군구는 5자리, 법정동은 시군구 5자리 + 법정동 5자리
+     */
+    @Query(nativeQuery = true, value = """
+            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+                   b.latitude as "latitude", b.longitude as "longitude"
+            from building b
+            left join collection_target t on t.sigungu_code = b.sigungu_code
+            where b.housing_type in (:housingTypes) and b.latitude is not null and b.display_name is not null
+              and b.sigungu_code in (:sigunguCodes)
+              and (b.sigungu_code in (:regionCodes) or b.sigungu_code || b.legal_dong_code in (:regionCodes))
+            order by b.household_count desc nulls last, b.display_name, b.id
+            limit :limit
+            """)
+    List<BuildingSearchRow> findLargestInRegions(@Param("housingTypes") Set<String> housingTypes,
+                                                 @Param("sigunguCodes") Set<String> sigunguCodes,
+                                                 @Param("regionCodes") Set<String> regionCodes, @Param("limit") int limit);
+
+    /**
+     * 좌표가 사각형 범위 안에 있는 그 주거 형태의 이름이 있는 건물. 한 점(latitude, longitude)에서 가까운 순이다.
+     * 범위는 색인(위도, 경도)으로 추리는 데 쓴다. 거리 식은 searchBuildings 와 같다.
+     */
+    @Query(nativeQuery = true, value = """
+            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+                   b.latitude as "latitude", b.longitude as "longitude"
+            from building b
+            left join collection_target t on t.sigungu_code = b.sigungu_code
+            where b.housing_type in (:housingTypes) and b.display_name is not null
+              and b.latitude between :southLatitude and :northLatitude
+              and b.longitude between :westLongitude and :eastLongitude
+            order by power(cast(b.latitude as double precision) - :latitude, 2)
+                         + power((cast(b.longitude as double precision) - :longitude) * cos(radians(:latitude)), 2),
+                     b.id
+            limit :limit
+            """)
+    List<BuildingSearchRow> findNearest(@Param("housingTypes") Set<String> housingTypes,
+                                        @Param("latitude") double latitude, @Param("longitude") double longitude,
+                                        @Param("southLatitude") BigDecimal southLatitude, @Param("westLongitude") BigDecimal westLongitude,
+                                        @Param("northLatitude") BigDecimal northLatitude, @Param("eastLongitude") BigDecimal eastLongitude,
+                                        @Param("limit") int limit);
+
+    /** 검색 결과에 넣을 건물 한 줄. regionName 은 수집 대상에 없는 시군구면 null. */
     interface BuildingSearchRow {
         Long getId();
 
@@ -101,6 +146,10 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
         String getRegionName();
 
         String getLegalDongName();
+
+        BigDecimal getLatitude();
+
+        BigDecimal getLongitude();
     }
 
     /** findAreaTypes 의 한 줄. supplyArea 는 없으면 null. */

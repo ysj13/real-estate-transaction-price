@@ -131,8 +131,11 @@ export interface SearchResult {
     name: string
     regionName: string | null
     legalDongName: string
+    /** 결과에 든 까닭: 이름에 검색어가 있다(NAME), 찾은 지역 안에 있다(REGION), 이름이 맞는 첫 건물 가까이에 있다(NEARBY) */
+    match: BuildingMatch
   }[]
 }
+export type BuildingMatch = 'NAME' | 'REGION' | 'NEARBY'
 
 /** 건물 가까이의 지하철역 한 줄 (역 하나의 노선 하나). 이름과 노선명은 받은 그대로다. distanceMeters 는 건물에서의 직선거리(미터) */
 export interface NearbySubwayStation {

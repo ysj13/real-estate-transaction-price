@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { fetchSearch } from '../api/client'
 import type { MapCenter } from '../api/client'
 import { addRecent, clearRecents, loadRecents, recentKey, removeRecent } from '../recentSearches'
 import type { Recent } from '../recentSearches'
-import type { HousingType, SearchResult } from '../types'
+import type { BuildingMatch, HousingType, SearchResult } from '../types'
 
 interface Props {
   housingTypes: HousingType[]
@@ -16,13 +16,13 @@ interface Props {
 
 const nameOf = (r: Recent) => (r.kind === 'region' ? r.region.name : r.building.name)
 
-/** 결과 한 줄의 내용: 왼쪽에 이름(지역이면 꼬리표), 오른쪽에 어디에 있는지 */
-function RowText({ item }: { item: Recent }) {
+/** 결과 한 줄의 내용: 왼쪽에 이름, 오른쪽에 어디에 있는지. tagged 면 지역 이름 앞에 꼬리표를 단다 (묶음 제목이 없는 최근 검색에서 쓴다) */
+function RowText({ item, tagged = false }: { item: Recent; tagged?: boolean }) {
   if (item.kind === 'region')
     return (
       <>
         <span>
-          <i>지역</i>
+          {tagged && <i>지역</i>}
           {item.region.name}
         </span>
         <small>{item.region.parentName}</small>
@@ -67,7 +67,15 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
   const inputRef = useRef<HTMLInputElement>(null)
 
   const found = searchWord && word.trim() ? searchQuery.data : undefined
-  const hits: Recent[] = found ? [...found.regions.map((region) => ({ kind: 'region' as const, region })), ...found.buildings.map((building) => ({ kind: 'building' as const, building }))] : []
+  const buildingHits = (match: BuildingMatch): Recent[] => (found?.buildings ?? []).filter((building) => building.match === match).map((building) => ({ kind: 'building', building }))
+  const regionHits: Recent[] = (found?.regions ?? []).map((region) => ({ kind: 'region', region }))
+  /** 결과를 묶음으로 나눈다. 건물은 결과에 든 까닭마다 한 묶음이다. 빈 묶음은 그리지 않는다 */
+  const groups = [
+    { title: '지역', items: regionHits },
+    { title: '단지', items: buildingHits('NAME') },
+    { title: '지역 안의 단지', items: buildingHits('REGION') },
+    { title: '가까운 단지', items: buildingHits('NEARBY') },
+  ].filter((group) => group.items.length > 0)
   const showsRecents = focused && !word.trim() && recents.length > 0
 
   /** 고른 것을 최근 검색 맨 앞에 적고 그 지역이나 단지로 간다 */
@@ -113,7 +121,7 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
           {recents.map((item) => (
             <div className="recent" key={recentKey(item)}>
               <button onClick={() => pick(item)}>
-                <RowText item={item} />
+                <RowText item={item} tagged />
               </button>
               <button className="recent-remove" aria-label={`${nameOf(item)} 지우기`} onClick={() => setRecents(removeRecent(recents, item))}>
                 <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
@@ -124,16 +132,21 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
           ))}
         </div>
       )}
-      {showResults && hits.length > 0 && (
+      {showResults && groups.length > 0 && (
         <div className="results">
-          {hits.map((item) => (
-            <button key={recentKey(item)} onClick={() => pick(item)}>
-              <RowText item={item} />
-            </button>
+          {groups.map((group) => (
+            <Fragment key={group.title}>
+              <div className="results-head">{group.title}</div>
+              {group.items.map((item) => (
+                <button key={recentKey(item)} onClick={() => pick(item)}>
+                  <RowText item={item} />
+                </button>
+              ))}
+            </Fragment>
           ))}
         </div>
       )}
-      {showResults && found && !hits.length && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
+      {showResults && found && !groups.length && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
     </div>
   )
 }

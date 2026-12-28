@@ -3,11 +3,13 @@ package com.realestate.transaction.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import java.util.Set;
 
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.dto.SearchResponse;
+import com.realestate.transaction.dto.SearchResponse.Match;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,18 +39,18 @@ class SearchControllerTest {
     void 건물을_이름으로_찾고_검색어로_시작하는_이름이_먼저_온다() {
         SearchResponse response = searchController.search("은마", Set.of(HousingType.APT), null, null);
 
-        assertThat(response.buildings()).isNotEmpty().hasSizeLessThanOrEqualTo(10);
-        assertThat(response.buildings()).allSatisfy(building ->
+        assertThat(named(response)).isNotEmpty().hasSizeLessThanOrEqualTo(5);
+        assertThat(named(response)).allSatisfy(building ->
                 assertThat(building.name().replace(" ", "")).contains("은마"));
-        assertThat(response.buildings().getFirst().name()).startsWith("은마");
+        assertThat(named(response).getFirst().name()).startsWith("은마");
     }
 
     @Test
     void 띄어_쓴_검색어로도_붙여_쓴_이름을_찾는다() {
         SearchResponse response = searchController.search("헬리오 시티", Set.of(HousingType.APT), null, null);
 
-        assertThat(response.buildings()).isNotEmpty();
-        assertThat(response.buildings()).allSatisfy(building ->
+        assertThat(named(response)).isNotEmpty();
+        assertThat(named(response)).allSatisfy(building ->
                 assertThat(building.name().replace(" ", "")).contains("헬리오시티"));
     }
 
@@ -93,8 +95,8 @@ class SearchControllerTest {
         SearchResponse response = searchController.search("검색시험 sky", Set.of(HousingType.APT), null, null);
 
         // 검색어로 시작하는 이름이 먼저, 그 안에서는 세대수가 많은 건물이 먼저다
-        assertThat(response.buildings()).extracting(SearchResponse.Building::id).containsExactly(large, small, notPrefixed);
-        assertThat(response.buildings().getFirst()).satisfies(building -> {
+        assertThat(named(response)).extracting(SearchResponse.Building::id).containsExactly(large, small, notPrefixed);
+        assertThat(named(response).getFirst()).satisfies(building -> {
             assertThat(building.name()).isEqualTo("검색시험SKY타운");
             assertThat(building.regionName()).isEqualTo("테스트도 테스트구");
             assertThat(building.legalDongName()).isEqualTo("검색시험일동");
@@ -109,8 +111,8 @@ class SearchControllerTest {
 
         SearchResponse response = searchController.search("검색시험실거래", Set.of(HousingType.ROW), null, null);
 
-        assertThat(response.buildings()).extracting(SearchResponse.Building::id).containsExactly(unnamed);
-        assertThat(response.buildings().getFirst().name()).isEqualTo("검색시험실거래빌라");
+        assertThat(named(response)).extracting(SearchResponse.Building::id).containsExactly(unnamed);
+        assertThat(named(response).getFirst().name()).isEqualTo("검색시험실거래빌라");
     }
 
     @Test
@@ -139,7 +141,7 @@ class SearchControllerTest {
         insertBuilding("OFFI", "0000000000100030000", null, "검색시험일동", 50, true);
 
         SearchResponse officetels = searchController.search("검색시험", Set.of(HousingType.OFFI), null, null);
-        assertThat(officetels.buildings()).extracting(SearchResponse.Building::id).containsExactly(officetel);
+        assertThat(named(officetels)).extracting(SearchResponse.Building::id).containsExactly(officetel);
         assertThat(officetels.regions()).singleElement().satisfies(region -> {
             assertThat(region.unit()).isEqualTo(RegionUnit.DONG);
             assertThat(region.code()).isEqualTo("0000000001");
@@ -155,16 +157,17 @@ class SearchControllerTest {
     }
 
     @Test
-    void 건물은_두_글자부터_찾고_지역은_한_글자로도_찾는다() {
+    void 건물을_이름으로_찾는_것은_두_글자부터이고_지역은_한_글자로도_찾아_그_안의_건물을_잇는다() {
         jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
         long building = insertBuilding("OFFI", "0000000000100010000", "쀍쀍타워", "쀍동", 50, true);
 
         SearchResponse oneLetter = searchController.search("쀍", Set.of(HousingType.OFFI), null, null);
-        assertThat(oneLetter.buildings()).isEmpty();
+        assertThat(idsOf(oneLetter, Match.NAME)).isEmpty();
+        assertThat(idsOf(oneLetter, Match.REGION)).containsExactly(building);
         assertThat(oneLetter.regions()).extracting(SearchResponse.Region::name).containsExactly("쀍동");
 
         SearchResponse twoLetters = searchController.search("쀍쀍", Set.of(HousingType.OFFI), null, null);
-        assertThat(twoLetters.buildings()).extracting(SearchResponse.Building::id).containsExactly(building);
+        assertThat(named(twoLetters)).extracting(SearchResponse.Building::id).containsExactly(building);
     }
 
     @Test
@@ -172,8 +175,8 @@ class SearchControllerTest {
         // 이름의 조각은 {검색, 색다, 다라, 라가, 가나, 나다} 라서 "가나다라"의 조각 {가나, 나다, 다라} 를 모두 가졌지만 그 순서로 이어져 있지 않다
         insertBuilding("OFFI", "0000000000100010000", "검색다라 가나다", "검색시험일동", 50, true);
 
-        assertThat(searchController.search("가나다라", Set.of(HousingType.OFFI), null, null).buildings()).isEmpty();
-        assertThat(searchController.search("다라가나", Set.of(HousingType.OFFI), null, null).buildings()).hasSize(1);
+        assertThat(named(searchController.search("가나다라", Set.of(HousingType.OFFI), null, null))).isEmpty();
+        assertThat(named(searchController.search("다라가나", Set.of(HousingType.OFFI), null, null))).hasSize(1);
     }
 
     @Test
@@ -182,13 +185,13 @@ class SearchControllerTest {
         long underscore = insertBuilding("OFFI", "0000000000100020000", "검색시험_A타워", "검색시험일동", 50, true);
         insertBuilding("OFFI", "0000000000100030000", "검색시험보통타워", "검색시험일동", 50, true);
 
-        assertThat(searchController.search("0%", Set.of(HousingType.OFFI), null, null).buildings())
+        assertThat(named(searchController.search("0%", Set.of(HousingType.OFFI), null, null)))
                 .extracting(SearchResponse.Building::id).containsExactly(percent);
-        assertThat(searchController.search("_a", Set.of(HousingType.OFFI), null, null).buildings())
+        assertThat(named(searchController.search("_a", Set.of(HousingType.OFFI), null, null)))
                 .extracting(SearchResponse.Building::id).containsExactly(underscore);
-        assertThat(searchController.search("%%", Set.of(HousingType.OFFI), null, null).buildings()).isEmpty();
-        assertThat(searchController.search("__", Set.of(HousingType.OFFI), null, null).buildings()).isEmpty();
-        assertThat(searchController.search("\\\\", Set.of(HousingType.OFFI), null, null).buildings()).isEmpty();
+        assertThat(named(searchController.search("%%", Set.of(HousingType.OFFI), null, null))).isEmpty();
+        assertThat(named(searchController.search("__", Set.of(HousingType.OFFI), null, null))).isEmpty();
+        assertThat(named(searchController.search("\\\\", Set.of(HousingType.OFFI), null, null))).isEmpty();
     }
 
     @Test
@@ -199,15 +202,15 @@ class SearchControllerTest {
         long nearNotPrefixed = insertBuilding("OFFI", "0000000000100030000", "새검색시험타워", "검색시험이동", 10, "37.90", "125.90");
 
         SearchResponse withoutCenter = searchController.search("검색시험", Set.of(HousingType.OFFI), null, null);
-        assertThat(withoutCenter.buildings()).extracting(SearchResponse.Building::id).containsExactly(farLarge, nearSmall, nearNotPrefixed);
+        assertThat(named(withoutCenter)).extracting(SearchResponse.Building::id).containsExactly(farLarge, nearSmall, nearNotPrefixed);
         assertThat(withoutCenter.regions()).extracting(SearchResponse.Region::name).containsExactly("검색시험이동", "검색시험일동");
 
         SearchResponse nearSecond = searchController.search("검색시험", Set.of(HousingType.OFFI), 37.9, 125.9);
-        assertThat(nearSecond.buildings()).extracting(SearchResponse.Building::id).containsExactly(nearSmall, farLarge, nearNotPrefixed);
+        assertThat(named(nearSecond)).extracting(SearchResponse.Building::id).containsExactly(nearSmall, farLarge, nearNotPrefixed);
         assertThat(nearSecond.regions()).extracting(SearchResponse.Region::name).containsExactly("검색시험이동", "검색시험일동");
 
         SearchResponse nearFirst = searchController.search("검색시험", Set.of(HousingType.OFFI), 37.05, 125.05);
-        assertThat(nearFirst.buildings()).extracting(SearchResponse.Building::id).containsExactly(farLarge, nearSmall, nearNotPrefixed);
+        assertThat(named(nearFirst)).extracting(SearchResponse.Building::id).containsExactly(farLarge, nearSmall, nearNotPrefixed);
         assertThat(nearFirst.regions()).extracting(SearchResponse.Region::name).containsExactly("검색시험일동", "검색시험이동");
     }
 
@@ -219,6 +222,80 @@ class SearchControllerTest {
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), Double.NaN, 127.0))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void 찾은_지역_안의_건물을_세대수가_많은_순으로_잇고_이름으로_이미_든_건물은_다시_넣지_않는다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        long namedBuilding = insertBuilding("OFFI", "0000000000100010000", "검색시험일동타워", "검색시험일동", 9000, true);
+        long large = insertBuilding("OFFI", "0000000000100020000", "가나빌", "검색시험일동", 900, true);
+        long small = insertBuilding("OFFI", "0000000000100030000", "다라빌", "검색시험일동", 100, true);
+        long otherDong = insertBuilding("OFFI", "0000000000100040000", "마바빌", "검색시험이동", 5000, true);
+        insertBuilding("OFFI", "0000000000100050000", null, "검색시험일동", 7000, true);
+
+        SearchResponse dong = searchController.search("검색시험일동", Set.of(HousingType.OFFI), null, null);
+        assertThat(idsOf(dong, Match.NAME)).containsExactly(namedBuilding);
+        assertThat(idsOf(dong, Match.REGION)).containsExactly(large, small);
+        // 가까이의 건물에도 앞에서 든 건물은 다시 넣지 않아서, 같은 자리에 있는 다른 법정동의 건물만 남는다
+        assertThat(idsOf(dong, Match.NEARBY)).containsExactly(otherDong);
+
+        // 시군구를 찾으면 그 시군구의 모든 법정동에서 고른다
+        SearchResponse sigungu = searchController.search("테스트구", Set.of(HousingType.OFFI), null, null);
+        assertThat(idsOf(sigungu, Match.NAME)).isEmpty();
+        assertThat(idsOf(sigungu, Match.REGION)).containsExactly(namedBuilding, otherDong, large, small);
+    }
+
+    @Test
+    void 이름이_맞는_첫_건물_가까이의_건물을_가까운_순으로_잇는다() {
+        long first = insertBuilding("OFFI", "0000000000100010000", "쀍쀍타워", "검색시험일동", 50, "37.05", "125.05");
+        long second = insertBuilding("OFFI", "0000000000100020000", "쀍쀍타워이차", "검색시험일동", 10, "37.90", "125.90");
+        long near = insertBuilding("OFFI", "0000000000100030000", "가나빌", "검색시험일동", 10, "37.051", "125.05");
+        long lessNear = insertBuilding("OFFI", "0000000000100040000", "다라빌", "검색시험이동", 9000, "37.06", "125.06");
+        insertBuilding("OFFI", "0000000000100050000", "마바빌", "검색시험이동", 9000, "37.08", "125.05");
+        insertBuilding("OFFI", "0000000000100080000", "자차빌", "검색시험이동", 9000, "37.05", "125.08");
+        insertBuilding("APT", "0000000000100060000", "사아빌", "검색시험일동", 9000, "37.05", "125.05");
+        insertBuilding("OFFI", "0000000000100070000", null, "검색시험일동", 9000, "37.05", "125.05");
+
+        SearchResponse response = searchController.search("쀍쀍타워", Set.of(HousingType.OFFI), null, null);
+
+        assertThat(idsOf(response, Match.NAME)).containsExactly(first, second);
+        assertThat(idsOf(response, Match.REGION)).isEmpty();
+        // 범위(위아래·좌우 0.02도) 밖의 건물, 다른 주거 형태, 이름이 없는 건물은 오지 않는다
+        assertThat(idsOf(response, Match.NEARBY)).containsExactly(near, lessNear);
+        assertThat(response.buildings()).extracting(SearchResponse.Building::id).containsExactly(first, second, near, lessNear);
+    }
+
+    @Test
+    void 건물은_까닭마다_5개까지_온다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        for (int number = 1; number <= 7; number++) {
+            insertBuilding("OFFI", "000000000010001000" + number, "쀍쀍타워" + number, "검색시험이동", number, true);
+            insertBuilding("OFFI", "000000000010002000" + number, "가나빌" + number, "검색시험이동", number, true);
+        }
+
+        SearchResponse response = searchController.search("쀍쀍타워", Set.of(HousingType.OFFI), null, null);
+        assertThat(idsOf(response, Match.NAME)).hasSize(5);
+        assertThat(idsOf(response, Match.NEARBY)).hasSize(5);
+        assertThat(response.buildings()).extracting(SearchResponse.Building::id).doesNotHaveDuplicates();
+
+        // 그 지역에서 세대수가 가장 많은 다섯 건물이 이름으로 이미 들었어도 지역 안의 건물은 그다음 다섯으로 채운다
+        for (int number = 1; number <= 5; number++) {
+            insertBuilding("OFFI", "000000000010003000" + number, "검색시험이동타워" + number, "검색시험이동", 9000 + number, true);
+        }
+        SearchResponse region = searchController.search("검색시험이동", Set.of(HousingType.OFFI), null, null);
+        assertThat(idsOf(region, Match.NAME)).hasSize(5);
+        assertThat(idsOf(region, Match.REGION)).hasSize(5);
+        assertThat(region.buildings()).extracting(SearchResponse.Building::id).doesNotHaveDuplicates();
+    }
+
+    /** 이름이 맞아서 든 건물만 추린다. */
+    private static List<SearchResponse.Building> named(SearchResponse response) {
+        return response.buildings().stream().filter(building -> building.match() == Match.NAME).toList();
+    }
+
+    /** 그 까닭으로 든 건물의 번호를 온 순서대로 돌려준다. */
+    private static List<Long> idsOf(SearchResponse response, Match match) {
+        return response.buildings().stream().filter(building -> building.match() == match).map(SearchResponse.Building::id).toList();
     }
 
     /**
