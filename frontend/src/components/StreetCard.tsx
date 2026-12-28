@@ -27,6 +27,20 @@ export interface StreetCardTarget {
   el: HTMLElement
 }
 
+/** 카드 두 장이 저마다 띄우는 건물 번호. 띄우는 것이 없는 카드는 null */
+export type CardBuildings = [number | null, number | null]
+
+/**
+ * 띄울 건물들(둘까지)을 카드 두 장에 나눈다. 어느 카드가 이미 띄우던 건물은 그 카드에 두고, 새로 띄울 건물은 빈 카드에 둔다.
+ * 그래서 띄우는 까닭이 바뀌어도(마우스를 올린 건물을 골랐을 때) 같은 카드가 이어서 띄운다
+ */
+export function keepCards(before: CardBuildings, targets: (StreetCardTarget | null)[]): CardBuildings {
+  const ids = targets.flatMap((target) => (target ? [target.marker.id] : []))
+  const after: CardBuildings = [before[0] != null && ids.includes(before[0]) ? before[0] : null, before[1] != null && ids.includes(before[1]) ? before[1] : null]
+  ids.filter((id) => !after.includes(id)).forEach((id) => (after[after[0] == null ? 0 : 1] = id))
+  return after
+}
+
 /** 카드가 마커의 어느 쪽에 붙었는지: 아래로 폈는지, 카드 왼쪽 끝이 마커 가운데에서 얼마나 떨어졌는지(px) */
 interface Side {
   below: boolean

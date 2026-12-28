@@ -8,8 +8,8 @@ import { BuildingPanel } from '../components/BuildingPanel'
 import { MapControls } from '../components/MapControls'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
-import { StreetCard } from '../components/StreetCard'
-import type { StreetCardTarget } from '../components/StreetCard'
+import { keepCards, StreetCard } from '../components/StreetCard'
+import type { CardBuildings, StreetCardTarget } from '../components/StreetCard'
 import { buildingLabel, wonShort } from '../format'
 import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { bundleByDistance, DEFAULT_HOUSING, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
@@ -478,14 +478,19 @@ export function MapPage() {
   // 묶음 목록이 떠 있는 동안에는 목록의 줄에 올렸을 때만 띄운다. 그러지 않으면 카드가 목록을 덮는다
   const selectedCard: StreetCardTarget | null = openBundle == null && selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null
   const hoveredCard: StreetCardTarget | null = openBundle != null ? (hovered?.el.closest('.bundle-pop') ? hovered : null) : hovered?.marker.id === selectedCard?.marker.id ? null : hovered
+  // 카드가 띄우던 건물은 그 카드에 그대로 둔다. 마우스를 올려 뜬 카드의 건물을 누르면 그 카드가 고른 단지의 카드로 이어져서, 다시 펴지거나 사진을 다시 받지 않는다
+  const [cardBuildings, setCardBuildings] = useState<CardBuildings>([null, null])
+  const nextCardBuildings = keepCards(cardBuildings, [selectedCard, hoveredCard])
+  if (nextCardBuildings[0] !== cardBuildings[0] || nextCardBuildings[1] !== cardBuildings[1]) setCardBuildings(nextCardBuildings)
+  const cardOf = (buildingId: number | null) => [selectedCard, hoveredCard].find((card) => card != null && card.marker.id === buildingId) ?? null
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
       {!mobile && (
         <>
-          <StreetCard target={selectedCard} />
-          <StreetCard target={hoveredCard} />
+          <StreetCard target={cardOf(nextCardBuildings[0])} />
+          <StreetCard target={cardOf(nextCardBuildings[1])} />
         </>
       )}
       <MapControls getMap={() => mapRef.current} />
