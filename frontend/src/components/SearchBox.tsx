@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchSearch } from '../api/client'
 import type { MapCenter } from '../api/client'
 import { addRecent, clearRecents, loadRecents, recentKey, removeRecent } from '../recentSearches'
 import type { Recent } from '../recentSearches'
-import type { BuildingMatch, HousingType, SearchResult } from '../types'
+import type { HousingType, SearchResult } from '../types'
 
 interface Props {
   housingTypes: HousingType[]
@@ -16,14 +16,30 @@ interface Props {
 
 const nameOf = (r: Recent) => (r.kind === 'region' ? r.region.name : r.building.name)
 
-/** 결과 한 줄의 내용: 왼쪽에 이름, 오른쪽에 어디에 있는지. tagged 면 지역 이름 앞에 꼬리표를 단다 (묶음 제목이 없는 최근 검색에서 쓴다) */
-function RowText({ item, tagged = false }: { item: Recent; tagged?: boolean }) {
+/** 한 번에 보여 주는 단지 수. "더 보기"를 누를 때마다 이만큼 더 보여 준다 */
+const BUILDINGS_PER_PAGE = 5
+
+/** 이름에서 검색어와 같은 부분을 굵게 적는다. 대소문자는 가리지 않는다. 그대로 들어 있지 않으면(띄어쓰기가 다르면) 이름만 적는다 */
+function Name({ name, word }: { name: string; word: string }) {
+  const start = word ? name.toLowerCase().indexOf(word.toLowerCase()) : -1
+  if (start < 0) return <>{name}</>
+  return (
+    <>
+      {name.slice(0, start)}
+      <b>{name.slice(start, start + word.length)}</b>
+      {name.slice(start + word.length)}
+    </>
+  )
+}
+
+/** 결과 한 줄의 내용: 윗줄에 이름, 아랫줄에 어디에 있는지. tagged 면 지역 이름 앞에 꼬리표를 단다 (묶음 제목이 없는 최근 검색에서 쓴다) */
+function RowText({ item, word = '', tagged = false }: { item: Recent; word?: string; tagged?: boolean }) {
   if (item.kind === 'region')
     return (
       <>
         <span>
           {tagged && <i>지역</i>}
-          {item.region.name}
+          <Name name={item.region.name} word={word} />
         </span>
         <small>{item.region.parentName}</small>
       </>
@@ -31,9 +47,11 @@ function RowText({ item, tagged = false }: { item: Recent; tagged?: boolean }) {
   const b = item.building
   return (
     <>
-      <span>{b.name}</span>
+      <span>
+        <Name name={b.name} word={word} />
+      </span>
       <small>
-        {b.regionName ? `${b.regionName.split(' ').slice(1).join(' ')} ` : ''}
+        {b.regionName ? `${b.regionName} ` : ''}
         {b.legalDongName}
       </small>
     </>
@@ -61,20 +79,21 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
     staleTime: 60_000,
   })
   const [showResults, setShowResults] = useState(false)
+  /** 지금 보여 주는 단지 수. 검색어를 고치면 처음으로 돌아간다 */
+  const [shownBuildings, setShownBuildings] = useState(BUILDINGS_PER_PAGE)
   /** 검색창에 들어와 있는가. 들어와 있고 친 글자가 없으면 최근 검색을 보여 준다 */
   const [focused, setFocused] = useState(false)
   const [recents, setRecents] = useState(loadRecents)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const found = searchWord && word.trim() ? searchQuery.data : undefined
-  const buildingHits = (match: BuildingMatch): Recent[] => (found?.buildings ?? []).filter((building) => building.match === match).map((building) => ({ kind: 'building', building }))
   const regionHits: Recent[] = (found?.regions ?? []).map((region) => ({ kind: 'region', region }))
-  /** 결과를 묶음으로 나눈다. 건물은 결과에 든 까닭마다 한 묶음이다. 빈 묶음은 그리지 않는다 */
+  // 단지는 받은 순서(이름이 맞는 것, 찾은 지역 안의 것, 가까운 것)대로 한 구역에 적는다
+  const buildingHits: Recent[] = (found?.buildings ?? []).map((building) => ({ kind: 'building', building }))
+  /** 결과의 구역. 빈 구역은 그리지 않는다. 단지는 shownBuildings 개까지만 보여 준다 */
   const groups = [
-    { title: '지역', items: regionHits },
-    { title: '단지', items: buildingHits('NAME') },
-    { title: '지역 안의 단지', items: buildingHits('REGION') },
-    { title: '가까운 단지', items: buildingHits('NEARBY') },
+    { title: '지역', items: regionHits, hidden: 0 },
+    { title: '단지', items: buildingHits.slice(0, shownBuildings), hidden: Math.max(0, buildingHits.length - shownBuildings) },
   ].filter((group) => group.items.length > 0)
   const showsRecents = focused && !word.trim() && recents.length > 0
 
@@ -109,6 +128,7 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
         onChange={(e) => {
           setWord(e.target.value)
           setShowResults(true)
+          setShownBuildings(BUILDINGS_PER_PAGE)
         }}
       />
       {showsRecents && (
@@ -133,16 +153,22 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
         </div>
       )}
       {showResults && groups.length > 0 && (
-        <div className="results">
+        // 목록을 눌러도 검색창에서 나간 것으로 치지 않는다 ("더 보기"를 눌러도 입력하던 자리가 남는다)
+        <div className="results" onMouseDown={(e) => e.preventDefault()}>
           {groups.map((group) => (
-            <Fragment key={group.title}>
+            <div className="results-group" key={group.title}>
               <div className="results-head">{group.title}</div>
               {group.items.map((item) => (
                 <button key={recentKey(item)} onClick={() => pick(item)}>
-                  <RowText item={item} />
+                  <RowText item={item} word={searchWord} />
                 </button>
               ))}
-            </Fragment>
+              {group.hidden > 0 && (
+                <button className="results-more" onClick={() => setShownBuildings(shownBuildings + BUILDINGS_PER_PAGE)}>
+                  더 보기
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}

@@ -29,10 +29,14 @@
 .map-screen .search-icon { position: absolute; left: 14px; top: 13px; color: var(--sub); pointer-events: none; }
 .map-screen .search input { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 0; border-radius: 16px; font-size: 15px; outline: none; background: transparent; }
 .map-screen .results { border-top: 1px solid var(--border); padding: 4px 0; max-height: 60vh; overflow-y: auto; }
-.map-screen .results button { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
+.map-screen .results button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
 .map-screen .results button:hover { background: var(--bg); }
-.map-screen .results span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-screen .results small { color: var(--sub); flex: none; }
+.map-screen .results span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .results span b { font-weight: 800; }
+.map-screen .results small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: 12px; }
+/* 검색 결과의 구역(지역, 단지) 사이는 굵은 띠로 가른다 */
+.map-screen .results-group + .results-group { border-top: 8px solid var(--bg); margin-top: 4px; }
+.map-screen .results .results-more { align-items: center; color: var(--sub); font-size: 13px; }
 .map-screen .results i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--sub); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; margin-right: 6px; }
 /* 묶음 제목 줄(검색 결과의 묶음, 최근 검색)과, 최근 검색의 줄마다 오른쪽 끝에 지우기 단추 */
 .map-screen .results-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 4px; font-size: 12px; font-weight: 600; color: var(--sub); }
@@ -40,7 +44,7 @@
 .map-screen .results .results-head button:hover { background: none; text-decoration: underline; }
 .map-screen .recent { display: flex; align-items: center; }
 .map-screen .recent:hover { background: var(--bg); }
-.map-screen .results .recent button { min-width: 0; }
+.map-screen .results .recent button { min-width: 0; flex: 1; }
 .map-screen .results .recent button:hover { background: none; }
 .map-screen .results .recent-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #9aa1ab; }
 .map-screen .results.empty { padding: 14px; color: var(--sub); font-size: 14px; }
