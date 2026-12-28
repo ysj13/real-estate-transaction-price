@@ -24,14 +24,28 @@ public class SearchController {
 
     /**
      * housingTypes(쉼표로 이어 여러 개) 의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. 지역은 5개, 건물은 10개까지 돌려준다.
-     * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 없는 주거 형태면 400.
+     * 지도 중심(centerLat, centerLng)을 같이 주면 이름이 검색어로 시작하는 것 안에서 가까운 것을 먼저 돌려준다 (정렬 규칙은 SearchService).
+     * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 없는 주거 형태거나 중심 좌표가 하나만 있거나 범위를 벗어나면 400.
      */
     @GetMapping
     public SearchResponse search(@RequestParam("q") String query,
-                                 @RequestParam(defaultValue = "APT") Set<HousingType> housingTypes) {
+                                 @RequestParam(defaultValue = "APT") Set<HousingType> housingTypes,
+                                 @RequestParam(required = false) Double centerLat,
+                                 @RequestParam(required = false) Double centerLng) {
         if (query.length() > MAX_QUERY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어가 너무 깁니다");
         }
-        return searchService.search(query, housingTypes);
+        return searchService.search(query, housingTypes, center(centerLat, centerLng));
+    }
+
+    /** 지도 중심. 둘 다 없으면 null. */
+    private static SearchService.Center center(Double latitude, Double longitude) {
+        if (latitude == null && longitude == null) {
+            return null;
+        }
+        if (latitude == null || longitude == null || !(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "지도 중심 좌표가 올바르지 않습니다");
+        }
+        return new SearchService.Center(latitude, longitude);
     }
 }

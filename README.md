@@ -84,13 +84,13 @@ docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app 
 | API | 내용 |
 |---|---|
 | `GET /api/map/markers` | 화면 범위 안의 건물 마커와 전용면적별 거래 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 가격은 `dealKind` 의 거래로 냅니다 (`SALE` 매매, `JEONSE` 전세, 기본 `SALE`) |
-| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 가격은 `dealKind` 의 거래로 냅니다. 계산이 무거워 결과를 10분 동안 메모리에 담아 두므로, 자료가 바뀌면 늦어도 10분 뒤에 반영됩니다 |
+| `GET /api/map/region-summaries` | 넓은 배율에서 보여 주는 시도·시군구·법정동 요약. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 가격은 `dealKind` 의 거래로 냅니다. 계산이 무거워 결과를 10분 동안 메모리에 담아 두므로, 가격은 자료가 바뀌고 늦어도 10분 뒤에, 지역 목록과 좌표는 늦어도 20분 뒤에 반영됩니다 (지역별 건물 집계도 따로 10분 담아 두고 같이 쓰기 때문입니다) |
 | `GET /api/map/buildings/{id}/boundary` | 건물 경계 |
 | `GET /api/buildings/{id}` | 건물 기본정보 (최고 층수 `maxFloor`, 세대수·동수·주차대수·사용승인일, 평형) |
 | `GET /api/buildings/{id}/sales` | 건물의 매매 실거래 전부 (계약일 최신순). 거래마다 실거래에 적힌 단지명 `complexName` 이 있습니다 |
 | `GET /api/buildings/{id}/rents` | 건물의 전세·월세 실거래 전부 (계약일 최신순). 월세 `monthlyRent` 가 0 이면 전세이고, 계약 종류 `contractType`(신규·갱신)과 갱신요구권 사용 여부 `usedRenewalRight` 가 있습니다 |
 | `GET /api/buildings/{id}/nearby` | 건물 주변 정보. 지금은 직선거리 1km 안의 지하철역(`subwayStations`: 역 이름, 노선명, 직선거리 미터)을 가까운 순으로 줍니다. 환승역은 노선마다 한 줄입니다. 걷는 길의 거리가 아닙니다. |
-| `GET /api/search` | 건물·지역 이름 검색. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`) |
+| `GET /api/search` | 건물·지역 이름 검색. `housingTypes` 의 건물만 (쉼표로 여러 개, 기본 `APT`). 지역은 5개, 건물은 10개까지 돌려주고, 건물은 검색어가 두 글자 이상일 때만 찾습니다 (한 글자면 지역만). 이름이 검색어로 시작하는 것이 먼저 오고, 지도 중심(`centerLat`, `centerLng`, 둘 다 주거나 둘 다 생략)을 주면 그 안에서 가까운 것이 먼저, 안 주면 큰 것(건물은 세대수, 지역은 건물 수)이 먼저 옵니다. 지역은 시군구가 법정동보다 먼저입니다. 지역 목록은 10분 동안 메모리에 담아 둔 집계에서 찾습니다. 검색어가 50자를 넘거나 중심 좌표가 올바르지 않으면 400 |
 
 건물 이름(`name`)은 마커·기본정보·검색 모두 대장 건물명이고, 대장에 건물명이 없으면 실거래 단지명입니다.
 

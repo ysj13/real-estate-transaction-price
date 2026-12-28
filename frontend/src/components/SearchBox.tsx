@@ -1,12 +1,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { fetchSearch } from '../api/client'
+import type { MapCenter } from '../api/client'
 import { addRecent, clearRecents, loadRecents, recentKey, removeRecent } from '../recentSearches'
 import type { Recent } from '../recentSearches'
 import type { HousingType, SearchResult } from '../types'
 
 interface Props {
   housingTypes: HousingType[]
+  /** 지금 지도의 중심. 가까운 결과를 먼저 받으려고 검색할 때 읽는다. 지도가 아직 없으면 null */
+  getCenter: () => MapCenter | null
   onPickRegion: (region: SearchResult['regions'][number]) => void
   onPickBuilding: (id: number) => void
 }
@@ -41,7 +44,7 @@ function RowText({ item }: { item: Recent }) {
  * 지도 위의 검색창. 단지 이름이나 지역 이름으로 찾고, 고른 지역이나 단지를 알려 준다.
  * 아무것도 치지 않고 검색창을 누르면 앞서 고른 것들(최근 검색)을 보여 준다
  */
-export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props) {
+export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuilding }: Props) {
   const [word, setWord] = useState('')
   /** 입력이 잠깐 멈췄을 때의 검색어. 글자마다 조회하지 않으려고 따로 둔다 */
   const [searchWord, setSearchWord] = useState('')
@@ -51,7 +54,8 @@ export function SearchBox({ housingTypes, onPickRegion, onPickBuilding }: Props)
   }, [word])
   const searchQuery = useQuery({
     queryKey: ['search', searchWord, housingTypes],
-    queryFn: ({ signal }) => fetchSearch(searchWord, housingTypes, signal),
+    // 중심은 조회 키에 넣지 않는다. 지도를 옮길 때마다 다시 찾지 않고, 찾는 순간의 중심만 쓴다
+    queryFn: ({ signal }) => fetchSearch(searchWord, housingTypes, getCenter(), signal),
     enabled: searchWord.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

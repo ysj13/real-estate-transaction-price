@@ -52,7 +52,16 @@ export function fetchBuildingBoundary(id: number): Promise<BuildingBoundary> {
   return get(`/map/buildings/${id}/boundary`)
 }
 
-/** 그 주거 형태들의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. */
-export function fetchSearch(word: string, housingTypes: HousingType[], signal?: AbortSignal): Promise<SearchResult> {
-  return get(`/search?${new URLSearchParams({ q: word, housingTypes: housingTypes.join(',') })}`, signal)
+/** 그 주거 형태들의 건물과 그 건물이 있는 지역(시군구, 법정동)을 이름으로 찾는다. 지도 중심(center)을 주면 가까운 것이 먼저 온다. */
+export function fetchSearch(word: string, housingTypes: HousingType[], center: MapCenter | null, signal?: AbortSignal): Promise<SearchResult> {
+  const params = new URLSearchParams({ q: word, housingTypes: housingTypes.join(',') })
+  if (center) {
+    // 소수 셋째 자리(약 100m)까지만 보낸다. 가까운 순서를 정하는 데는 그 정도면 된다
+    params.set('centerLat', center.latitude.toFixed(3))
+    params.set('centerLng', center.longitude.toFixed(3))
+  }
+  return get(`/search?${params}`, signal)
 }
+
+/** 지도 중심 좌표 (WGS84). */
+export type MapCenter = { latitude: number; longitude: number }

@@ -460,6 +460,12 @@ export function MapPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openBundle, mobile])
 
+  /** 지금 지도의 중심. 지도가 아직 없으면 null */
+  const mapCenter = () => {
+    const center = mapRef.current?.getCenter()
+    return center ? { latitude: center.lat(), longitude: center.lng() } : null
+  }
+
   /** 지역을 고르면 그 지역이 화면에 차는 배율로 옮긴다 */
   const goRegion = (region: SearchResult['regions'][number]) => {
     const map = mapRef.current
@@ -484,7 +490,7 @@ export function MapPage() {
       )}
       <MapControls getMap={() => mapRef.current} />
       <div className="top">
-        <SearchBox housingTypes={housingTypes} onPickRegion={goRegion} onPickBuilding={select} />
+        <SearchBox housingTypes={housingTypes} getCenter={mapCenter} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
           housingTypes={housingTypes}
           onHousingTypesChange={(next) => {
