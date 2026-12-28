@@ -11,10 +11,10 @@ on:
 permissions:
   contents: read
 
-# 같은 가지에 새로 올리면 돌던 것을 멈춘다
+# 같은 가지에 새로 올리면 돌던 것을 멈춘다. main 은 멈추지 않고 차례로 돈다 (이미지 두 개를 올리는 도중에 끊기지 않게 한다)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
