@@ -50,7 +50,7 @@ docker compose --profile app --profile monitoring up -d --build
 - 로그는 이 구성으로 띄운 컨테이너의 것만 모읍니다. 지표는 15일, 로그는 14일 보관합니다.
 - 내릴 때는 `docker compose --profile app --profile monitoring stop web backend prometheus loki alloy docker-socket-proxy grafana`.
 
-서버에서는 `docker-compose.server.yml` 을 덮어써서 띄웁니다. 80·443 을 밖으로 열고 https 설정(`deploy/nginx/server.conf`)을 쓰며, 컴퓨터가 다시 켜지면 저절로 뜹니다. 인증서는 `deploy/nginx/certificates/` 에 `origin.pem`, `origin.key` 로 두고, `.env` 에 `SITE_DOMAIN` 과 `GRAFANA_ADMIN_PASSWORD` 가 없으면 뜨지 않습니다. 백엔드와 화면은 서버에서 만들지 않고 깃허브가 올린 이미지를 받아 씁니다.
+서버에서는 `docker-compose.server.yml` 을 덮어써서 띄웁니다. 80·443 을 밖으로 열고 https 설정(`deploy/nginx/server.conf`)을 쓰며, 컴퓨터가 다시 켜지면 저절로 뜹니다. Cloudflare 를 거쳐 온 요청은 Cloudflare 서버 주소 범위(`deploy/nginx/cloudflare.conf`)에서 왔을 때만 `CF-Connecting-IP` 헤더의 주소를 사용자 주소로 읽어, 호출 제한과 접속 기록이 사용자별입니다. 인증서는 `deploy/nginx/certificates/` 에 `origin.pem`, `origin.key` 로 두고, `.env` 에 `SITE_DOMAIN` 과 `GRAFANA_ADMIN_PASSWORD` 가 없으면 뜨지 않습니다. 백엔드와 화면은 서버에서 만들지 않고 깃허브가 올린 이미지를 받아 씁니다.
 
 ```
 sh deploy/update.sh
