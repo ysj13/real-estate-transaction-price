@@ -42,8 +42,8 @@ public class SearchService {
     static final int MAX_REGIONS = 5;
     /** 건물은 한 번에 이만큼씩 돌려준다 */
     public static final int BUILDINGS_PER_PAGE = 5;
-    /** 건너뛸 수 있는 건물 수의 상한. 건너뛴 만큼도 읽어야 해서 끝없이 받지 않는다 */
-    public static final int MAX_BUILDING_OFFSET = 100;
+    /** 건너뛸 수 있는 건물 수의 상한. 한 검색어에서 30개까지 받는다. 건너뛴 만큼도 읽어야 해서 끝없이 받지 않는다 */
+    public static final int MAX_BUILDING_OFFSET = 25;
     /** 건물을 찾기 시작하는 검색어 길이. 이름 색인이 두 글자 조각이라 그보다 짧으면 색인이 걸러 주지 못한다 */
     static final int MIN_BUILDING_WORD_LENGTH = 2;
     /** 가까이로 보는 범위: 첫 건물에서 위아래·좌우로 이만큼(도, 위도로 약 2km)의 사각형 안에서 찾는다. 색인으로 추리려고 범위를 둔다 */

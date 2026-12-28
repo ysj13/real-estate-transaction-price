@@ -301,13 +301,13 @@ class SearchControllerTest {
     }
 
     @Test
-    void 건너뛸_건물_수가_0보다_작거나_100보다_크면_400이고_100에서는_더_받을_것이_없다고_한다() {
+    void 건너뛸_건물_수가_0보다_작거나_25보다_크면_400이고_25에서는_더_받을_것이_없다고_한다() {
         assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), null, null, -1))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), null, null, 101))
+        assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), null, null, 26))
                 .isInstanceOf(ResponseStatusException.class);
-        assertThat(searchController.search("아파트", Set.of(HousingType.APT), null, null, 95).hasMoreBuildings()).isTrue();
-        assertThat(searchController.search("아파트", Set.of(HousingType.APT), null, null, 100).hasMoreBuildings()).isFalse();
+        assertThat(searchController.search("아파트", Set.of(HousingType.APT), null, null, 20).hasMoreBuildings()).isTrue();
+        assertThat(searchController.search("아파트", Set.of(HousingType.APT), null, null, 25).hasMoreBuildings()).isFalse();
     }
 
     /** 이름이 맞아서 든 건물만 추린다. */

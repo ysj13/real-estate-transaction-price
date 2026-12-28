@@ -28,7 +28,7 @@ public class SearchController {
      * buildingOffset 개를 건너뛴 다음 5개를 돌려준다 (더 보기).
      * 지도 중심(centerLat, centerLng)을 같이 주면 이름이 검색어로 시작하는 것 안에서 가까운 것을 먼저 돌려준다 (정렬 규칙은 SearchService).
      * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 없는 주거 형태거나 중심 좌표가 하나만 있거나 범위를 벗어나거나
-     * buildingOffset 이 0 ~ 100 밖이면 400.
+     * buildingOffset 이 0 ~ 25 밖이면 400.
      */
     @GetMapping
     public SearchResponse search(@RequestParam("q") String query,
