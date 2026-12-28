@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { fetchSearch } from '../api/client'
 import type { MapCenter } from '../api/client'
@@ -15,9 +15,6 @@ interface Props {
 }
 
 const nameOf = (r: Recent) => (r.kind === 'region' ? r.region.name : r.building.name)
-
-/** 한 번에 보여 주는 단지 수. "더 보기"를 누를 때마다 이만큼 더 보여 준다 */
-const BUILDINGS_PER_PAGE = 5
 
 /** 이름에서 검색어와 같은 부분을 굵게 적는다. 대소문자는 가리지 않는다. 그대로 들어 있지 않으면(띄어쓰기가 다르면) 이름만 적는다 */
 function Name({ name, word }: { name: string; word: string }) {
@@ -70,30 +67,37 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
     const timer = setTimeout(() => setSearchWord(word.trim()), 200)
     return () => clearTimeout(timer)
   }, [word])
-  const searchQuery = useQuery({
+  /** 찾기 시작한 순간의 지도 중심. "더 보기"로 이어 받을 때도 같은 중심을 써야 순서가 이어진다 */
+  const centerRef = useRef<MapCenter | null>(null)
+  // 단지는 5개씩 받는다. 쪽 번호는 지금까지 받은 단지 수(건너뛸 수)다
+  const searchQuery = useInfiniteQuery({
     queryKey: ['search', searchWord, housingTypes],
     // 중심은 조회 키에 넣지 않는다. 지도를 옮길 때마다 다시 찾지 않고, 찾는 순간의 중심만 쓴다
-    queryFn: ({ signal }) => fetchSearch(searchWord, housingTypes, getCenter(), signal),
+    queryFn: ({ pageParam, signal }) => {
+      if (pageParam === 0) centerRef.current = getCenter()
+      return fetchSearch(searchWord, housingTypes, centerRef.current, pageParam, signal)
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) => (lastPage.hasMoreBuildings ? pages.reduce((count, page) => count + page.buildings.length, 0) : undefined),
     enabled: searchWord.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   })
   const [showResults, setShowResults] = useState(false)
-  /** 지금 보여 주는 단지 수. 검색어를 고치면 처음으로 돌아간다 */
-  const [shownBuildings, setShownBuildings] = useState(BUILDINGS_PER_PAGE)
   /** 검색창에 들어와 있는가. 들어와 있고 친 글자가 없으면 최근 검색을 보여 준다 */
   const [focused, setFocused] = useState(false)
   const [recents, setRecents] = useState(loadRecents)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const found = searchWord && word.trim() ? searchQuery.data : undefined
-  const regionHits: Recent[] = (found?.regions ?? []).map((region) => ({ kind: 'region', region }))
+  const pages = searchWord && word.trim() ? searchQuery.data?.pages : undefined
+  // 지역은 쪽마다 같으므로 첫 쪽의 것을 쓴다
+  const regionHits: Recent[] = (pages?.[0].regions ?? []).map((region) => ({ kind: 'region', region }))
   // 단지는 받은 순서(이름이 맞는 것, 찾은 지역 안의 것, 가까운 것)대로 한 구역에 적는다
-  const buildingHits: Recent[] = (found?.buildings ?? []).map((building) => ({ kind: 'building', building }))
-  /** 결과의 구역. 빈 구역은 그리지 않는다. 단지는 shownBuildings 개까지만 보여 준다 */
+  const buildingHits: Recent[] = (pages ?? []).flatMap((page) => page.buildings).map((building) => ({ kind: 'building', building }))
+  /** 결과의 구역. 빈 구역은 그리지 않는다. 단지 구역 끝에는 더 받을 것이 있으면 "더 보기"를 둔다 */
   const groups = [
-    { title: '지역', items: regionHits, hidden: 0 },
-    { title: '단지', items: buildingHits.slice(0, shownBuildings), hidden: Math.max(0, buildingHits.length - shownBuildings) },
+    { title: '지역', items: regionHits, hasMore: false },
+    { title: '단지', items: buildingHits, hasMore: searchQuery.hasNextPage },
   ].filter((group) => group.items.length > 0)
   const showsRecents = focused && !word.trim() && recents.length > 0
 
@@ -128,7 +132,6 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
         onChange={(e) => {
           setWord(e.target.value)
           setShowResults(true)
-          setShownBuildings(BUILDINGS_PER_PAGE)
         }}
       />
       {showsRecents && (
@@ -163,8 +166,8 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
                   <RowText item={item} word={searchWord} />
                 </button>
               ))}
-              {group.hidden > 0 && (
-                <button className="results-more" onClick={() => setShownBuildings(shownBuildings + BUILDINGS_PER_PAGE)}>
+              {group.hasMore && (
+                <button className="results-more" disabled={searchQuery.isFetchingNextPage} onClick={() => searchQuery.fetchNextPage()}>
                   더 보기
                 </button>
               )}
@@ -172,7 +175,7 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
           ))}
         </div>
       )}
-      {showResults && found && !groups.length && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
+      {showResults && pages && !groups.length && !searchQuery.isFetching && <div className="results empty">검색 결과가 없습니다</div>}
     </div>
   )
 }

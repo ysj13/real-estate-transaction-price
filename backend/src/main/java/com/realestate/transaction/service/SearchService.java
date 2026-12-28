@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       그 안에서는 지도 중심(center)에서 가까운 것을 먼저, 중심을 모르면 큰 것(건물은 세대수, 지역은 건물 수)을 먼저 보여 준다.
  *       지역은 가까운 순서보다 앞서 시군구를 법정동보다 먼저 둔다.</li>
  *   <li>건물 목록에는 이름이 맞는 건물 뒤에, 찾은 지역 안의 건물(세대수가 많은 순)과 이름이 맞는 첫 건물 가까이의 건물(가까운 순)을 잇는다.
- *       까닭마다 5개까지이고 앞에서 든 건물은 다시 넣지 않는다 (SearchResponse.Match).</li>
+ *       앞에서 든 건물은 다시 넣지 않는다 (SearchResponse.Match). 이 목록을 5개씩 끊어 돌려준다.</li>
  *   <li>요청한 주거 형태들의 좌표가 있는 건물만 대상이다. 지역도 그런 건물이 하나라도 있는 곳만 나온다.</li>
  * </ul>
  */
@@ -40,8 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class SearchService {
 
     static final int MAX_REGIONS = 5;
-    /** 건물은 결과에 든 까닭(이름, 지역 안, 가까이)마다 이만큼까지 넣는다 */
-    static final int MAX_BUILDINGS_PER_MATCH = 5;
+    /** 건물은 한 번에 이만큼씩 돌려준다 */
+    public static final int BUILDINGS_PER_PAGE = 5;
+    /** 건너뛸 수 있는 건물 수의 상한. 건너뛴 만큼도 읽어야 해서 끝없이 받지 않는다 */
+    public static final int MAX_BUILDING_OFFSET = 100;
     /** 건물을 찾기 시작하는 검색어 길이. 이름 색인이 두 글자 조각이라 그보다 짧으면 색인이 걸러 주지 못한다 */
     static final int MIN_BUILDING_WORD_LENGTH = 2;
     /** 가까이로 보는 범위: 첫 건물에서 위아래·좌우로 이만큼(도, 위도로 약 2km)의 사각형 안에서 찾는다. 색인으로 추리려고 범위를 둔다 */
@@ -50,19 +52,27 @@ public class SearchService {
     private final BuildingRepository buildingRepository;
     private final RegionAggregates regionAggregates;
 
-    /** @param center 지도 중심. 모르면 null */
-    public SearchResponse search(String query, Set<HousingType> housingTypes, Center center) {
+    /**
+     * @param center         지도 중심. 모르면 null
+     * @param buildingOffset 건물 목록에서 건너뛸 수 (0 ~ MAX_BUILDING_OFFSET). 그다음 BUILDINGS_PER_PAGE 개를 돌려준다
+     */
+    public SearchResponse search(String query, Set<HousingType> housingTypes, Center center, int buildingOffset) {
         String word = query == null ? "" : query.replaceAll("\\s+", "");
         if (word.isEmpty()) {
-            return new SearchResponse(List.of(), List.of());
+            return new SearchResponse(List.of(), List.of(), false);
         }
         List<RegionAggregate> regions = searchRegions(word, housingTypes, center);
+        // 다음 쪽이 있는지 알려고 하나 더 모은다
+        List<SearchResponse.Building> buildings = searchBuildings(word, HousingType.names(housingTypes), center, regions,
+                buildingOffset + BUILDINGS_PER_PAGE + 1);
+        int end = buildingOffset + BUILDINGS_PER_PAGE;
         return new SearchResponse(
                 regions.stream()
                         .map(region -> new SearchResponse.Region(region.unit(), region.code(), region.name(), region.parentName(),
                                 region.latitude(), region.longitude()))
                         .toList(),
-                searchBuildings(word, HousingType.names(housingTypes), center, regions));
+                buildings.stream().skip(buildingOffset).limit(BUILDINGS_PER_PAGE).toList(),
+                buildings.size() > end && end <= MAX_BUILDING_OFFSET);
     }
 
     private List<RegionAggregate> searchRegions(String word, Set<HousingType> housingTypes, Center center) {
@@ -82,49 +92,44 @@ public class SearchService {
     }
 
     /**
-     * 건물 목록을 까닭마다 차례로 채운다: 이름이 맞는 건물, 찾은 지역 안의 건물, 이름이 맞는 첫 건물 가까이의 건물.
-     * 앞에서 이미 든 건물은 다시 넣지 않는다.
+     * 건물 목록을 앞에서부터 count 개가 찰 때까지 차례로 잇는다: 이름이 맞는 건물, 찾은 지역 안의 건물, 이름이 맞는 첫 건물 가까이의 건물.
+     * 앞에서 이미 든 건물은 다시 넣지 않는다. count 개보다 조금 더 올 수 있다.
      */
     private List<SearchResponse.Building> searchBuildings(String word, Set<String> housingTypes, Center center,
-                                                          List<RegionAggregate> regions) {
+                                                          List<RegionAggregate> regions, int count) {
+        // 어느 단계든 count 줄을 받으면 앞에서 든 건물과 겹치는 것을 빼도 모자라지 않는다
         Map<Long, SearchResponse.Building> buildings = new LinkedHashMap<>();
-        List<BuildingSearchRow> named = findByName(word, housingTypes, center);
+        List<BuildingSearchRow> named = findByName(word, housingTypes, center, count);
         add(buildings, named, Match.NAME);
-        if (!regions.isEmpty()) {
+        if (buildings.size() < count && !regions.isEmpty()) {
             Set<String> regionCodes = regions.stream().map(RegionAggregate::code).collect(Collectors.toSet());
             Set<String> sigunguCodes = regionCodes.stream().map(code -> code.substring(0, 5)).collect(Collectors.toSet());
-            // 앞에서 든 건물과 겹칠 수 있으니 그만큼 더 받아 온다
-            add(buildings, buildingRepository.findLargestInRegions(housingTypes, sigunguCodes, regionCodes,
-                    MAX_BUILDINGS_PER_MATCH + buildings.size()), Match.REGION);
+            add(buildings, buildingRepository.findLargestInRegions(housingTypes, sigunguCodes, regionCodes, count), Match.REGION);
         }
-        if (!named.isEmpty()) {
+        if (buildings.size() < count && !named.isEmpty()) {
             BuildingSearchRow first = named.getFirst();
             add(buildings, buildingRepository.findNearest(housingTypes,
                     first.getLatitude().doubleValue(), first.getLongitude().doubleValue(),
                     first.getLatitude().subtract(NEARBY_SPAN), first.getLongitude().subtract(NEARBY_SPAN),
-                    first.getLatitude().add(NEARBY_SPAN), first.getLongitude().add(NEARBY_SPAN),
-                    MAX_BUILDINGS_PER_MATCH + buildings.size()), Match.NEARBY);
+                    first.getLatitude().add(NEARBY_SPAN), first.getLongitude().add(NEARBY_SPAN), count), Match.NEARBY);
         }
         return List.copyOf(buildings.values());
     }
 
-    private List<BuildingSearchRow> findByName(String word, Set<String> housingTypes, Center center) {
+    private List<BuildingSearchRow> findByName(String word, Set<String> housingTypes, Center center, int limit) {
         if (word.codePointCount(0, word.length()) < MIN_BUILDING_WORD_LENGTH) {
             return List.of();
         }
         // like 의 특수 문자를 글자 그대로 찾게 한다
         String escaped = word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return buildingRepository.searchBuildings(housingTypes, word, "%" + escaped + "%", escaped + "%",
-                center == null ? null : center.latitude(), center == null ? null : center.longitude(), MAX_BUILDINGS_PER_MATCH);
+                center == null ? null : center.latitude(), center == null ? null : center.longitude(), limit);
     }
 
-    /** 아직 들지 않은 건물을 그 까닭으로 MAX_BUILDINGS_PER_MATCH 개까지 넣는다. */
+    /** 아직 들지 않은 건물을 그 까닭으로 넣는다. */
     private static void add(Map<Long, SearchResponse.Building> buildings, List<BuildingSearchRow> rows, Match match) {
-        rows.stream()
-                .filter(row -> !buildings.containsKey(row.getId()))
-                .limit(MAX_BUILDINGS_PER_MATCH)
-                .forEach(row -> buildings.put(row.getId(),
-                        new SearchResponse.Building(row.getId(), row.getName(), row.getRegionName(), row.getLegalDongName(), match)));
+        rows.forEach(row -> buildings.putIfAbsent(row.getId(),
+                new SearchResponse.Building(row.getId(), row.getName(), row.getRegionName(), row.getLegalDongName(), match)));
     }
 
     /** 띄어쓰기를 뺀 이름이 검색어로 시작하거나, 띄어 쓴 뒤 낱말이 검색어로 시작하는가. */

@@ -134,6 +134,8 @@ export interface SearchResult {
     /** 결과에 든 까닭: 이름에 검색어가 있다(NAME), 찾은 지역 안에 있다(REGION), 이름이 맞는 첫 건물 가까이에 있다(NEARBY) */
     match: BuildingMatch
   }[]
+  /** 이 뒤에 받을 건물이 더 있는가 */
+  hasMoreBuildings: boolean
 }
 export type BuildingMatch = 'NAME' | 'REGION' | 'NEARBY'
 
