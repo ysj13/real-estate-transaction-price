@@ -91,7 +91,7 @@
 .map-screen .ctl-message { position: absolute; right: 54px; bottom: 8px; background: rgba(25,25,25,.85); color: #fff; font-size: 12px; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
 @keyframes ctl-pulse { 50% { opacity: .3; } }
 .map-screen .hint { position: absolute; right: 72px; bottom: 14px; z-index: 1000; background: rgba(255,255,255,.9); color: var(--sub); font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
-.map-screen .mp-panel { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 396px; z-index: 1001; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; padding: 0 20px 32px; }
+.map-screen .mp-panel { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 396px; z-index: 1001; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; padding: 0 20px 56px; }
 .map-screen .mp-panel::before { content: ''; display: block; position: sticky; top: 0; z-index: 2; height: 66px; margin: 0 -20px 8px; background: var(--surface); }
 .map-screen .mp-panel::-webkit-scrollbar { display: none; }
 .map-screen .mp-sb { position: absolute; left: 397px; width: 5px; border-radius: 999px; background: #c4c9d1; z-index: 1003; pointer-events: none; opacity: 0; transition: opacity .2s; }
@@ -259,7 +259,7 @@
   /* 마커는 손가락으로 누르기 쉽게 조금 키운다 */
   .map-screen .mk { padding: 6px 10px 7px; border-radius: 9px; }
   /* 단지 화면은 지도를 다 덮는다. 검색창과 필터는 그 밑에 깔린다 */
-  .map-screen .mp-panel { inset: 0; width: auto; z-index: 1003; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) 16px calc(40px + env(safe-area-inset-bottom, 0px)); scrollbar-width: auto; overscroll-behavior: contain; }
+  .map-screen .mp-panel { inset: 0; width: auto; z-index: 1003; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) 16px calc(56px + env(safe-area-inset-bottom, 0px)); scrollbar-width: auto; overscroll-behavior: contain; }
   .map-screen .mp-panel { animation-name: rise-in; }
   .map-screen .mp-panel::before { display: none; }
   .map-screen .mp-sb { display: none; }
