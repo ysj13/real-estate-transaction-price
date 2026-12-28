@@ -107,7 +107,9 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * 이름에 검색어가 든 그 주거 형태의 좌표가 있는 건물. 이름은 보여 주는 이름(대장 건물명, 없으면 실거래 단지명)이다.
      * 띄어쓰기와 대소문자를 무시하고, 이름이 없는 건물은 나오지 않는다.
      * 이름이 검색어로 시작하는 것을 먼저, 그 안에서는 세대수가 많은 순이다.
-     * 색인 없이 그 주거 형태의 건물을 전부 훑는다. 느려지면 그때 색인을 만든다.
+     * 검색어가 세 글자 이상이면 색인(idx_building_display_name_trigram)으로 그 건물만 찾는다.
+     * 그보다 짧으면 색인이 걸러 주지 못해 그 주거 형태의 건물을 모두 읽어 이름을 비교하므로 느리다.
+     * 색인은 replace(display_name, ' ', '') 식에 걸려 있으므로 이 조건의 식을 바꾸면 색인도 같이 바꾼다.
      *
      * @param contains   like 꼴: 검색어가 어디든 들어 있음 (%검색어%)
      * @param startsWith like 꼴: 검색어로 시작함 (검색어%)

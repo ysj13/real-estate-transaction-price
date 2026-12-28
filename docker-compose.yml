@@ -20,6 +20,21 @@ services:
     # 조회를 여러 작업자로 나눠 돌릴 때 쓰는 공유 메모리다. Docker 기본값(64MB)으로는 무거운 조회가 겹치면 모자라 실패한다
     shm_size: 512mb
     mem_limit: 1536m
+    # 설치 기본값은 느린 디스크와 작은 메모리를 가정한다. SSD 와 이 컨테이너의 메모리에 맞게 고친다
+    command:
+      - postgres
+      # 색인으로 골라 읽는 비용. 기본값 4 는 하드디스크 기준이라 색인이 있어도 테이블을 통째로 읽는 쪽을 고르게 된다
+      - -c
+      - random_page_cost=1.1
+      # 조회를 기계어로 바꿔 돌리는 기능. 긴 분석 조회용이라 짧은 조회가 많은 서비스에서는 준비 시간이 더 든다
+      - -c
+      - jit=off
+      # DB 가 자료를 담아 두는 메모리 (기본값 128MB)
+      - -c
+      - shared_buffers=512MB
+      # 운영체제가 파일을 담아 두는 메모리까지 더한 어림값. 실행 계획을 고를 때만 쓴다
+      - -c
+      - effective_cache_size=1GB
     logging: *logging
     environment:
       POSTGRES_DB: ${DB_NAME}

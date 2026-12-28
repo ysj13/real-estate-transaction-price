@@ -9,6 +9,7 @@ import com.realestate.transaction.repository.BuildingRepository.DongAggregateRow
 import com.realestate.transaction.repository.MapPriceRepositories;
 import com.realestate.transaction.repository.MapPriceRepository.RegionPriceRow;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +35,9 @@ public class RegionSummaryService {
      * 지역 요약 목록. 그 주거 형태들 건물의 법정동별 집계를 unit 에 맞게 더한다.
      * 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이고, 그 거래 유형의 오늘부터 1년 전까지의 거래를 쓴다 (RegionSummaryResponse 참고).
      * 지역 수가 정해져 있어(수도권은 시도 3, 시군구 80여 개, 법정동 1천여 개) 범위 없이 전부 돌려준다.
+     * 결과는 조건(단위, 주거 형태, 거래 유형)마다 메모리에 잠깐 담아 두고 다시 쓴다. 같은 조건이 동시에 여러 번 와도 계산은 한 번만 한다.
      */
+    @Cacheable(cacheNames = "regionSummaries", sync = true)
     public List<RegionSummaryResponse> findRegionSummaries(RegionUnit unit, Set<HousingType> housingTypes, DealKind dealKind) {
         Set<String> names = HousingType.names(housingTypes);
         int codeLength = regionCodeLength(unit);
