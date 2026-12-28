@@ -50,11 +50,17 @@ docker compose --profile app --profile monitoring up -d --build
 - 로그는 이 구성으로 띄운 컨테이너의 것만 모읍니다. 지표는 15일, 로그는 14일 보관합니다.
 - 내릴 때는 `docker compose --profile app --profile monitoring stop web backend prometheus loki alloy docker-socket-proxy grafana`.
 
-서버에서는 `docker-compose.server.yml` 을 덮어써서 띄웁니다. 80·443 을 밖으로 열고 https 설정(`deploy/nginx/server.conf`)을 쓰며, 컴퓨터가 다시 켜지면 저절로 뜹니다. 인증서는 `deploy/nginx/certificates/` 에 `origin.pem`, `origin.key` 로 두고, `.env` 에 `GRAFANA_ADMIN_PASSWORD` 가 없으면 뜨지 않습니다.
+서버에서는 `docker-compose.server.yml` 을 덮어써서 띄웁니다. 80·443 을 밖으로 열고 https 설정(`deploy/nginx/server.conf`)을 쓰며, 컴퓨터가 다시 켜지면 저절로 뜹니다. 인증서는 `deploy/nginx/certificates/` 에 `origin.pem`, `origin.key` 로 두고, `.env` 에 `SITE_DOMAIN` 과 `GRAFANA_ADMIN_PASSWORD` 가 없으면 뜨지 않습니다. 백엔드와 화면은 서버에서 만들지 않고 깃허브가 올린 이미지를 받아 씁니다.
 
 ```
-docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring up -d --build
+sh deploy/update.sh
 ```
+
+### 검사와 배포
+
+- main 에 올리거나 PR 을 열면 깃허브(`.github/workflows/ci.yml`)가 백엔드 테스트와 화면 검사(prettier, 린트, 타입 검사와 빌드)를 돌립니다. 깃허브의 DB 에는 수집한 자료가 없어서, 자료가 있어야 도는 테스트는 건너뜁니다.
+- main 에 올린 것이 검사를 통과하면 백엔드와 화면 이미지를 만들어 `ghcr.io/ysj13/real-estate-transaction-price/backend`, `/web` 에 올립니다. 화면에 넣을 운영용 지도 키는 저장소 비밀값 `NAVER_MAP_CLIENT_ID`, `NAVER_MAP_STYLE_ID` 에서 읽고, 없으면 이미지를 만들지 않습니다.
+- 서버는 `deploy/update.sh` 를 cron 으로 몇 분마다 돌려 새 이미지를 가져갑니다. 설정 파일은 그 이미지를 만든 커밋의 것으로 맞추므로, 검사를 통과하지 못한 커밋은 서버에 반영되지 않습니다. 깃허브는 서버에 접속하지 않습니다.
 
 ## 데이터 구조
 

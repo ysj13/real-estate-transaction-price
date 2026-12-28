@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import com.realestate.transaction.CollectedData;
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.RegionUnit;
 import com.realestate.transaction.dto.SearchResponse;
@@ -38,6 +39,7 @@ class SearchControllerTest {
 
     @Test
     void 건물을_이름으로_찾고_검색어로_시작하는_이름이_먼저_온다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         SearchResponse response = searchController.search("은마", Set.of(HousingType.APT), null, null, 0);
 
         assertThat(named(response)).isNotEmpty().hasSizeLessThanOrEqualTo(5);
@@ -48,6 +50,7 @@ class SearchControllerTest {
 
     @Test
     void 띄어_쓴_검색어로도_붙여_쓴_이름을_찾는다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         SearchResponse response = searchController.search("헬리오 시티", Set.of(HousingType.APT), null, null, 0);
 
         assertThat(named(response)).isNotEmpty();
@@ -57,6 +60,7 @@ class SearchControllerTest {
 
     @Test
     void 지역을_이름으로_찾는다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         SearchResponse response = searchController.search("강남", Set.of(HousingType.APT), null, null, 0);
 
         assertThat(response.regions()).isNotEmpty().hasSizeLessThanOrEqualTo(5);
@@ -302,6 +306,7 @@ class SearchControllerTest {
 
     @Test
     void 건너뛸_건물_수가_0보다_작거나_25보다_크면_400이고_25에서는_더_받을_것이_없다고_한다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), null, null, -1))
                 .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> searchController.search("은마", Set.of(HousingType.APT), null, null, 26))

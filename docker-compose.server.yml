@@ -1,6 +1,6 @@
 # 서버에서만 더하는 설정. docker-compose.yml 위에 덮어쓴다.
-#   docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring up -d --build
-# 달라지는 것: 컴퓨터가 다시 켜지면 저절로 뜬다, web 이 80·443 을 밖으로 열고 https 설정을 쓴다, 도메인(SITE_DOMAIN)과 Grafana 비밀번호가 없으면 띄우지 않는다.
+#   처음 띄울 때와 새 이미지를 받을 때 모두: sh deploy/update.sh
+# 달라지는 것: 백엔드와 화면을 서버에서 만들지 않고 깃허브가 올린 이미지를 받아 쓴다, 컴퓨터가 다시 켜지면 저절로 뜬다, web 이 80·443 을 밖으로 열고 https 설정을 쓴다, 도메인(SITE_DOMAIN)과 Grafana 비밀번호가 없으면 띄우지 않는다.
 # Grafana(3000)와 Prometheus(9090)는 서버에서도 127.0.0.1 에만 열린다. 볼 때는 SSH 터널로 붙는다.
 
 services:
@@ -8,9 +8,12 @@ services:
     restart: unless-stopped
 
   backend:
+    # 깃허브가 검사를 통과한 커밋으로 만들어 올린 이미지 (.github/workflows/ci.yml)
+    image: ghcr.io/ysj13/real-estate-transaction-price/backend:latest
     restart: unless-stopped
 
   web:
+    image: ghcr.io/ysj13/real-estate-transaction-price/web:latest
     restart: unless-stopped
     environment:
       # 서비스 도메인 (www 없이). 이 이름으로 온 요청만 받는다

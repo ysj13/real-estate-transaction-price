@@ -3,7 +3,7 @@
 #   화면·백엔드까지 Docker 로:     docker compose --profile app up -d --build
 #   모니터링까지 전부:             docker compose --profile app --profile monitoring up -d --build
 #   부하 시험 (app 이 떠 있을 때): docker compose --profile loadtest run --rm k6
-#   서버에서:                      docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring up -d --build
+#   서버에서:                      sh deploy/update.sh (깃허브가 올린 이미지를 받아 띄운다)
 # 이 파일만으로 띄우면 포트는 모두 이 컴퓨터 안(127.0.0.1)에서만 받는다. 밖으로 여는 것은 docker-compose.server.yml 이 맡는다.
 # 메모리 상한(mem_limit)은 4GB 서버 한 대에 맞춘 값이다. 로컬에서도 같은 값으로 묶여 서버와 비슷하게 움직인다.
 

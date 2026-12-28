@@ -3,6 +3,7 @@ package com.realestate.transaction.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.realestate.transaction.CollectedData;
 import com.realestate.transaction.domain.DealKind;
 import com.realestate.transaction.domain.HousingType;
 import com.realestate.transaction.dto.MapMarkerResponse;
@@ -50,6 +51,7 @@ class MapControllerTest {
 
     @Test
     void 범위_안의_건물만_돌려준다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         BigDecimal south = number("37.49");
         BigDecimal west = number("127.02");
         BigDecimal north = number("37.51");
@@ -98,6 +100,7 @@ class MapControllerTest {
 
     @Test
     void 지역_요약은_단위가_커질수록_지역_수가_준다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
         List<RegionSummaryResponse> sidos = mapController.getRegionSummaries(RegionUnit.SIDO, Set.of(HousingType.APT), DealKind.SALE);
         List<RegionSummaryResponse> sigungus = mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT), DealKind.SALE);
         List<RegionSummaryResponse> dongs = mapController.getRegionSummaries(RegionUnit.DONG, Set.of(HousingType.APT), DealKind.SALE);
