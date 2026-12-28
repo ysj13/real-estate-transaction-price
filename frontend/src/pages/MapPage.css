@@ -47,6 +47,8 @@
 .map-screen .results .recent button { min-width: 0; flex: 1; }
 .map-screen .results .recent button:hover { background: none; }
 .map-screen .results .recent-remove { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #9aa1ab; }
+/* 지하철 노선 꼬리표: 바탕은 노선의 상징색이고, 색을 모르는 노선은 회색이다 */
+.map-screen .subway-line { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--sub); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 .map-screen .results.empty { padding: 14px; color: var(--sub); font-size: 14px; }
 .map-screen .filters { display: flex; gap: 8px; height: 44px; align-items: center; }
 .map-screen .filter { position: relative; }

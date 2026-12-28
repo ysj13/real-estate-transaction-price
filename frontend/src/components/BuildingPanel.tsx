@@ -3,6 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
 import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
+import { subwayLineColor } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
@@ -479,7 +480,14 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                   <tbody>
                     {nearbyQuery.data.subwayStations.map((station) => (
                       <tr key={`${station.name} ${station.lineName}`}>
-                        <td className="k">{[station.name, station.lineName].filter(Boolean).join(' · ')}</td>
+                        <td className="k">
+                          {station.name}
+                          {station.lineName && (
+                            <span className="subway-line" style={{ background: subwayLineColor(station.lineName) ?? undefined }}>
+                              {station.lineName}
+                            </span>
+                          )}
+                        </td>
                         <td className="v">
                           {count(station.distanceMeters, 'm')} · 약 {walkMinutes(station.distanceMeters)}분
                         </td>
