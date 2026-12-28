@@ -1,0 +1,18 @@
+# Grafana 가 뜰 때 자료를 읽어 올 곳 두 군데를 자동으로 연결한다.
+apiVersion: 1
+
+datasources:
+  # 숫자(지표)를 읽는 곳이다
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  # 글자(로그)를 읽는 곳이다
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100

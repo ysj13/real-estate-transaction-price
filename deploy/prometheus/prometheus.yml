@@ -1,0 +1,17 @@
+# Prometheus 가 어디에서 숫자(지표)를 읽어 올지 적는다.
+
+global:
+  # 15초마다 한 번씩 읽는다
+  scrape_interval: 15s
+
+scrape_configs:
+  # 백엔드의 지표 주소. backend 는 docker-compose.yml 의 서비스 이름이고, 18090 은 지표 전용 포트다
+  - job_name: backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['backend:18090']
+
+  # Prometheus 자신의 상태도 읽는다
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

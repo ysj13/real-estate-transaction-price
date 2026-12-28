@@ -1,0 +1,5 @@
+# 이미지를 만들 때 보내지 않는 것
+build/
+.gradle/
+bin/
+out/

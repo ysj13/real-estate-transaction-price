@@ -22,6 +22,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// 요청 수·응답 시간·메모리 같은 지표를 Prometheus 가 읽는 모양으로 내놓는다 (주소는 application.properties 의 management 설정)
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'tools.jackson.dataformat:jackson-dataformat-xml'
 	implementation 'com.github.gavlyukovskiy:p6spy-spring-boot-starter:2.1.0'

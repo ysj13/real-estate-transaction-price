@@ -1,0 +1,43 @@
+# Loki 가 로그를 어디에 어떻게 쌓을지 적는다. 서버 한 대에서 파일로 쌓는 가장 단순한 구성이다.
+
+# 로그인 없이 쓴다. Loki 는 밖으로 열지 않고 같은 Docker 망 안에서만 부른다
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  # 조회를 받을 때마다 찍는 안내 로그는 남기지 않는다 (그 로그가 다시 Loki 에 쌓인다)
+  log_level: warn
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # 14일이 지난 로그는 지운다 (접속 기록을 오래 두지 않는다)
+  retention_period: 336h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+# 사용 통계를 만든 회사로 보내지 않는다
+analytics:
+  reporting_enabled: false

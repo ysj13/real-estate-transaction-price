@@ -1,3 +1,8 @@
+# 띄우는 방법
+#   DB 만 (개발할 때):            docker compose up -d db
+#   백엔드까지 Docker 로:          docker compose --profile app up -d --build
+#   모니터링까지 전부:             docker compose --profile app --profile monitoring up -d --build
+# 밖으로 여는 포트는 모두 이 컴퓨터 안(127.0.0.1)에서만 받는다.
 services:
   db:
     image: postgres:18
@@ -8,9 +13,94 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # 이 컴퓨터 안에서만 받는다. Docker 는 방화벽 규칙을 건너뛰므로 주소를 빼면 DB 가 바깥에 열린다
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql
 
+  # 백엔드를 운영 설정(prod)으로 띄운다
+  backend:
+    profiles: [app]
+    build: ./backend
+    depends_on: [db]
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # 같은 Docker 망의 DB 에 서비스 이름으로 붙는다. 포트는 컨테이너 안의 포트다
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      MOLIT_SERVICE_KEY: ${MOLIT_SERVICE_KEY}
+      # 지표 포트(18090)는 밖으로 열지 않는다. 같은 Docker 망의 Prometheus 만 읽도록 컨테이너 안에서는 모든 주소로 받는다
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      # Java 가 쓰는 메모리의 상한
+      JAVA_TOOL_OPTIONS: -Xmx768m
+      TZ: Asia/Seoul
+    ports:
+      - "127.0.0.1:18080:18080"
+
+  # 숫자(지표)를 15초마다 읽어 쌓는다. 15일이 지나면 지운다
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  # 글자(로그)를 쌓는다. 밖으로 열지 않는다
+  loki:
+    profiles: [monitoring]
+    image: grafana/loki:3.7.11
+    command: -config.file=/etc/loki/loki.yml
+    volumes:
+      - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  # 이 구성(프로젝트)의 컨테이너 로그를 읽어 Loki 로 보낸다. 컨테이너 목록과 로그를 읽으려고 Docker 소켓을 쓴다
+  alloy:
+    profiles: [monitoring]
+    image: grafana/alloy:v1.23.0
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    depends_on: [loki]
+    environment:
+      # 로그를 모을 컨테이너를 이 구성의 것으로 좁히는 데 쓴다 (deploy/alloy/config.alloy)
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./deploy/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+
+  # 그래프와 로그 검색 화면을 http://localhost:3000 에 띄운다
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:13.4.1
+    depends_on: [prometheus, loki]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      # 서버에서는 .env 에 GRAFANA_ADMIN_PASSWORD 를 꼭 적는다. 처음 뜰 때의 값만 쓰인다
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # 화면이 부를 때마다 찍는 안내 로그는 남기지 않는다
+      GF_LOG_LEVEL: warn
+      TZ: Asia/Seoul
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+
 volumes:
   db-data:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:
