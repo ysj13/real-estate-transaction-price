@@ -179,6 +179,8 @@ services:
     environment:
       # 동시에 쓰는 사용자 수의 최댓값
       PEAK_USERS: ${PEAK_USERS:-100}
+      # off 로 두면 지역 요약 조회를 빼고 잰다
+      REGION_SUMMARY: ${REGION_SUMMARY:-on}
     volumes:
       - ./deploy/k6:/scripts:ro
 
