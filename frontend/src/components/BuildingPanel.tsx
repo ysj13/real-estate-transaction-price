@@ -154,7 +154,7 @@ function BackIcon() {
 }
 
 /**
- * 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보 → 호재.
+ * 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보.
  * 폰 폭에서는 화면을 다 덮고, 닫기 대신 맨 위의 뒤로 가기로 빠져나간다 (모양은 MapPage.css 가 바꾼다)
  */
 export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClose }: Props) {
@@ -474,7 +474,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
               </tbody>
             </table>
 
-            {/* 5. 부가 정보 / 6. 호재 (항목 미정) */}
+            {/* 5. 주변 정보 */}
             <h3>주변 정보</h3>
             <div className="history-title">
               지하철역 <span>걸어서 {MAX_WALK_MINUTES}분 미만 · 걷는 시간은 직선거리로 어림</span>
@@ -504,8 +504,6 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                 <div className="empty-box">걸어서 {MAX_WALK_MINUTES}분 미만인 지하철역이 없습니다.</div>
               ))}
             {nearbyQuery.isError && <div className="empty-box">지하철역을 불러오지 못했습니다.</div>}
-            <h3>호재 · 관련 정보</h3>
-            <div className="todo">준비 중</div>
           </div>
         )}
       </aside>
