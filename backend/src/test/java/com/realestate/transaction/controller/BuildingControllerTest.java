@@ -33,10 +33,10 @@ class BuildingControllerTest {
     void 상세는_건물_한_줄의_값과_실거래_면적_대장_평형을_준다() {
         jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
         long building = jdbcTemplate.queryForObject("""
-                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
+                insert into building (housing_type, pnu, name, title_name, road_address_name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
                                       road_address, latitude, longitude, approved_date, household_count, dong_count,
                                       max_floor, parking_count, floor_area_ratio, building_coverage_ratio)
-                values ('APT', '0000000000100010000', '테스트아파트', ?, '00000', '테스트동', '1',
+                values ('APT', '0000000000100010000', '테스트아파트', '테스트아파트', '테스트아파트', ?, '00000', '테스트동', '1',
                         '테스트도 테스트구 테스트로 3 (테스트동)', 37.05, 125.05, date '2001-02-03', 300, 4,
                         25, 350, 249.99, 19.5)
                 returning id
@@ -91,14 +91,17 @@ class BuildingControllerTest {
     }
 
     @Test
-    void 이름은_대장_건물명이고_없으면_실거래_단지명이다() {
-        long unnamed = insertBareBuilding("ROW", "0000000000100020000");
-        long named = insertBareBuilding("ROW", "0000000000100030000");
-        jdbcTemplate.update("update building set trade_name = '실거래이름' where id in (?, ?)", unnamed, named);
-        jdbcTemplate.update("update building set name = '대장 이름' where id = ?", named);
+    void 이름은_출처_가운데_한_이름이_다른_이름에_들어_있을_때만_보이고_맞는_것이_없으면_비어_있다() {
+        long agreed = insertBareBuilding("ROW", "0000000000100020000");
+        long disagreed = insertBareBuilding("ROW", "0000000000100030000");
+        long single = insertBareBuilding("ROW", "0000000000100040000");
+        jdbcTemplate.update("update building set name = '대장 이름', title_name = '대장 이름', trade_name = '대장이름(1-2)' where id = ?", agreed);
+        jdbcTemplate.update("update building set name = '대장 이름', title_name = '대장 이름', trade_name = '다른이름' where id = ?", disagreed);
+        jdbcTemplate.update("update building set name = '도로명 이름', road_address_name = '도로명 이름' where id = ?", single);
 
-        assertThat(buildingController.getBuildingDetail(unnamed).name()).isEqualTo("실거래이름");
-        assertThat(buildingController.getBuildingDetail(named).name()).isEqualTo("대장 이름");
+        assertThat(buildingController.getBuildingDetail(agreed).name()).isEqualTo("대장 이름");
+        assertThat(buildingController.getBuildingDetail(disagreed).name()).isNull();
+        assertThat(buildingController.getBuildingDetail(single).name()).isNull();
     }
 
     @Test

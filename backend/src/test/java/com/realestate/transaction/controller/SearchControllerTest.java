@@ -109,15 +109,14 @@ class SearchControllerTest {
     }
 
     @Test
-    void 대장_이름이_없는_건물은_실거래_단지명으로_찾고_대장_이름이_있으면_실거래_단지명으로는_찾지_않는다() {
-        long unnamed = insertBuilding("ROW", "0000000000100010000", null, "검색시험일동", 10, true);
-        long named = insertBuilding("ROW", "0000000000100020000", "대장에적힌이름", "검색시험일동", 10, true);
-        jdbcTemplate.update("update building set trade_name = '검색시험실거래빌라' where id in (?, ?)", unnamed, named);
+    void 출처끼리_이름이_맞지_않는_건물은_찾지_않고_실거래_단지명으로도_찾지_않는다() {
+        long agreed = insertBuilding("ROW", "0000000000100010000", "검색시험맞는빌라", "검색시험일동", 10, true);
+        long disagreed = insertBuilding("ROW", "0000000000100020000", "검색시험맞는빌라", "검색시험일동", 10, true);
+        jdbcTemplate.update("update building set road_address_name = null, trade_name = '검색시험실거래빌라' where id = ?", disagreed);
 
-        SearchResponse response = searchController.search("검색시험실거래", Set.of(HousingType.ROW), null, null, 0);
-
-        assertThat(named(response)).extracting(SearchResponse.Building::id).containsExactly(unnamed);
-        assertThat(named(response).getFirst().name()).isEqualTo("검색시험실거래빌라");
+        assertThat(named(searchController.search("검색시험맞는", Set.of(HousingType.ROW), null, null, 0)))
+                .extracting(SearchResponse.Building::id).containsExactly(agreed);
+        assertThat(named(searchController.search("검색시험실거래", Set.of(HousingType.ROW), null, null, 0))).isEmpty();
     }
 
     @Test
@@ -339,11 +338,11 @@ class SearchControllerTest {
     private long insertBuilding(String housingType, String pnu, String name, String legalDongName, int householdCount,
                                 String latitude, String longitude) {
         return jdbcTemplate.queryForObject("""
-                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
+                insert into building (housing_type, pnu, name, title_name, road_address_name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
                                       latitude, longitude, household_count)
-                values (?, ?, ?, ?, ?, ?, '1', cast(? as numeric), cast(? as numeric), ?)
+                values (?, ?, ?, ?, ?, ?, ?, ?, '1', cast(? as numeric), cast(? as numeric), ?)
                 returning id
-                """, Long.class, housingType, pnu, name, SIGUNGU, legalDongName.equals("검색시험일동") ? "00001" : "00002",
+                """, Long.class, housingType, pnu, name, name, name, SIGUNGU, legalDongName.equals("검색시험일동") ? "00001" : "00002",
                 legalDongName, latitude, longitude, householdCount);
     }
 }

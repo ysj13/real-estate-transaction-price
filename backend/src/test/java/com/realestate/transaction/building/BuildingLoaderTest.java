@@ -184,6 +184,27 @@ class BuildingLoaderTest {
     }
 
     @Test
+    void 출처별_이름을_따로_적고_서로_맞는_이름이_있을_때만_보여_주는_이름이_생긴다() {
+        // 3번지: 표제부 "시험빌라", 도로명주소 "시험 빌라" → 맞음
+        roadAddress(P3, "시험 빌라");
+        // 1번지 오피스텔: 표제부 "시험오피스텔", 도로명주소 "다른이름" → 안 맞음
+        roadAddress(P1, "다른이름");
+
+        loader.run(directory, Set.of(SIGUNGU));
+
+        assertThat(building("ROW", P3)).containsEntry("title_name", "시험빌라").containsEntry("road_address_name", "시험 빌라")
+                .containsEntry("display_name", "시험빌라");
+        assertThat(building("OFFI", P1)).containsEntry("title_name", "시험오피스텔").containsEntry("road_address_name", "다른이름")
+                .containsEntry("display_name", null);
+        // 4번지: 표제부에 이름이 없고 다른 출처도 없다 → 출처가 없으니 비어 있다
+        assertThat(building("ROW", P4)).containsEntry("title_name", null).containsEntry("display_name", null);
+
+        // 실거래 단지명이 표제부 이름을 품으면 그때부터 보인다
+        jdbcTemplate.update("update building set trade_name = '시험오피스텔(1-1)' where housing_type = 'OFFI' and pnu = ?", P1);
+        assertThat(building("OFFI", P1)).containsEntry("display_name", "시험오피스텔");
+    }
+
+    @Test
     void 대장에_이름이_없으면_도로명주소_건물명을_쓰고_총괄표제부_이름이_있으면_그_이름이_먼저다() {
         roadAddress(P4, "사번지빌라");
         roadAddress(P2, "시험아파트 2단지 도로명");

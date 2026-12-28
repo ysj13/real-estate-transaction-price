@@ -73,8 +73,8 @@ class NearbyTest {
 
     private long insertBuilding(String latitude, String longitude) {
         return jdbcTemplate.queryForObject("""
-                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun, latitude, longitude)
-                values ('APT', '00000000001' || lpad(cast(nextval('building_id_seq') as text), 8, '0'), '테스트아파트', '00000', '00000', '테스트동', '1',
+                insert into building (housing_type, pnu, name, title_name, road_address_name, sigungu_code, legal_dong_code, legal_dong_name, jibun, latitude, longitude)
+                values ('APT', '00000000001' || lpad(cast(nextval('building_id_seq') as text), 8, '0'), '테스트아파트', '테스트아파트', '테스트아파트', '00000', '00000', '테스트동', '1',
                         cast(? as numeric), cast(? as numeric))
                 returning id
                 """, Long.class, latitude, longitude);

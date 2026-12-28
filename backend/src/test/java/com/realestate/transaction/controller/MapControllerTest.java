@@ -318,14 +318,14 @@ class MapControllerTest {
         assertThatThrownBy(() -> mapController.getBuildingBoundary(-1L)).isInstanceOf(BuildingNotFoundException.class);
     }
 
-    /** 시군구 00000 의 테스트동 1 번지에 건물 한 줄을 넣고 건물 번호를 돌려준다. 좌표와 경계는 null 이면 비워 둔다. */
+    /** 시군구 00000 의 테스트동 1 번지에 건물 한 줄을 넣고 건물 번호를 돌려준다. 이름은 표제부와 도로명주소에 같이 적힌 것으로 넣는다. 좌표와 경계는 null 이면 비워 둔다. */
     private long insertBuilding(String housingType, String pnu, String name, String latitude, String longitude, String boundary) {
         return jdbcTemplate.queryForObject("""
-                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
+                insert into building (housing_type, pnu, name, title_name, road_address_name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
                                       latitude, longitude, boundary)
-                values (?, ?, ?, ?, '00000', '테스트동', '1', cast(? as numeric), cast(? as numeric), cast(? as jsonb))
+                values (?, ?, ?, ?, ?, ?, '00000', '테스트동', '1', cast(? as numeric), cast(? as numeric), cast(? as jsonb))
                 returning id
-                """, Long.class, housingType, pnu, name, SIGUNGU, latitude, longitude, boundary);
+                """, Long.class, housingType, pnu, name, name, name, SIGUNGU, latitude, longitude, boundary);
     }
 
     private RegionSummaryResponse testRegion() {

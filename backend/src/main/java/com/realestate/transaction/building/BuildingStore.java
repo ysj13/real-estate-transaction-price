@@ -247,7 +247,8 @@ class BuildingStore {
 
     /**
      * 건물 넣기. 있던 건물(주거 형태 + 대표 필지가 같은 줄)은 번호를 그대로 두고 값만 고친다.
-     * 이름은 총괄표제부, 표제부, 도로명주소 건물명 순으로 있는 것을 쓴다.
+     * 출처별 이름(총괄표제부, 표제부, 도로명주소)을 따로 적어 둔다. 보여 줄지는 DB 가 출처끼리 맞는지 보고 정한다 (display_name).
+     * 이름(name)은 총괄표제부, 표제부, 도로명주소 건물명 순으로 있는 것을 쓴다.
      * 표제부 이름이 도로명주소 건물명으로 시작하고 더 길면(뒤에 동 이름 등이 붙은 것) 도로명주소 건물명을 쓴다. 빈칸은 견주지 않는다.
      * 세대당 5대를 넘는 주차대수는 동마다 단지 전체 값을 적은 대장이라 믿을 수 없어 비운다.
      *
@@ -255,9 +256,9 @@ class BuildingStore {
      */
     int upsertBuildings() {
         return jdbcTemplate.update("""
-                insert into building (housing_type, pnu, name, sigungu_code, legal_dong_code, legal_dong_name, jibun, road_address,
+                insert into building (housing_type, pnu, recap_title_name, title_name, road_address_name, name, sigungu_code, legal_dong_code, legal_dong_name, jibun, road_address,
                                       approved_date, household_count, dong_count, max_floor, parking_count, floor_area_ratio, building_coverage_ratio)
-                select b.housing_type, b.pnu,
+                select b.housing_type, b.pnu, l.name, d.name, a.name,
                        coalesce(l.name,
                                 case when length(replace(d.name, ' ', '')) > length(replace(a.name, ' ', ''))
                                           and starts_with(replace(d.name, ' ', ''), replace(a.name, ' ', '')) then a.name else d.name end,
@@ -281,7 +282,8 @@ class BuildingStore {
                     group by m.housing_type, m.root_pnu
                 ) p on p.housing_type = b.housing_type and p.root_pnu = b.root_pnu
                 on conflict (housing_type, pnu) do update set
-                    name = excluded.name, sigungu_code = excluded.sigungu_code, legal_dong_code = excluded.legal_dong_code,
+                    recap_title_name = excluded.recap_title_name, title_name = excluded.title_name,
+                    road_address_name = excluded.road_address_name, name = excluded.name, sigungu_code = excluded.sigungu_code, legal_dong_code = excluded.legal_dong_code,
                     legal_dong_name = excluded.legal_dong_name, jibun = excluded.jibun, road_address = excluded.road_address,
                     approved_date = excluded.approved_date, household_count = excluded.household_count, dong_count = excluded.dong_count,
                     max_floor = excluded.max_floor, parking_count = excluded.parking_count,
