@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * 건물 상세 정보.
- * name 은 대장의 건물명이고 없으면 null.
+ * name 은 대장의 건물명이고 없으면 실거래 단지명, 둘 다 없으면 null.
  * regionName 은 시도와 시군구 이름(예: 서울특별시 서초구)이고, 수집 대상에 없는 시군구면 null.
  * roadAddress 는 시도부터 적힌 도로명 주소다 (예: 서울특별시 송파구 송파대로 345 (가락동)).
  * 사용승인일·세대수·동수·최고 층수·주차대수·용적률·건폐율은 건축물대장 값이고, 없으면 null.
@@ -50,7 +50,7 @@ public record BuildingDetailResponse(
                                             List<AreaType> areaTypes) {
         return new BuildingDetailResponse(
                 building.getId(),
-                building.getName(),
+                building.getDisplayName(),
                 regionName,
                 building.getLegalDongName(),
                 building.getJibun(),

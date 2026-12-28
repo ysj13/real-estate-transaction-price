@@ -102,6 +102,18 @@ class SearchControllerTest {
     }
 
     @Test
+    void 대장_이름이_없는_건물은_실거래_단지명으로_찾고_대장_이름이_있으면_실거래_단지명으로는_찾지_않는다() {
+        long unnamed = insertBuilding("ROW", "0000000000100010000", null, "검색시험일동", 10, true);
+        long named = insertBuilding("ROW", "0000000000100020000", "대장에적힌이름", "검색시험일동", 10, true);
+        jdbcTemplate.update("update building set trade_name = '검색시험실거래빌라' where id in (?, ?)", unnamed, named);
+
+        SearchResponse response = searchController.search("검색시험실거래", Set.of(HousingType.ROW));
+
+        assertThat(response.buildings()).extracting(SearchResponse.Building::id).containsExactly(unnamed);
+        assertThat(response.buildings().getFirst().name()).isEqualTo("검색시험실거래빌라");
+    }
+
+    @Test
     void 띄어_쓴_뒤_낱말이_검색어로_시작하는_지역은_검색어로_시작하는_것으로_본다() {
         jdbcTemplate.update(
                 "insert into collection_target (sigungu_code, name) values (?, '테스트도 검색시험시 검색둘째구')", SIGUNGU);

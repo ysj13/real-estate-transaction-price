@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 건물. 건축물대장의 필지 + 주거 형태마다 한 줄이고, 같은 공동주택코드를 가진 필지는 한 건물이다.
- * 조회 API 가 읽는 칸만 적는다. 테이블에는 적재가 SQL 로 채우는 칸이 더 있다 (pnu, legal_dong_code, boundary).
+ * 조회 API 가 읽는 칸만 적는다. 테이블에는 적재가 SQL 로 채우는 칸이 더 있다 (pnu, legal_dong_code, boundary, name, trade_name).
  * 경계(boundary)는 값이 커서 필요할 때 저장소 쿼리로 따로 읽는다.
  * 컬럼 이름은 필드 이름을 snake_case 로 바꾼 것과 같다 (sigunguCode → sigungu_code).
  */
@@ -32,9 +32,9 @@ public class Building {
     @Column(nullable = false, length = 20)
     private String housingType;
 
-    /** 건물명 (대장). 비어 있는 건물이 있다 */
-    @Column(length = 200)
-    private String name;
+    /** 보여 주는 이름. 대장 건물명이고 없으면 실거래 단지명이다 (display_name, DB 가 계산한다). 둘 다 없는 건물은 비어 있다 */
+    @Column(length = 200, insertable = false, updatable = false)
+    private String displayName;
 
     /** 시군구 코드 5자리 */
     @Column(nullable = false, length = 5)

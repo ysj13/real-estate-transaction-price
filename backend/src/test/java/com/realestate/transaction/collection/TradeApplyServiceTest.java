@@ -504,6 +504,76 @@ class TradeApplyServiceTest {
         assertThat(countOf("sale_transaction where sigungu_code = '00000'")).isEqualTo(2);
     }
 
+    @Test
+    void 건물의_실거래_단지명은_매매와_전월세를_합쳐_가장_많이_나온_단지명이다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU, "신사동");
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        TradeItem sale = testItems().getFirst();
+        saveRaw(PREVIOUS_YEAR_MONTH, List.of(with(sale, Map.of("dealMonth", "9", "aptNm", "매매단지"))));
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(sale, Map.of("aptNm", "매매단지"))));
+        saveRentRaw(List.of(rentItem("591-11", "46.51", "0"), rentItem("591-11", "46.51", "50"), rentItem("591-11", "46.51", "60")));
+
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, PREVIOUS_YEAR_MONTH);
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(tradeNameOf(buildingId)).isEqualTo("매매단지");
+
+        // 전월세 3건이 매매 2건보다 많다
+        tradeApplyService.apply(RENT_SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(tradeNameOf(buildingId)).isEqualTo("테스트아파트");
+    }
+
+    @Test
+    void 단지명의_건수가_같으면_가나다순으로_앞선_이름이_실거래_단지명이다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        TradeItem sale = testItems().getFirst();
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(sale, Map.of("aptNm", "나단지")), with(sale, Map.of("aptNm", "가단지"))));
+
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(tradeNameOf(buildingId)).isEqualTo("가단지");
+    }
+
+    @Test
+    void 붙은_거래가_없어지면_실거래_단지명을_비우고_대장_이름은_그대로다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        jdbcTemplate.update("update building set name = '대장이름' where id = ?", buildingId);
+        saveRaw(DEAL_YEAR_MONTH, testItems());
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(tradeNameOf(buildingId)).isEqualTo("압구정화이트빌");
+
+        saveRaw(DEAL_YEAR_MONTH, List.of());
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+
+        assertThat(tradeNameOf(buildingId)).isNull();
+        assertThat(jdbcTemplate.queryForObject("select name from building where id = ?", String.class, buildingId))
+                .isEqualTo("대장이름");
+    }
+
+    @Test
+    void 단지명_자리에_지번이_적힌_거래는_실거래_단지명을_셀_때_뺀다() {
+        long buildingId = insertBuilding(APARTMENT, FIRST_PNU);
+        insertParcel(FIRST_PNU, APARTMENT, buildingId);
+        TradeItem sale = testItems().getFirst();
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(sale, Map.of("aptNm", "(591-11)")), with(sale, Map.of("aptNm", "591-11"))));
+
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        // 받은 단지명은 거래에 그대로 남고, 건물의 실거래 단지명만 빈다
+        assertThat(countOf("sale_transaction where complex_name in ('(591-11)', '591-11') and building_id = " + buildingId))
+                .isEqualTo(2);
+        assertThat(tradeNameOf(buildingId)).isNull();
+
+        saveRaw(DEAL_YEAR_MONTH, List.of(with(sale, Map.of("aptNm", "(591-11)")), with(sale, Map.of("aptNm", "591-11")),
+                with(sale, Map.of("aptNm", "진짜이름(591-11)"))));
+        tradeApplyService.apply(SOURCE, SIGUNGU_CODE, DEAL_YEAR_MONTH);
+        assertThat(tradeNameOf(buildingId)).isEqualTo("진짜이름(591-11)");
+    }
+
+    private String tradeNameOf(long buildingId) {
+        return jdbcTemplate.queryForObject("select trade_name from building where id = ?", String.class, buildingId);
+    }
+
     /** 전월세 항목(2026-10-02 계약, 신사동). 필드 이름은 실제 응답과 같다. */
     private TradeItem rentItem(String jibun, String exclusiveArea, String monthlyRent) {
         return jsonMapper.convertValue(Map.ofEntries(

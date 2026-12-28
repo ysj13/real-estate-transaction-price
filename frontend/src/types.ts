@@ -9,7 +9,7 @@ export type DealKind = 'SALE' | 'JEONSE'
 
 export interface BuildingDetail {
   id: number
-  /** 대장의 건물명. 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
+  /** 대장의 건물명이고 없으면 실거래 단지명. 둘 다 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
   name: string | null
   /** 시도와 시군구 이름 (예: 서울특별시 서초구) */
   regionName: string | null
@@ -78,7 +78,7 @@ export interface MarkerArea {
 /** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 areaPrices 는 빈 목록. */
 export interface MapMarker {
   id: number
-  /** 대장의 건물명. 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
+  /** 대장의 건물명이고 없으면 실거래 단지명. 둘 다 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
   name: string | null
   legalDongName: string
   latitude: number

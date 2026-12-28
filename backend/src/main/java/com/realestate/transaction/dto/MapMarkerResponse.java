@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * 지도 마커 하나. 좌표는 WGS84 위도·경도.
  * 금액은 만원, 면적은 ㎡.
- * name 은 대장의 건물명이고 없으면 null (화면은 법정동 이름과 지번으로 대신한다).
+ * name 은 대장의 건물명이고 없으면 실거래 단지명, 둘 다 없으면 null (화면은 법정동 이름과 지번으로 대신한다).
  * areaPrices 는 요청한 거래 유형(매매 또는 전세)의 전용면적별 거래 요약이고, 거래가 없으면 빈 목록. householdCount 는 없으면 null.
  */
 public record MapMarkerResponse(
@@ -39,7 +39,7 @@ public record MapMarkerResponse(
     public static MapMarkerResponse of(Building building, List<AreaPrice> areaPrices) {
         return new MapMarkerResponse(
                 building.getId(),
-                building.getName(),
+                building.getDisplayName(),
                 building.getLegalDongName(),
                 building.getJibun(),
                 building.getHouseholdCount(),

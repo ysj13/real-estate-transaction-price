@@ -91,6 +91,17 @@ class BuildingControllerTest {
     }
 
     @Test
+    void 이름은_대장_건물명이고_없으면_실거래_단지명이다() {
+        long unnamed = insertBareBuilding("ROW", "0000000000100020000");
+        long named = insertBareBuilding("ROW", "0000000000100030000");
+        jdbcTemplate.update("update building set trade_name = '실거래이름' where id in (?, ?)", unnamed, named);
+        jdbcTemplate.update("update building set name = '대장 이름' where id = ?", named);
+
+        assertThat(buildingController.getBuildingDetail(unnamed).name()).isEqualTo("실거래이름");
+        assertThat(buildingController.getBuildingDetail(named).name()).isEqualTo("대장 이름");
+    }
+
+    @Test
     void 매매_목록은_최근_계약일부터_오고_실거래의_단지명이_붙는다() {
         long building = insertBareBuilding("APT", "0000000000100010000");
         long other = insertBareBuilding("APT", "0000000000100020000");

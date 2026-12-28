@@ -104,7 +104,8 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                                         @Param("startsWithAfterSpace") String startsWithAfterSpace, @Param("limit") int limit);
 
     /**
-     * 이름에 검색어가 든 그 주거 형태의 좌표가 있는 건물. 띄어쓰기와 대소문자를 무시하고, 이름이 없는 건물은 나오지 않는다.
+     * 이름에 검색어가 든 그 주거 형태의 좌표가 있는 건물. 이름은 보여 주는 이름(대장 건물명, 없으면 실거래 단지명)이다.
+     * 띄어쓰기와 대소문자를 무시하고, 이름이 없는 건물은 나오지 않는다.
      * 이름이 검색어로 시작하는 것을 먼저, 그 안에서는 세대수가 많은 순이다.
      * 색인 없이 그 주거 형태의 건물을 전부 훑는다. 느려지면 그때 색인을 만든다.
      *
@@ -112,11 +113,11 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * @param startsWith like 꼴: 검색어로 시작함 (검색어%)
      */
     @Query(nativeQuery = true, value = """
-            select b.id as "id", b.name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName"
+            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName"
             from building b
             left join collection_target t on t.sigungu_code = b.sigungu_code
-            where b.housing_type in (:housingTypes) and b.latitude is not null and replace(b.name, ' ', '') ilike :contains
-            order by (replace(b.name, ' ', '') ilike :startsWith) desc, b.household_count desc nulls last, b.name, b.id
+            where b.housing_type in (:housingTypes) and b.latitude is not null and replace(b.display_name, ' ', '') ilike :contains
+            order by (replace(b.display_name, ' ', '') ilike :startsWith) desc, b.household_count desc nulls last, b.display_name, b.id
             limit :limit
             """)
     List<BuildingSearchRow> searchBuildings(@Param("housingTypes") Set<String> housingTypes, @Param("contains") String contains,

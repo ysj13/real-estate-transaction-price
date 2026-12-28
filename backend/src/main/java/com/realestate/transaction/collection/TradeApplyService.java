@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,7 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       찾는 규칙은 거래 종류와 상관없이 하나다 ({@link BuildingLink}). 찾지 못하면 건물 없이 넣는다.</li>
  *   <li>건물의 주거 형태는 건축물대장이 정하고 거래의 주거 형태는 받은 API 가 정해서, 붙은 건물과 거래의 주거 형태가
  *       다를 수 있다 (대장은 아파트인데 연립·다세대 API 로 거래가 오는 5층 건물 등).</li>
- *   <li>건물과 평형은 만들지도 고치지도 않는다. 둘 다 건축물대장으로만 만든다.</li>
+ *   <li>건물과 평형은 만들지도 고치지도 않는다. 둘 다 건축물대장으로만 만든다.
+ *       건물의 실거래 단지명만 이 묶음이 건드린 건물에 한해 다시 정한다 ({@link BuildingTradeName}).</li>
  *   <li>거래는 고유 번호가 없어서 시군구 + 계약월 단위로 지우고 다시 넣는다.
  *       같은 묶음을 두 곳에서 한꺼번에 반영해도 거래가 두 벌 들어가지 않게 묶음 단위 잠금을 잡고 한다.</li>
  * </ul>
@@ -85,8 +88,15 @@ public class TradeApplyService {
         // 테이블 이름은 TradeKind 의 상수라 문장에 그대로 붙여도 된다.
         String monthOfBatch = source.kind().table()
                 + " where sigungu_code = ? and housing_type = ? and deal_date >= ? and deal_date < ?";
+        // 지우기 전과 넣은 뒤에 이 묶음의 거래가 붙어 있는 건물이 이 묶음이 건드린 건물이다
+        String buildingsOfBatch = "select distinct building_id from " + monthOfBatch + " and building_id is not null";
+        Set<Long> touchedBuildingIds = new TreeSet<>(
+                jdbcTemplate.queryForList(buildingsOfBatch, Long.class, sigunguCode, housingType, monthStart, nextMonthStart));
         jdbcTemplate.update("delete from " + monthOfBatch, sigunguCode, housingType, monthStart, nextMonthStart);
         writers.get(source.kind()).insert(housingType, sigunguCode, items, new LegalDongCodes(jdbcTemplate)::codeOf);
+        touchedBuildingIds.addAll(
+                jdbcTemplate.queryForList(buildingsOfBatch, Long.class, sigunguCode, housingType, monthStart, nextMonthStart));
+        BuildingTradeName.refresh(jdbcTemplate, touchedBuildingIds);
 
         int linkedCount = jdbcTemplate.queryForObject("select count(*) from " + monthOfBatch
                         + " and (building_id is not null or closed_building_id is not null)",
