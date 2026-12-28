@@ -1,17 +1,36 @@
 # 띄우는 방법
 #   DB 만 (개발할 때):            docker compose up -d db
-#   백엔드까지 Docker 로:          docker compose --profile app up -d --build
+#   화면·백엔드까지 Docker 로:     docker compose --profile app up -d --build
 #   모니터링까지 전부:             docker compose --profile app --profile monitoring up -d --build
-# 밖으로 여는 포트는 모두 이 컴퓨터 안(127.0.0.1)에서만 받는다.
+#   부하 시험 (app 이 떠 있을 때): docker compose --profile loadtest run --rm k6
+#   서버에서:                      docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring up -d --build
+# 이 파일만으로 띄우면 포트는 모두 이 컴퓨터 안(127.0.0.1)에서만 받는다. 밖으로 여는 것은 docker-compose.server.yml 이 맡는다.
+# 메모리 상한(mem_limit)은 4GB 서버 한 대에 맞춘 값이다. 로컬에서도 같은 값으로 묶여 서버와 비슷하게 움직인다.
+
+# 컨테이너 로그 파일의 크기 상한. 넘으면 오래된 것부터 지운다 (그냥 두면 디스크가 찬다)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   db:
     image: postgres:18
     # 조회를 여러 작업자로 나눠 돌릴 때 쓰는 공유 메모리다. Docker 기본값(64MB)으로는 무거운 조회가 겹치면 모자라 실패한다
     shm_size: 512mb
+    mem_limit: 1536m
+    logging: *logging
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # 접속을 받을 준비가 됐는지 본다. 백엔드는 이 확인이 통과한 뒤에 뜬다
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     ports:
       # 이 컴퓨터 안에서만 받는다. Docker 는 방화벽 규칙을 건너뛰므로 주소를 빼면 DB 가 바깥에 열린다
       - "127.0.0.1:${DB_PORT:-5432}:5432"
@@ -22,7 +41,11 @@ services:
   backend:
     profiles: [app]
     build: ./backend
-    depends_on: [db]
+    mem_limit: 1024m
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: prod
       # 같은 Docker 망의 DB 에 서비스 이름으로 붙는다. 포트는 컨테이너 안의 포트다
@@ -37,13 +60,38 @@ services:
       # Java 가 쓰는 메모리의 상한
       JAVA_TOOL_OPTIONS: -Xmx768m
       TZ: Asia/Seoul
+    volumes:
+      # 파일로 적재하는 관리 API 가 읽는 폴더. 컨테이너 안에서는 /data 다 (예: directory=/data/register)
+      - ./data:/data:ro
     ports:
+      # 관리 API 를 이 컴퓨터 안에서 부를 때 쓴다 (밖에서 오는 요청은 web 이 받고 관리 API 는 넘기지 않는다)
       - "127.0.0.1:18080:18080"
+
+  # 밖에서 닿는 유일한 문. 화면 파일을 내보내고, 허용한 조회 주소만 백엔드로 넘긴다 (deploy/nginx)
+  web:
+    profiles: [app]
+    build: ./frontend
+    mem_limit: 128m
+    logging: *logging
+    depends_on: [backend]
+    environment:
+      # 접속 기록의 시각을 한국 시간으로 적는다
+      TZ: Asia/Seoul
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/locations.conf:/etc/nginx/locations.conf:ro
+      - ./deploy/nginx/proxy.conf:/etc/nginx/proxy.conf:ro
+      # 사이트 설정. 뜰 때 conf.d/site.conf 로 만들어진다 (서버에서는 server.conf 가 이 자리에 놓인다)
+      - ./deploy/nginx/local.conf:/etc/nginx/templates/site.conf.template:ro
+    ports:
+      - "127.0.0.1:8088:80"
 
   # 숫자(지표)를 15초마다 읽어 쌓는다. 15일이 지나면 지운다
   prometheus:
     profiles: [monitoring]
     image: prom/prometheus:v3.17.0
+    mem_limit: 256m
+    logging: *logging
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=15d
@@ -57,33 +105,58 @@ services:
   loki:
     profiles: [monitoring]
     image: grafana/loki:3.7.11
+    mem_limit: 256m
+    logging: *logging
     command: -config.file=/etc/loki/loki.yml
     volumes:
       - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
 
-  # 이 구성(프로젝트)의 컨테이너 로그를 읽어 Loki 로 보낸다. 컨테이너 목록과 로그를 읽으려고 Docker 소켓을 쓴다
+  # Docker 소켓 앞에 두는 중계. 컨테이너 목록과 로그를 읽는 요청만 통과시키고, 만들기·지우기·실행은 막는다
+  # (소켓을 그대로 쥐면 이 컴퓨터 전체를 다룰 수 있으므로 수집기에는 이 중계만 보여 준다)
+  docker-socket-proxy:
+    profiles: [monitoring]
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    mem_limit: 64m
+    logging: *logging
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      POST: 0
+      # 통과시킨 요청을 하나하나 찍지 않는다
+      LOG_LEVEL: warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # 컨테이너 정보에는 환경 변수(비밀번호)도 들어 있다. 수집기만 닿는 따로 떨어진 망에 둔다
+    networks: [docker-socket]
+
+  # 이 구성(프로젝트)의 컨테이너 로그를 읽어 Loki 로 보낸다
   alloy:
     profiles: [monitoring]
     image: grafana/alloy:v1.23.0
+    mem_limit: 192m
+    logging: *logging
     command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
-    depends_on: [loki]
+    depends_on: [loki, docker-socket-proxy]
     environment:
       # 로그를 모을 컨테이너를 이 구성의 것으로 좁히는 데 쓴다 (deploy/alloy/config.alloy)
       COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME}
     volumes:
       - ./deploy/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy-data:/var/lib/alloy/data
+    # Loki 가 있는 기본 망과 소켓 중계가 있는 망 양쪽에 붙는다
+    networks: [default, docker-socket]
 
   # 그래프와 로그 검색 화면을 http://localhost:3000 에 띄운다
   grafana:
     profiles: [monitoring]
     image: grafana/grafana:13.4.1
+    mem_limit: 384m
+    logging: *logging
     depends_on: [prometheus, loki]
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      # 서버에서는 .env 에 GRAFANA_ADMIN_PASSWORD 를 꼭 적는다. 처음 뜰 때의 값만 쓰인다
+      # 처음 뜰 때의 값만 쓰인다. 서버에서는 .env 에 꼭 적는다 (docker-compose.server.yml 이 빠지면 띄우지 않는다)
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -97,6 +170,22 @@ services:
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
+
+  # 부하 시험. 띄워 두는 것이 아니라 한 번 돌리고 끝난다: docker compose --profile loadtest run --rm k6
+  k6:
+    profiles: [loadtest]
+    image: grafana/k6:2.4.0
+    command: run /scripts/user-flow.js
+    environment:
+      # 동시에 쓰는 사용자 수의 최댓값
+      PEAK_USERS: ${PEAK_USERS:-100}
+    volumes:
+      - ./deploy/k6:/scripts:ro
+
+networks:
+  # 소켓 중계와 수집기만 쓰는 망. 바깥으로 나가는 길도 없다
+  docker-socket:
+    internal: true
 
 volumes:
   db-data:

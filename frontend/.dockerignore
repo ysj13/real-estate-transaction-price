@@ -1,0 +1,6 @@
+# 이미지를 만들 때 보내지 않는 것
+node_modules/
+dist/
+# 화면 시안은 서비스에 내보내지 않는다
+mockup/
+public/mockup-*.html

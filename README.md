@@ -16,7 +16,7 @@
 ```
 backend/    Spring Boot 애플리케이션 (조회 API, 수집·적재 기능)
 frontend/   React 애플리케이션 (지도 화면 하나)
-deploy/     모니터링 설정 (Prometheus, Loki, 로그 수집기 Alloy, Grafana 대시보드)
+deploy/     서버 구성의 설정 (nginx, Prometheus, Loki, 로그 수집기 Alloy, Grafana 대시보드)
 ```
 
 ## 실행
@@ -26,9 +26,9 @@ deploy/     모니터링 설정 (Prometheus, Loki, 로그 수집기 Alloy, Grafa
 3. `backend` 에서 `./gradlew bootRun` (18080). 스키마는 Flyway 가 만듭니다.
 4. `frontend/.env.local` 에 `VITE_NAVER_MAP_CLIENT_ID`(네이버 클라우드 Maps 의 Client ID)와 `VITE_NAVER_MAP_STYLE_ID`(Map Style Editor 에서 발행한 스타일 ID, 없으면 기본 모양)를 적고 `npm install`, `npm run dev` (5173).
 
-### Docker 로 백엔드와 모니터링 띄우기
+### Docker 로 전부 띄우기
 
-서버에 올릴 구성을 그대로 띄웁니다. 백엔드는 `prod` 프로필로 뜹니다. `./gradlew bootRun` 과 같은 포트(18080)를 쓰므로 둘 중 하나만 띄웁니다.
+서버에 올릴 구성을 그대로 띄웁니다. 화면과 백엔드(`prod` 프로필), 모니터링이 뜹니다.
 
 ```
 docker compose --profile app --profile monitoring up -d --build
@@ -36,14 +36,25 @@ docker compose --profile app --profile monitoring up -d --build
 
 | 주소 | 무엇 |
 |---|---|
-| `http://localhost:18080` | 백엔드 |
+| `http://localhost:8088` | 화면과 조회 API. 밖에서 닿는 유일한 문(nginx)입니다 |
+| `http://localhost:18080` | 백엔드. 관리 API 를 부를 때만 씁니다 |
 | `http://localhost:3000` | Grafana (그래프, 로그 검색). 대시보드 "실거래뷰 백엔드" |
 | `http://localhost:9090` | Prometheus (지표 저장소) |
 
+- nginx 는 `GET /api/buildings`, `/api/map`, `/api/search` 와 화면 파일만 통과시킵니다. 관리 API(`/api/admin`)와 지표 주소는 404 로 답합니다. 주소(IP) 하나가 초당 10번(지역 요약은 1번)을 넘게 부르면 429 로 답합니다. 설정은 `deploy/nginx` 에 있습니다.
+- 백엔드가 `./gradlew bootRun` 과 같은 포트(18080)를 쓰므로 둘 중 하나만 띄웁니다.
 - DB 를 포함해 포트는 모두 이 컴퓨터 안(127.0.0.1)에서만 열립니다. Loki 와 백엔드의 지표 포트(18090, `/actuator/prometheus`)는 Docker 망 안에서만 닿습니다.
-- Grafana 의 첫 계정은 `admin` 이고 비밀번호는 `.env` 의 `GRAFANA_ADMIN_PASSWORD`(없으면 `admin`)입니다. 서버에서는 꼭 적습니다.
+- 컨테이너 안의 백엔드는 `data/` 폴더를 `/data` 로 봅니다. 파일로 적재하는 관리 API 에는 `/data/...` 경로를 줍니다.
+- 네이버 지도는 콘솔의 Web 서비스 URL 에 `http://localhost:8088` 을 더해야 나옵니다.
+- Grafana 의 첫 계정은 `admin` 이고 비밀번호는 `.env` 의 `GRAFANA_ADMIN_PASSWORD`(없으면 `admin`)입니다.
 - 로그는 이 구성으로 띄운 컨테이너의 것만 모읍니다. 지표는 15일, 로그는 14일 보관합니다.
-- 내릴 때는 `docker compose --profile app --profile monitoring stop backend prometheus loki alloy grafana`.
+- 내릴 때는 `docker compose --profile app --profile monitoring stop web backend prometheus loki alloy docker-socket-proxy grafana`.
+
+서버에서는 `docker-compose.server.yml` 을 덮어써서 띄웁니다. 80·443 을 밖으로 열고 https 설정(`deploy/nginx/server.conf`)을 쓰며, 컴퓨터가 다시 켜지면 저절로 뜹니다. 인증서는 `deploy/nginx/certificates/` 에 `origin.pem`, `origin.key` 로 두고, `.env` 에 `GRAFANA_ADMIN_PASSWORD` 가 없으면 뜨지 않습니다.
+
+```
+docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring up -d --build
+```
 
 ## 데이터 구조
 
