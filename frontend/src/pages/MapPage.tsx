@@ -216,13 +216,20 @@ export function MapPage() {
   )
 
   /** 단지 마커나 묶음 목록의 줄에 마우스를 잠깐 올려 두면 그 건물의 거리뷰 카드를 띄우고, 벗어나면 내린다 */
-  const hover = (e?: React.MouseEvent) => {
-    const el = (e?.target as HTMLElement | undefined)?.closest<HTMLElement>('[data-building]')
+  const hover = (e: React.MouseEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-building]')
     const marker = el ? byId.get(Number(el.dataset.building)) : undefined
     window.clearTimeout(hoverTimer.current)
     if (!el || !marker) return setHovered(null)
     if (marker.id === hovered?.marker.id) return
     hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), HOVER_DELAY)
+  }
+  /** 마우스가 지도나 카드를 벗어나면 카드를 내린다. 지도와 카드 사이를 오갈 때는 두고, 지도로 돌아온 뒤는 hover 가 정한다 */
+  const leave = (e: React.MouseEvent) => {
+    window.clearTimeout(hoverTimer.current)
+    const to = e.relatedTarget
+    if (to instanceof Element && (to.closest('.sv-card') || mapEl.current?.contains(to))) return
+    setHovered(null)
   }
 
   // 단지 사이의 실제 거리가 기준 안이면 한 마커로 묶는다. 기준 거리는 마커 폭이 그 배율에서 덮는 거리에서 나와서 확대하면 묶음이 풀린다
@@ -488,11 +495,13 @@ export function MapPage() {
 
   return (
     <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
-      <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={() => hover()} />
+      <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={leave} />
       {!mobile && (
         <>
-          <StreetCard target={cardOf(nextCardBuildings[0])} />
-          <StreetCard target={cardOf(nextCardBuildings[1])} />
+          {nextCardBuildings.map((buildingId, i) => {
+            const target = cardOf(buildingId)
+            return <StreetCard key={i} target={target} onLeave={target != null && target === hoveredCard ? leave : undefined} />
+          })}
         </>
       )}
       <MapControls getMap={() => mapRef.current} />

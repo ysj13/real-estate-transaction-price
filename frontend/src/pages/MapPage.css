@@ -183,7 +183,12 @@
 .map-screen .bl small { color: var(--sub); font-size: 12px; }
 .map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--text); white-space: nowrap; }
 /* 마커에 마우스를 올리면 마커 자리에서 펴지는 거리뷰 카드. 크기는 StreetCard.tsx 의 WIDTH, PHOTO_HEIGHT 와 같다 */
-.map-screen .sv-card { position: fixed; z-index: 1002; width: 220px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); overflow: hidden; pointer-events: none; }
+.map-screen .sv-card { position: fixed; z-index: 1002; width: 220px; border-radius: 12px; pointer-events: none; }
+.map-screen .sv-face { background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); overflow: hidden; }
+/* 마우스를 올려 뜬 카드는 마우스를 받는다. 그래야 사진 쪽으로 옮겨도 접히지 않는다. 고른 단지의 카드는 밑의 마커를 누를 수 있게 받지 않는다 */
+.map-screen .sv-card.holds { pointer-events: auto; cursor: pointer; }
+/* 거리뷰가 스스로 돌거나 확대되지 않게 사진은 마우스를 받지 않고 카드가 받는다 */
+.map-screen .sv-card .sv-photo, .map-screen .sv-card .sv-photo * { pointer-events: none !important; }
 .map-screen .sv-photo-box { position: relative; height: 124px; background: var(--bg); overflow: hidden; }
 .map-screen .sv-photo { width: 220px; height: 124px; transition: opacity .25s; }
 /* 장면을 찾는 동안에는 사진을 가리고 빛이 지나가는 뼈대를 보여 준다. 그러지 않으면 앞 건물의 장면이 바뀌는 것이 그대로 보인다 */

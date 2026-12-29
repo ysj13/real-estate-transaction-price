@@ -17,6 +17,8 @@ const PHOTO_HEIGHT = 124
 const ROOM_ABOVE = 230
 /** 카드가 펴지는 시간 (ms) */
 const GROW_MS = 220
+/** 누른 자리에서 이보다 멀리(px) 옮겨 놓으면 끈 것으로 본다 */
+const DRAG_PX = 4
 
 /**
  * 카드를 띄울 건물과, 카드가 가리킬 조각(단지 마커 또는 묶음 목록의 줄).
@@ -25,6 +27,12 @@ const GROW_MS = 220
 export interface StreetCardTarget {
   marker: MapMarker
   el: HTMLElement
+}
+
+interface Props {
+  target: StreetCardTarget | null
+  /** 마우스를 올려 뜬 카드에만 준다. 마커를 덮은 카드가 마우스를 받아 사진 위로 옮겨 가도 떠 있고, 카드에서 벗어나면 이것을 부른다 */
+  onLeave?: (e: React.MouseEvent) => void
 }
 
 /** 카드 두 장이 저마다 띄우는 건물 번호. 띄우는 것이 없는 카드는 null */
@@ -86,12 +94,16 @@ function placeOf(el: HTMLElement, merged: boolean, side: Side | null): { style: 
  * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 옮기면 조각과 함께 옮겨 가고, 조각이 지도에서 내려가면 숨는다.
  * 거리뷰를 한 번 만들어 계속 쓰려고, 띄울 것이 없을 때도 화면에 남아 숨어 있는다
  */
-export function StreetCard({ target }: { target: StreetCardTarget | null }) {
+export function StreetCard({ target, onLeave }: Props) {
   const cardEl = useRef<HTMLDivElement>(null)
+  /** 카드의 보이는 부분. 펴지는 움직임은 여기에만 준다. 그래야 마우스를 받는 넓이(cardEl)가 처음부터 다 펴진 크기라, 펴지는 동안 마우스를 옮겨도 접히지 않는다 */
+  const faceEl = useRef<HTMLDivElement>(null)
   const photoEl = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ReturnType<typeof streetView> | null>(null)
   /** 떠 있는 카드가 마커의 어느 쪽에 붙었는지. 카드가 내려가면 잊는다 */
   const sideRef = useRef<{ shown: string; side: Side | null } | null>(null)
+  /** 카드에서 마우스를 누른 자리 */
+  const pressRef = useRef({ x: 0, y: 0 })
   /** 장면을 다 찾은 건물과 그 결과. scene 이 null 이면 거리뷰가 없는 곳이다 */
   const [found, setFound] = useState<{ id: number; scene: Scene | null } | null>(null)
 
@@ -141,6 +153,19 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   const merged = el != null && !onList && el.dataset.building === String(marker?.id)
   const price = merged ? { area: el.querySelector('span')?.textContent, amount: el.querySelector('b')?.textContent } : null
 
+  // 마우스를 받는 카드는 커진 마커다. 그 위에서 누르거나 굴리거나 끌면 덮고 있는 마커에 그대로 넘겨 마커에서 한 것과 같게 한다
+  const holds = merged && onLeave != null
+  const pass = (e: React.MouseEvent) => el?.dispatchEvent(new MouseEvent(e.type, e.nativeEvent))
+  const press = (e: React.MouseEvent) => {
+    pressRef.current = { x: e.clientX, y: e.clientY }
+    pass(e)
+  }
+  // 카드를 잡고 지도를 끌었다 놓은 것은 누른 것이 아니다
+  const click = (e: React.MouseEvent) => {
+    if (Math.hypot(e.clientX - pressRef.current.x, e.clientY - pressRef.current.y) <= DRAG_PX) pass(e)
+  }
+  const passWheel = (e: React.WheelEvent) => el?.dispatchEvent(new WheelEvent(e.type, e.nativeEvent))
+
   /** 지금 떠 있는 카드: 건물과 뜬 곳(마커 위인지 목록 옆인지). 떠 있지 않으면 null */
   const shown = hidden ? null : `${id}-${onList}`
   // 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 조각에 붙은 채로 움직인다
@@ -158,7 +183,7 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
         card.style.left = `${style.left}px`
         card.style.top = style.top == null ? '' : `${style.top}px`
         card.style.bottom = style.bottom == null ? '' : `${style.bottom}px`
-        card.style.transformOrigin = String(style.transformOrigin)
+        faceEl.current!.style.transformOrigin = String(style.transformOrigin)
       }
       frame = requestAnimationFrame(follow)
     }
@@ -169,7 +194,7 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
   useEffect(() => {
     if (shown == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    cardEl.current?.animate(
+    faceEl.current?.animate(
       [
         { opacity: 0, transform: 'scale(.35)' },
         { opacity: 1, transform: 'scale(1)' },
@@ -179,23 +204,25 @@ export function StreetCard({ target }: { target: StreetCardTarget | null }) {
   }, [shown])
   // 거리뷰가 든 칸(sv-photo)은 한 번 만든 것을 계속 쓰므로, 띄울 것이 없을 때도 같은 모양으로 그려 둔다
   return (
-    <div className={`sv-card${state}`} ref={cardEl} hidden={hidden}>
-      <div className="sv-photo-box">
-        <div className="sv-photo" ref={photoEl} />
-        {scene && <div className="sv-date">{scene.date}</div>}
-      </div>
-      {marker && !onList && (
-        <div className="sv-body">
-          <b>{buildingLabel(marker)}</b>
-          <span>{facts.join(' · ')}</span>
-          {price && (
-            <div className="sv-price">
-              {price.area && <small>{price.area}</small>}
-              <em>{price.amount}</em>
-            </div>
-          )}
+    <div className={`sv-card${state}${holds ? ' holds' : ''}`} ref={cardEl} hidden={hidden} onMouseLeave={onLeave} onMouseDown={press} onClick={click} onWheel={passWheel}>
+      <div className="sv-face" ref={faceEl}>
+        <div className="sv-photo-box">
+          <div className="sv-photo" ref={photoEl} />
+          {scene && <div className="sv-date">{scene.date}</div>}
         </div>
-      )}
+        {marker && !onList && (
+          <div className="sv-body">
+            <b>{buildingLabel(marker)}</b>
+            <span>{facts.join(' · ')}</span>
+            {price && (
+              <div className="sv-price">
+                {price.area && <small>{price.area}</small>}
+                <em>{price.amount}</em>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
