@@ -1,0 +1,5 @@
+# 화면은 모두 읽어도 된다. 조회 API 도 막지 않는다 (검색 로봇이 화면을 그릴 때 부른다)
+User-agent: *
+Allow: /
+
+Sitemap: https://silgeoraeview.com/sitemap.xml

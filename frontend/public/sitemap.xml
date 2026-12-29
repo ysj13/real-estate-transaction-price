@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 검색 엔진에 알리는 주소 목록. 건물마다 제목과 설명이 따로 생기기 전까지는 첫 화면만 적는다 -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://silgeoraeview.com/</loc>
+  </url>
+</urlset>

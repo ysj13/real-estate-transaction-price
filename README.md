@@ -56,6 +56,10 @@ docker compose --profile app --profile monitoring up -d --build
 sh deploy/update.sh
 ```
 
+### 검색 엔진에 알리는 것
+
+제목·설명·공유 미리보기는 `frontend/index.html`, 미리보기 그림은 `frontend/public/preview.png`(1200×630), 검색 로봇 규칙과 주소 목록은 `frontend/public/robots.txt`, `sitemap.xml` 에 있습니다. 모두 `https://silgeoraeview.com` 을 대표 주소로 적습니다. 건물 주소(`/buildings/번호`)는 제목과 설명이 첫 화면과 같아 주소 목록에 넣지 않습니다. 수집하는 지역이나 거래가 바뀌면 설명 문구와 그림도 고칩니다.
+
 ### 검사와 배포
 
 - main 에 올리거나 PR 을 열면 깃허브(`.github/workflows/ci.yml`)가 백엔드 테스트와 화면 검사(prettier, 린트, 타입 검사와 빌드)를 돌립니다. 깃허브의 DB 에는 수집한 자료가 없어서, 자료가 있어야 도는 테스트는 건너뜁니다.
