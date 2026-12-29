@@ -10,7 +10,7 @@
 |---|---|
 | 백엔드 | Java 25, Spring Boot 4, Spring Data JPA, Flyway |
 | DB | PostgreSQL 18 |
-| 프론트엔드 | React 19, TypeScript, Vite, TanStack Query, 네이버 지도 |
+| 프론트엔드 | React 19, TypeScript, Vite, TanStack Query |
 | 서버 | AWS Lightsail, Docker Compose, nginx, Cloudflare |
 | 검사와 배포 | GitHub Actions, GitHub Container Registry |
 | 모니터링 | Prometheus, Loki, Alloy, Grafana |
@@ -92,41 +92,4 @@ erDiagram
 
 ## 아키텍처 구성도
 
-```mermaid
-flowchart TB
-    user["사용자 브라우저"]
-    naver["네이버 지도"]
-    cloudflare["Cloudflare<br/>DNS · https"]
-
-    subgraph server["AWS Lightsail 서버 (Docker Compose)"]
-        web["nginx<br/>화면 파일 · 호출 제한"]
-        backend["Spring Boot<br/>조회 API"]
-        db[("PostgreSQL")]
-        subgraph monitoring["모니터링"]
-            prometheus["Prometheus<br/>지표"]
-            loki["Loki · Alloy<br/>로그"]
-            grafana["Grafana"]
-        end
-    end
-
-    subgraph delivery["검사와 배포"]
-        actions["GitHub Actions<br/>테스트 · 이미지 만들기"]
-        registry["GitHub Container<br/>Registry"]
-    end
-
-    subgraph local["개발 PC"]
-        code["코드"]
-        source["국토교통부 실거래가<br/>건축물대장 등"]
-        collect["수집 · 적재"]
-    end
-
-    user -->|https| cloudflare --> web --> backend --> db
-    user -.->|바탕 지도| naver
-    backend -.-> prometheus --> grafana
-    web -.-> loki
-    backend -.-> loki --> grafana
-    code -->|push| actions --> registry
-    registry -->|서버가 5분마다 가져감| web
-    registry --> backend
-    source --> collect -->|DB 사본 옮기기| db
-```
+![아키텍처 구성도: 사용자는 Cloudflare 를 거쳐 AWS Lightsail 서버의 nginx, Spring Boot, PostgreSQL 로 이어지고, 자료 수집은 개발 PC 에서, 배포는 GitHub Actions 로 한다](images/architecture.svg)
