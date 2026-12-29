@@ -27,7 +27,15 @@ export function streetView(el: HTMLElement) {
       const limit = window.setTimeout(() => done(false), FIND_TIMEOUT)
       settled = done
       if (pano) return pano.setPosition(position)
-      pano = new naver.maps.Panorama(el, { position, pov: { pan: 0, tilt: 12, fov: 100 }, flightSpot: false, aroundControl: false, zoomControl: false })
+      // 크기를 직접 알려 준다. 맡겨 두면 화면에 보이는 크기를 재는데, 카드가 펴지는 도중이면 작게 잡힌다
+      pano = new naver.maps.Panorama(el, {
+        size: { width: el.offsetWidth, height: el.offsetHeight },
+        position,
+        pov: { pan: 0, tilt: 12, fov: 100 },
+        flightSpot: false,
+        aroundControl: false,
+        zoomControl: false,
+      })
       naver.maps.Event.addListener(pano, 'pano_status', (status) => settled?.(status === 'OK'))
     })
   }

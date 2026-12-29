@@ -92,7 +92,7 @@ declare namespace naver.maps {
   /** 거리뷰. panorama 모듈을 불러와야 쓸 수 있다 */
   class Panorama {
     /** position 에서 가장 가까운 장면을 띄운다 */
-    constructor(container: HTMLElement, options: { position: LatLng; pov: PanoramaPov; flightSpot?: boolean; aroundControl?: boolean; zoomControl?: boolean })
+    constructor(container: HTMLElement, options: { size?: { width: number; height: number }; position: LatLng; pov: PanoramaPov; flightSpot?: boolean; aroundControl?: boolean; zoomControl?: boolean })
     setPosition(position: LatLng): void
     setPov(pov: PanoramaPov): void
     /** 지금 장면. coord 는 찍은 자리(x 경도, y 위도), photodate 는 촬영 일시 (YYYY-MM-DD ...) */
