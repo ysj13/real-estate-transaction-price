@@ -40,7 +40,7 @@
 - 수집한 자료가 있어야 도는 테스트는 `CollectedData.assumeLoaded` 로 시작한다. 이유: 깃허브에서 검사할 때는 자료가 없는 빈 DB 에 붙는다.
 - 받은 응답으로 만든 자료는 `src/test/resources` 에 두고 출처를 `docs/technical-reference.md` 에 적는다.
 
-## 프런트엔드
+## 프론트엔드
 
 - 화면은 `api/client.ts` 의 함수만 호출한다. 응답 타입은 `types.ts` 에 백엔드 응답과 같은 이름으로 둔다.
 - 금액·날짜·건물 이름을 글로 바꾸는 일은 `format.ts` 를 거친다.

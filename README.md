@@ -10,7 +10,7 @@
 |---|---|
 | 백엔드 | Java 25, Spring Boot 4, Spring Data JPA, Flyway |
 | DB | PostgreSQL 18 |
-| 프런트엔드 | React 19, TypeScript, Vite, TanStack Query, 네이버 지도 |
+| 프론트엔드 | React 19, TypeScript, Vite, TanStack Query, 네이버 지도 |
 | 서버 | AWS Lightsail, Docker Compose, nginx, Cloudflare |
 | 검사와 배포 | GitHub Actions, GitHub Container Registry |
 | 모니터링 | Prometheus, Loki, Alloy, Grafana |
