@@ -55,7 +55,7 @@
 <text x="1716" y="420" font-size="22" font-weight="500" fill="#111" text-anchor="middle">Container Registry</text>
 <path d="M1768 303V350" fill="none" stroke="#777" stroke-width="4" marker-end="url(#a)"/>
 <path d="M1470 395H1346" fill="none" stroke="#777" stroke-width="4" marker-end="url(#a)"/>
-<text x="1402" y="350" font-size="19" fill="#555" text-anchor="middle" stroke="#fff" stroke-width="7" paint-order="stroke">5분마다</text>
+<text x="1402" y="350" font-size="19" fill="#555" text-anchor="middle" stroke="#fff" stroke-width="7" paint-order="stroke">신호를 받으면</text>
 <text x="1402" y="376" font-size="19" fill="#555" text-anchor="middle" stroke="#fff" stroke-width="7" paint-order="stroke">새 버전 가져감</text>
 <rect x="1470" y="590" width="390" height="340" rx="6" fill="none" stroke="#f58536" stroke-width="3"/>
 <text x="1665" y="972" font-size="28" font-weight="500" fill="#111" text-anchor="middle">개발 PC (자료 수집)</text>
