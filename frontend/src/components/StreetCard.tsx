@@ -191,8 +191,9 @@ export function StreetCard({ target, onLeave }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [el, shown, merged])
 
-  // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다
-  useEffect(() => {
+  // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다.
+  // 화면에 나오기 전에 움직임을 건다. 나온 뒤에 걸면 다 펴진 카드가 먼저 비쳐 두 번 펴지는 것처럼 보인다
+  useLayoutEffect(() => {
     if (shown == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     faceEl.current?.animate(
       [
