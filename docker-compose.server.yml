@@ -25,6 +25,9 @@ services:
       - ./deploy/nginx/cloudflare.conf:/etc/nginx/cloudflare.conf:ro
       # Cloudflare 원본 서버 인증서 (origin.pem, origin.key). 깃에 올리지 않는다
       - ./deploy/nginx/certificates:/etc/nginx/certificates:ro
+    # 배포 신호를 서버(컨테이너 밖)의 listener.py 로 넘길 수 있게 서버를 가리키는 이름을 준다
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports: !override
       - "80:80"
       - "443:443"

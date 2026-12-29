@@ -1,5 +1,6 @@
 #!/bin/sh
-# 서버에서 새 이미지를 가져와 다시 띄운다. cron 이 몇 분마다 부른다 (바뀐 것이 없으면 아무 일도 하지 않는다).
+# 서버에서 새 이미지를 가져와 다시 띄운다 (바뀐 것이 없으면 아무 일도 하지 않는다).
+# 깃허브가 이미지를 올린 직후 보내는 신호를 받아 돌고 (deploy/hook/listener.py), 신호를 놓쳤을 때를 위해 cron 이 한 시간마다 부른다.
 # 이미지는 깃허브가 검사를 통과한 커밋으로 만들어 올린 것이다 (.github/workflows/ci.yml).
 # 설정 파일(compose, nginx)은 그 이미지를 만든 커밋의 것으로 맞춘다. 그래서 검사를 통과하지 못한 커밋은 서버에 반영되지 않는다.
 set -eu
@@ -9,9 +10,15 @@ compose() {
   docker compose -f docker-compose.yml -f docker-compose.server.yml --profile app --profile monitoring "$@"
 }
 
-# 한 번에 하나만 돈다. 앞의 것이 아직 돌고 있으면 이번은 건너뛴다
+# 자동 배포를 멈춰 둔 동안에는 아무것도 하지 않는다 (멈추기: touch ~/realty-deploy.paused, 되살리기: rm ~/realty-deploy.paused)
+if [ -e "$HOME/realty-deploy.paused" ]; then
+  echo "$(date '+%F %T') 자동 배포가 멈춰 있어 건너뛴다 (~/realty-deploy.paused)"
+  exit 0
+fi
+
+# 한 번에 하나만 돈다. 앞의 것이 돌고 있으면 끝나기를 기다렸다가 돈다 (앞의 것이 가져간 뒤에 올라온 이미지를 놓치지 않게)
 exec 9> /tmp/realty-update.lock
-flock -n 9 || exit 0
+flock -w 900 9 || exit 0
 
 compose pull --quiet backend web
 

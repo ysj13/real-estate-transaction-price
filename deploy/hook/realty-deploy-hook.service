@@ -1,0 +1,21 @@
+# 배포 신호를 받는 프로그램(listener.py)을 서버가 켜질 때마다 띄운다.
+# 설치: sudo cp deploy/hook/realty-deploy-hook.service /etc/systemd/system/ && sudo systemctl enable --now realty-deploy-hook
+# listener.py 를 고친 뒤에는: sudo systemctl restart realty-deploy-hook
+[Unit]
+Description=실거래뷰 배포 신호 받기
+# 듣는 주소(172.17.0.1)는 Docker 가 뜬 뒤에 생긴다
+After=docker.service
+Requires=docker.service
+
+[Service]
+User=ubuntu
+# DEPLOY_HOOK_SECRET 한 줄이 든 파일. 깃허브 저장소 비밀값 DEPLOY_HOOK_SECRET 과 같은 값이다
+EnvironmentFile=/home/ubuntu/realty-hook.env
+ExecStart=/usr/bin/python3 /home/ubuntu/realty/deploy/hook/listener.py
+Restart=always
+RestartSec=5
+# 이 서비스를 다시 띄워도 돌고 있던 update.sh 는 끝까지 돌게 둔다
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target
