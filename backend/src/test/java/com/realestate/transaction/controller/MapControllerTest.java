@@ -2,6 +2,8 @@ package com.realestate.transaction.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.realestate.transaction.CollectedData;
 import com.realestate.transaction.domain.DealKind;
@@ -15,10 +17,13 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -32,10 +37,10 @@ import org.springframework.web.server.ResponseStatusException;
 class MapControllerTest {
 
     private static final String SIGUNGU = "00000";
-    private static final BigDecimal SEA_SOUTH = number("37.0");
-    private static final BigDecimal SEA_WEST = number("125.0");
-    private static final BigDecimal SEA_NORTH = number("37.1");
-    private static final BigDecimal SEA_EAST = number("125.1");
+    private static final double SEA_SOUTH = 37.0;
+    private static final double SEA_WEST = 125.0;
+    private static final double SEA_NORTH = 37.1;
+    private static final double SEA_EAST = 125.1;
     private static final String BOUNDARY =
             "{\"type\":\"MultiPolygon\",\"coordinates\":[[[[125.05,37.05],[125.06,37.05],[125.06,37.06],[125.05,37.05]]]]}";
 
@@ -57,7 +62,7 @@ class MapControllerTest {
         BigDecimal north = number("37.51");
         BigDecimal east = number("127.04");
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(south, west, north, east, Set.of(HousingType.APT), DealKind.SALE);
+        List<MapMarkerResponse> markers = mapController.getMarkers(37.49, 127.02, 37.51, 127.04, Set.of(HousingType.APT), DealKind.SALE);
 
         assertThat(markers).isNotEmpty();
         assertThat(markers).allSatisfy(marker -> {
@@ -79,22 +84,40 @@ class MapControllerTest {
     @Test
     void 꼭짓점이_뒤바뀌면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.51"), number("127.02"), number("37.49"), number("127.04"), Set.of(HousingType.APT), DealKind.SALE))
+                37.51, 127.02, 37.49, 127.04, Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.49"), number("127.04"), number("37.51"), number("127.02"), Set.of(HousingType.APT), DealKind.SALE))
+                37.49, 127.04, 37.51, 127.02, Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    @Timeout(10)
+    void 좌표가_위도_경도의_범위를_벗어나면_오래_계산하지_않고_400() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(mapController).build();
+        for (String value : List.of("1e50000000", "-1e50000000", "NaN", "Infinity", "91")) {
+            mockMvc.perform(get("/api/map/markers")
+                            .param("swLat", "37.0").param("swLng", "125.0").param("neLat", value).param("neLng", "125.1"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get("/api/map/markers")
+                        .param("swLat", "37.0").param("swLng", "125.0").param("neLat", "37.1").param("neLng", "181"))
+                .andExpect(status().isBadRequest());
+        // 0 에 아주 가까운 값도 오래 걸리지 않는다
+        mockMvc.perform(get("/api/map/markers")
+                        .param("swLat", "1e-50000000").param("swLng", "125.0").param("neLat", "0.1").param("neLng", "125.1"))
+                .andExpect(status().isOk());
     }
 
     @Test
     void 범위가_너무_넓으면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.31"), number("127.1"), Set.of(HousingType.APT), DealKind.SALE))
+                37.0, 127.0, 37.31, 127.1, Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                number("37.0"), number("127.0"), number("37.1"), number("127.31"), Set.of(HousingType.APT), DealKind.SALE))
+                37.0, 127.0, 37.1, 127.31, Set.of(HousingType.APT), DealKind.SALE))
                 .isInstanceOf(ResponseStatusException.class);
     }
 

@@ -27,7 +27,7 @@ public class SearchController {
      * 건물은 이름이 맞는 건물, 찾은 지역 안의 건물, 이름이 맞는 첫 건물 가까이의 건물 순서로 이은 목록에서
      * buildingOffset 개를 건너뛴 다음 5개를 돌려준다 (더 보기).
      * 지도 중심(centerLat, centerLng)을 같이 주면 이름이 검색어로 시작하는 것 안에서 가까운 것을 먼저 돌려준다 (정렬 규칙은 SearchService).
-     * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 없는 주거 형태거나 중심 좌표가 하나만 있거나 범위를 벗어나거나
+     * 검색어가 비어 있으면 빈 결과, 50자를 넘거나 DB 가 받지 못하는 글자(코드 0)가 있거나 없는 주거 형태거나 중심 좌표가 하나만 있거나 범위를 벗어나거나
      * buildingOffset 이 0 ~ 25 밖이면 400.
      */
     @GetMapping
@@ -38,6 +38,9 @@ public class SearchController {
                                  @RequestParam(defaultValue = "0") int buildingOffset) {
         if (query.length() > MAX_QUERY_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어가 너무 깁니다");
+        }
+        if (query.indexOf('\0') >= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "검색어에 쓸 수 없는 글자가 있습니다");
         }
         if (buildingOffset < 0 || buildingOffset > SearchService.MAX_BUILDING_OFFSET) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "건너뛸 건물 수가 올바르지 않습니다");

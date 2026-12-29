@@ -15,6 +15,7 @@ import com.realestate.transaction.dto.SearchResponse.Match;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -82,6 +83,13 @@ class SearchControllerTest {
         assertThat(searchController.search("  ", Set.of(HousingType.APT), null, null, 0).buildings()).isEmpty();
         assertThat(searchController.search("%", Set.of(HousingType.APT), null, null, 0).buildings()).isEmpty();
         assertThat(searchController.search("_", Set.of(HousingType.APT), null, null, 0).regions()).isEmpty();
+    }
+
+    @Test
+    void DB_가_받지_못하는_글자가_든_검색어는_400() {
+        assertThatThrownBy(() -> searchController.search("은마\0", Set.of(HousingType.APT), null, null, 0))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test

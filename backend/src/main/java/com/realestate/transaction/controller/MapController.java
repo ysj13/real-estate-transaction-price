@@ -36,16 +36,24 @@ public class MapController {
      * 지도에 찍을 건물 마커 목록. 화면의 남서(sw)·북동(ne) 꼭짓점으로 범위를 받고, housingTypes 의 건물만 돌려준다.
      * housingTypes 는 쉼표로 이어 여러 개를 받는다 (예: APT,OFFI). 좌표가 없는 건물은 빠진다.
      * 건물마다 붙는 가격은 dealKind 의 거래로 낸다 (SALE 매매, JEONSE 전세).
-     * 값이 빠졌거나 숫자가 아니거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 MAX_SPAN 보다 넓거나, 없는 주거 형태면 400.
+     * 값이 빠졌거나 숫자가 아니거나, 위도·경도의 범위를 벗어났거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 MAX_SPAN 보다 넓거나, 없는 주거 형태면 400.
      */
     @GetMapping("/markers")
     public List<MapMarkerResponse> getMarkers(
-            @RequestParam("swLat") BigDecimal southLatitude,
-            @RequestParam("swLng") BigDecimal westLongitude,
-            @RequestParam("neLat") BigDecimal northLatitude,
-            @RequestParam("neLng") BigDecimal eastLongitude,
+            @RequestParam("swLat") double south,
+            @RequestParam("swLng") double west,
+            @RequestParam("neLat") double north,
+            @RequestParam("neLng") double east,
             @RequestParam(defaultValue = "APT") Set<HousingType> housingTypes,
             @RequestParam(defaultValue = "SALE") DealKind dealKind) {
+        // BigDecimal 로 바로 받으면 1e50000000 같은 값의 뺄셈 하나가 몇십 초씩 걸린다. 그래서 double 로 받아 범위를 먼저 본다
+        if (!isLatitude(south) || !isLatitude(north) || !isLongitude(west) || !isLongitude(east)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "좌표가 올바르지 않습니다");
+        }
+        BigDecimal southLatitude = BigDecimal.valueOf(south);
+        BigDecimal westLongitude = BigDecimal.valueOf(west);
+        BigDecimal northLatitude = BigDecimal.valueOf(north);
+        BigDecimal eastLongitude = BigDecimal.valueOf(east);
         if (southLatitude.compareTo(northLatitude) > 0 || westLongitude.compareTo(eastLongitude) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "남서 꼭짓점이 북동 꼭짓점보다 위나 오른쪽에 있습니다");
         }
@@ -54,6 +62,15 @@ public class MapController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 범위가 너무 넓습니다");
         }
         return buildingService.findMapMarkers(southLatitude, westLongitude, northLatitude, eastLongitude, housingTypes, dealKind);
+    }
+
+    /** 숫자가 아닌 값(NaN)이면 비교가 늘 거짓이라 여기서 걸러진다. */
+    private static boolean isLatitude(double value) {
+        return Math.abs(value) <= 90;
+    }
+
+    private static boolean isLongitude(double value) {
+        return Math.abs(value) <= 180;
     }
 
     /**
