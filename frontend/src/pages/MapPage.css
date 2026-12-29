@@ -12,8 +12,7 @@
 .map-screen .hint { animation: fade-in .26s ease; }
 .map-screen .mp-panel { animation: panel-in .3s cubic-bezier(.2,.8,.2,1); }
 /* 단지를 열고 닫을 때 검색창과 필터가 자리를 옮기는 것도 미끄러지듯 옮긴다 */
-.map-screen .top { transition: left .3s cubic-bezier(.2,.8,.2,1), gap .3s cubic-bezier(.2,.8,.2,1); }
-.map-screen .search { transition: width .3s cubic-bezier(.2,.8,.2,1), background-color .3s ease, box-shadow .3s ease; }
+.map-screen .top { transition: left .3s cubic-bezier(.2,.8,.2,1); }
 /* 움직임을 줄이도록 설정한 기기에서는 전환을 모두 끈다 */
 @media (prefers-reduced-motion: reduce) {
   .map-screen *, .map-screen *::before, .map-screen *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -23,8 +22,11 @@
 .map-screen .top { position: absolute; top: 24px; left: 24px; z-index: 1002; display: flex; gap: 10px; align-items: flex-start; }
 .map-screen .card { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); }
 .map-screen .search { width: 368px; }
-.map-screen.open .top { left: 30px; gap: 30px; } /* 간격: 패널 오른쪽 끝에서 10px. 닫혔을 때 검색창과의 간격과 같다 */
-.map-screen.open .search { width: 356px; box-shadow: none; background: var(--bg); }
+/* 단지를 열면 검색창과 필터가 패널 오른쪽 바깥으로 밀려난다 (패널 오른쪽 끝에서 10px). 폭이 모자라면 검색창이 줄고, 그래도 모자라면 필터가 아랫줄로 내려간다 */
+@media (min-width: 768px) {
+  .map-screen.open .top { left: 416px; right: 16px; flex-wrap: wrap; }
+  .map-screen.open .search { flex: 0 1 368px; min-width: 240px; }
+}
 .map-screen .search { position: relative; }
 .map-screen .search-icon { position: absolute; left: 14px; top: 13px; color: var(--sub); pointer-events: none; }
 .map-screen .search input { width: 100%; height: 44px; padding: 0 14px 0 40px; border: 0; border-radius: 16px; font-size: 15px; outline: none; background: transparent; }
@@ -92,7 +94,7 @@
 @keyframes ctl-pulse { 50% { opacity: .3; } }
 .map-screen .hint { position: absolute; right: 72px; bottom: 14px; z-index: 1000; background: rgba(255,255,255,.9); color: var(--sub); font-size: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
 .map-screen .mp-panel { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 396px; z-index: 1001; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); overflow-y: auto; scrollbar-width: none; padding: 0 20px 56px; }
-.map-screen .mp-panel::before { content: ''; display: block; position: sticky; top: 0; z-index: 2; height: 66px; margin: 0 -20px 8px; background: var(--surface); }
+.map-screen .mp-panel::before { content: ''; display: block; position: sticky; top: 0; z-index: 2; height: 24px; margin: 0 -20px; background: var(--surface); }
 .map-screen .mp-panel::-webkit-scrollbar { display: none; }
 .map-screen .mp-sb { position: absolute; left: 397px; width: 5px; border-radius: 999px; background: #c4c9d1; z-index: 1003; pointer-events: none; opacity: 0; transition: opacity .2s; }
 .map-screen .mp-sb[hidden] { display: none; }
