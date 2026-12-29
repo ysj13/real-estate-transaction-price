@@ -178,6 +178,9 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       # 화면이 부를 때마다 찍는 안내 로그는 남기지 않는다
       GF_LOG_LEVEL: warn
+      # 들어가면 바로 실거래뷰 상태 화면이 한국어로 열린다
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/backend.json
+      GF_USERS_DEFAULT_LANGUAGE: ko-KR
       TZ: Asia/Seoul
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
