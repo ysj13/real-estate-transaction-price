@@ -9,6 +9,7 @@ declare namespace naver.maps {
     lng(): number
   }
   class LatLngBounds {
+    constructor(sw: LatLng, ne: LatLng)
     getSW(): LatLng
     getNE(): LatLng
   }
@@ -30,6 +31,8 @@ declare namespace naver.maps {
         center: LatLng
         zoom: number
         maxZoom?: number
+        /** 화면이 이 범위 밖으로 나가지 않는다. 범위가 화면을 채우는 배율보다 더 축소되지도 않는다 */
+        maxBounds?: LatLngBounds
         /** GL(벡터) 방식으로 그린다. 맞춤 스타일은 이 방식에서만 된다 */
         gl?: boolean
         /** Map Style Editor 에서 발행한 스타일 ID */

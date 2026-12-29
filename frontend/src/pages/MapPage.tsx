@@ -15,6 +15,7 @@ import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { bundleByDistance, DEFAULT_HOUSING, escapeHtml, isPyFiltered, PY_MAX, pyOf, stat } from '../mapUtil'
 import type { MarkerStat } from '../mapUtil'
 import type { Boundary, DealKind, HousingType, MapMarker, RegionUnit, SearchResult } from '../types'
+import { serviceAreaBounds } from '../serviceArea'
 import { useIsMobile } from '../useIsMobile'
 import './MapPage.css'
 
@@ -255,6 +256,7 @@ export function MapPage() {
           center: new naver.maps.LatLng(START_CENTER.lat, START_CENTER.lng),
           zoom: START_ZOOM,
           maxZoom: MAX_ZOOM,
+          maxBounds: serviceAreaBounds(),
           gl: true,
           customStyleId: naverStyleId,
         })

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isInServiceArea } from '../serviceArea'
 
 interface Props {
   /** 지도. 아직 만들어지지 않았으면 null */
@@ -12,7 +13,7 @@ const MESSAGE_MS = 3000
 /** 지도 오른쪽 아래의 단추들: 확대, 축소, 내 위치로 가기 */
 export function MapControls({ getMap }: Props) {
   const [locating, setLocating] = useState(false)
-  /** 내 위치를 못 얻었을 때 잠깐 보여 주는 말 */
+  /** 내 위치로 갈 수 없을 때 잠깐 보여 주는 말 */
   const [message, setMessage] = useState('')
   useEffect(() => {
     if (!message) return
@@ -33,6 +34,7 @@ export function MapControls({ getMap }: Props) {
         setLocating(false)
         const map = getMap()
         if (!map) return
+        if (!isInServiceArea(coords.latitude, coords.longitude)) return setMessage('지금은 수도권만 볼 수 있습니다')
         if (map.getZoom() < LOCATE_ZOOM) map.setZoom(LOCATE_ZOOM)
         map.setCenter(new naver.maps.LatLng(coords.latitude, coords.longitude))
       },
