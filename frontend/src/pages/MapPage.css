@@ -129,6 +129,8 @@
 .map-screen .seg::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n)); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.12); transform: translateX(calc(var(--i) * (100% + 4px))); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
 .map-screen .seg button { position: relative; padding: 6px 16px; border: 0; border-radius: 10px; background: none; color: var(--sub); white-space: nowrap; }
 .map-screen .seg button.on { color: var(--text); font-weight: 700; }
+/* 거래가 없는 유형. 고르면 다른 자리와 같게 적는다 */
+.map-screen .seg button.none:not(.on) { color: #b6bcc5; }
 .map-screen .periods { margin-bottom: 12px; }
 .map-screen .periods button { padding: 6px 0; font-size: 13px; }
 .map-screen .chart-wrap { position: relative; }

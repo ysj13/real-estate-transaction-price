@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
-import { DEAL_KINDS, groupAreas, mostDealtArea, pyOfTypes, SIMILAR_AREA } from '../mapUtil'
+import { DEAL_KINDS, groupAreas, mostDealtArea, openingKind, pyOfTypes, SIMILAR_AREA } from '../mapUtil'
 import { subwayLineColor, subwayLineInk } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -125,8 +125,8 @@ function areaChoices(exclusiveAreas: number[], b: BuildingDetail | undefined, gr
 
 interface Props {
   buildingId: number
-  /** 지도에서 고른 거래 유형 중 첫 번째. 실거래가가 이 탭으로 열린다. 지도에서 바꾸면 패널을 새로 열어 따라가게 한다 (MapPage 의 key) */
-  dealKind: DealKind
+  /** 지도에서 고른 거래 유형들. 실거래가가 이 중 마커에 적힌 유형의 탭으로 열린다. 첫 번째가 바뀌면 패널을 새로 열어 따라가게 한다 (MapPage 의 key) */
+  dealKinds: DealKind[]
   /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 거래가 가장 많은 평형 */
   area: number | null
   onAreaChange: (area: number) => void
@@ -155,26 +155,26 @@ function BackIcon() {
  * 지도 왼쪽의 단지 상세 패널: 건물명과 주소·요약 → 실거래가 → 단지 상세 정보 → 주변 정보.
  * 폰 폭에서는 화면을 다 덮고, 닫기 대신 맨 위의 뒤로 가기로 빠져나간다 (모양은 MapPage.css 가 바꾼다)
  */
-export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClose }: Props) {
+export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClose }: Props) {
   const building = useQuery({ queryKey: ['building', buildingId], queryFn: () => fetchBuilding(buildingId) })
   const salesQuery = useQuery({
     queryKey: ['sales', buildingId],
     queryFn: () => fetchSales(buildingId),
   })
-  // 실거래가의 탭. 지도의 거래 유형으로 열리고, 패널에서 바꾼 탭은 다른 건물로 옮겨 가도 이어진다
-  const [kind, setKind] = useState<DealKind>(dealKind)
+  // 전세·월세는 매매 탭을 볼 때도 받는다. 거래가 없는 탭을 흐리게 적고, 매매가 없는 단지를 거래가 있는 탭으로 열려면 있어야 한다
+  const rentsQuery = useQuery({
+    queryKey: ['rents', buildingId],
+    queryFn: () => fetchRents(buildingId),
+  })
+  // 패널에서 고른 탭. 탭을 누른 것은 다른 건물로 옮겨 가도 이어지고(buildingId 가 없다), 평형만 바꾼 것은 그 건물에서만 보던 탭에 머문다.
+  // 고르지 않았으면 openingKind 가 정한다
+  const [picked, setPicked] = useState<{ kind: DealKind; buildingId?: number } | null>(null)
   const nearbyQuery = useQuery({
     queryKey: ['nearby', buildingId],
     queryFn: () => fetchNearby(buildingId),
   })
   /** 걸어서 MAX_WALK_MINUTES 분 미만인 역만 보여 준다. 아직 받지 못했으면 undefined */
   const walkableStations = nearbyQuery.data?.subwayStations.filter((station) => walkMinutes(station.distanceMeters) < MAX_WALK_MINUTES)
-  // 전세·월세는 그 탭을 처음 열 때 받는다
-  const rentsQuery = useQuery({
-    queryKey: ['rents', buildingId],
-    queryFn: () => fetchRents(buildingId),
-    enabled: kind !== 'SALE',
-  })
   const [more, setMore] = useState({ key: '', shown: 5 })
   // 타입만 다른 같은 평형(84.9 · 84.99 …)을 하나로 본다. 끄면 전용면적마다 따로 본다
   const [grouped, setGrouped] = useState(true)
@@ -187,18 +187,36 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   const barRef = useRef<HTMLDivElement>(null)
 
   const b = building.data
-  // 고른 거래 유형의 거래 전부 (최신순). 아직 받지 못했으면 undefined
+  // 거래 유형마다의 거래 전부 (최신순). 아직 받지 못했으면 undefined
+  const dealsOf = useMemo<Record<DealKind, Deal[] | undefined>>(
+    () => ({
+      SALE: salesQuery.data,
+      JEONSE: rentsQuery.data?.filter((r) => r.monthlyRent === 0).map(dealOf),
+      MONTHLY_RENT: rentsQuery.data?.filter((r) => r.monthlyRent !== 0).map(dealOf),
+    }),
+    [salesQuery.data, rentsQuery.data],
+  )
+  // 그중 해제되지 않은 것. 마커처럼 해제 거래는 세지 않는다. 해제는 매매에만 있다
+  const validOf = useMemo(() => ({ ...dealsOf, SALE: dealsOf.SALE?.filter((d) => !d.isCanceled) }), [dealsOf])
+  // 여는 면적. 주소에 없으면(검색으로 열었거나 거래가 없는 단지) 마커처럼 지도에서 고른 유형들의 거래를 합쳐 가장 많은 평형이다. 거래를 다 받기 전에는 정할 수 없어 undefined 로 둔다.
+  // 다른 평형이 먼저 비쳤다가 바뀌지 않게 한다
+  const mapDeals = dealKinds.map((k) => validOf[k])
+  const openArea = area ?? (mapDeals.every((list) => list != null) ? mostDealtArea(mapDeals.flat()) : undefined)
+  const pickedKind = picked && (picked.buildingId ?? buildingId) === buildingId ? picked.kind : null
+  /** 보고 있는 탭 */
+  const kind = pickedKind ?? (openArea === undefined ? dealKinds[0] : openingKind(dealKinds, validOf, openArea))
   const dealsQuery = kind === 'SALE' ? salesQuery : rentsQuery
-  const deals: Deal[] | undefined = kind === 'SALE' ? salesQuery.data : rentsQuery.data?.filter((r) => (kind === 'JEONSE') === (r.monthlyRent === 0)).map(dealOf)
+  // 이 탭의 거래 전부. 아직 받지 못했거나 열 면적을 정하지 못했으면 undefined
+  const deals = openArea === undefined && !salesQuery.isError && !rentsQuery.isError ? undefined : dealsOf[kind]
   // 고를 수 있는 전용면적. 매매는 건물 정보에 든 것, 전세·월세는 그 거래에 나온 것 (매매가 없는 임대 단지도 있다)
   const exclusiveAreas = kind === 'SALE' ? (b?.exclusiveAreas ?? []) : [...new Set((deals ?? []).map((d) => d.exclusiveArea))].sort((x, y) => x - y)
   // 면적 목록을 받은 뒤에는 거기 없는 면적을 없는 값으로 본다
   const loaded = kind === 'SALE' ? b != null : deals != null
   // 지도는 고른 거래 유형들을 합쳐 평형의 대표 면적을 정하므로, 이 탭의 거래에는 그 면적이 없고 같은 평형의 다른 면적만 있을 수 있다. 그때는 그 평형(1㎡ 미만 차이)의 면적으로 연다
-  const sameType = area == null ? undefined : (exclusiveAreas.find((a) => a === area) ?? exclusiveAreas.find((a) => Math.abs(a - area) < SIMILAR_AREA))
-  // 열 면적을 모르면 마커처럼 거래가 가장 많은 평형을 연다 (해제 거래는 세지 않는다). 거래를 받기 전에는 정하지 않는다. 다른 평형이 먼저 비쳤다가 바뀌지 않게 한다
-  const defaultArea = deals && (mostDealtArea(deals.filter((d) => !d.isCanceled)) ?? exclusiveAreas[0])
-  const selectedArea = (area != null && !loaded ? area : (sameType ?? defaultArea)) ?? null
+  const sameType = openArea == null ? undefined : (exclusiveAreas.find((a) => a === openArea) ?? exclusiveAreas.find((a) => Math.abs(a - openArea) < SIMILAR_AREA))
+  // 여는 평형이 이 탭에 없으면 이 탭에서 거래가 가장 많은 평형을 연다
+  const defaultArea = deals && (mostDealtArea(validOf[kind] ?? []) ?? exclusiveAreas[0])
+  const selectedArea = (openArea != null && !loaded ? openArea : (sameType ?? defaultArea)) ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 거래 유형이나 면적이 바뀌면 다시 5건부터
   const listKey = `${buildingId}-${kind}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
@@ -246,6 +264,8 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
     }
   }, [picking])
 
+  /** 거래가 없는 유형들. 아직 받지 못한 유형은 넣지 않는다 */
+  const noDealKinds = DEAL_KINDS.map((d) => d.kind).filter((k) => validOf[k]?.length === 0)
   const choices = areaChoices(exclusiveAreas, b, grouped)
   const current = choices.find((c) => selectedArea != null && c.areas.includes(selectedArea)) ?? null
   const trades = (deals ?? []).filter((t) => current?.areas.includes(t.exclusiveArea))
@@ -279,6 +299,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
           className={c === current ? 'on' : ''}
           onClick={() => {
             onAreaChange(c.areas[0])
+            if (pickedKind == null) setPicked({ kind, buildingId })
             setPicking(false)
           }}
         >
@@ -337,7 +358,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
             {/* 2. 평형별 · 거래 유형별 실거래가 추이 */}
             <h3>실거래가</h3>
             <div className="deal-row">
-              <Segmented className="types" options={DEAL_TABS} value={kind} onChange={setKind} />
+              <Segmented className="types" options={DEAL_TABS} value={kind} onChange={(next) => setPicked({ kind: next })} none={noDealKinds} />
               {current && (
                 <div className="area-pick" ref={pickRef}>
                   <button className="area-btn" aria-haspopup="listbox" aria-expanded={picking} onClick={() => setPicking(!picking)}>
@@ -364,7 +385,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
             </div>
             {/* 거래 유형이나 면적이 바뀌면 아래 내용을 새로 올려 서서히 나타나게 한다 */}
             <div className="rise" key={listKey}>
-              {dealsQuery.isPending && <div className="empty-box">거래를 불러오는 중입니다.</div>}
+              {!deals && !dealsQuery.isError && <div className="empty-box">거래를 불러오는 중입니다.</div>}
               {dealsQuery.isError && <div className="empty-box">거래를 불러오지 못했습니다.</div>}
               {deals &&
                 (last && monthAverage != null ? (

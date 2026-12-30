@@ -154,7 +154,7 @@ function useMarkerQuery(bounds: MapBounds | null, housingTypes: HousingType[], d
 }
 
 export function MapPage() {
-  /** 필터에서 고른 것: 주거 형태, 거래 유형, 평수와 가격의 범위. 지도와 검색이 이 주거 형태로 조회하고, 단지 화면은 첫 거래 유형으로 열린다 */
+  /** 필터에서 고른 것: 주거 형태, 거래 유형, 평수와 가격의 범위. 지도와 검색이 이 주거 형태로 조회하고, 단지 화면은 이 거래 유형 중 마커에 적힌 것으로 열린다 */
   const [filter, setFilter] = useState<MapFilter>(DEFAULT_FILTER)
   const { housingTypes, dealKinds } = filter
   /** 폰 폭인가. 요약 카드는 띄우지 않는다 */
@@ -581,7 +581,7 @@ export function MapPage() {
         />
       </div>
       {selectedId != null && (
-        <BuildingPanel key={dealKinds[0]} buildingId={selectedId} dealKind={dealKinds[0]} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />
+        <BuildingPanel key={dealKinds[0]} buildingId={selectedId} dealKinds={dealKinds} area={selectedArea} onAreaChange={(area) => select(selectedId, area)} onClose={() => select(null)} />
       )}
       {mapState === 'failed' ? (
         <div className="hint">지도를 불러오지 못했습니다</div>

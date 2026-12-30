@@ -170,6 +170,16 @@ export function mostDealtArea(deals: { exclusiveArea: number }[]): number | null
   return most(group, dealsOf)
 }
 
+/**
+ * 단지를 열 때 보여 줄 거래 유형: 지도에서 고른 유형 중 여는 평형에 거래가 있는 첫 번째. 마커에 적힌 값의 유형(headline)과 같다.
+ * 그 평형의 거래가 없으면 단지에 거래가 있는 첫 번째, 그것도 없으면 고른 첫 번째다.
+ * 유형마다 거래를 따로 받으므로, 앞의 유형에 거래가 없고 다음 유형을 아직 받지 못했으면(undefined) 그 유형을 돌려준다. 다 받으면 자리를 찾는다
+ */
+export function openingKind(dealKinds: DealKind[], dealsOf: Record<DealKind, { exclusiveArea: number }[] | undefined>, area: number | null): DealKind {
+  const dealtInArea = (kind: DealKind) => dealsOf[kind]?.some((d) => area != null && Math.abs(d.exclusiveArea - area) < SIMILAR_AREA) ?? true
+  return dealKinds.find(dealtInArea) ?? dealKinds.find((kind) => dealsOf[kind]?.length) ?? dealKinds[0]
+}
+
 /** 매매·전세의 값: 평형에서 가장 최근 달에 거래된 면적들만 모아 거래 수로 가중 평균한다 (100만원 단위 반올림) */
 function monthAverage(areas: MarkerArea[]): DealValue {
   const month = areas.reduce((m, a) => (a.lastYearMonth > m ? a.lastYearMonth : m), '')
