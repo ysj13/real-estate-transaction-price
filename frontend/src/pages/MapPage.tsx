@@ -268,6 +268,13 @@ export function MapPage() {
     [byId, shownStat, navigate, selectedId, opened],
   )
 
+  // 평형 없이 연 단지(검색으로 골랐거나 단지 주소로 바로 들어온 것)는 마커가 오면 마커에 적힌 평형을 주소에 적는다.
+  // 이유: 거래 유형을 여럿 골랐거나 가격 조건을 걸었으면 패널이 받은 거래만으로는 마커가 고른 평형을 알 수 없다. 고른 유형을 다 받기 전에는 마커의 평형이 바뀔 수 있어 기다린다
+  const markerArea = selectedMarker && loaded.length === dealKinds.length ? shownStat(selectedMarker)?.area : undefined
+  useEffect(() => {
+    if (selectedId != null && selectedArea == null && markerArea != null) navigate(`/buildings/${selectedId}?area=${markerArea}`, { replace: true, state: location.state })
+  }, [selectedId, selectedArea, markerArea, navigate, location.state])
+
   /** 단지 마커에 마우스를 잠깐 올려 두면 그 건물의 요약 카드를 띄우고, 벗어나면 내린다 */
   const hover = (e: React.MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-building]')

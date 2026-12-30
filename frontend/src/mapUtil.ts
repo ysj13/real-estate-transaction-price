@@ -144,6 +144,22 @@ export function groupAreas<T>(items: T[], areaOf: (item: T) => number): T[][] {
   return groups
 }
 
+/** 세어 보아 가장 많은 것. 같으면 앞의 것 */
+const most = <T>(items: T[], countOf: (item: T) => number): T => items.reduce((x, y) => (countOf(y) > countOf(x) ? y : x))
+
+/** 거래가 가장 많은 평형의 대표 면적. 마커가 대표 평형을 고르는 규칙(stat)과 같다. 거래가 없으면 null */
+export function mostDealtArea(deals: { exclusiveArea: number }[]): number | null {
+  if (!deals.length) return null
+  const dealsByArea = new Map<number, number>()
+  deals.forEach(({ exclusiveArea }) => dealsByArea.set(exclusiveArea, (dealsByArea.get(exclusiveArea) ?? 0) + 1))
+  const dealsOf = (area: number) => dealsByArea.get(area)!
+  const group = most(
+    groupAreas([...dealsByArea.keys()], (a) => a),
+    (areas) => areas.reduce((sum, a) => sum + dealsOf(a), 0),
+  )
+  return most(group, dealsOf)
+}
+
 /** 매매·전세의 값: 평형에서 가장 최근 달에 거래된 면적들만 모아 거래 수로 가중 평균한다 (100만원 단위 반올림) */
 function monthAverage(areas: MarkerArea[]): DealValue {
   const month = areas.reduce((m, a) => (a.lastYearMonth > m ? a.lastYearMonth : m), '')
@@ -177,7 +193,7 @@ export function stat(marker: DealMarker, dealKinds: DealKind[], ranges?: MapFilt
       values[kind] = kind === 'MONTHLY_RENT' ? latestRent(inGroup(marker.deals.MONTHLY_RENT)) : monthAverage(inGroup(marker.deals[kind]))
     })
     // 평형의 대표 면적은 거래가 가장 많은 면적, 같으면 작은 면적이다
-    const area = group.reduce((x, y) => (dealsByArea.get(y)! > dealsByArea.get(x)! ? y : x))
+    const area = most(group, (a) => dealsByArea.get(a)!)
     const py = pyOf(area)
     const deals = [...dealsByArea.values()].reduce((sum, n) => sum + n, 0)
     if (best && deals <= best.deals) continue

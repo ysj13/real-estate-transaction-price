@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
-import { DEAL_KINDS, groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
+import { DEAL_KINDS, groupAreas, mostDealtArea, pyOf, SIMILAR_AREA } from '../mapUtil'
 import { subwayLineColor, subwayLineInk } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -125,7 +125,7 @@ interface Props {
   buildingId: number
   /** 지도에서 고른 거래 유형 중 첫 번째. 실거래가가 이 탭으로 열린다. 지도에서 바꾸면 패널을 새로 열어 따라가게 한다 (MapPage 의 key) */
   dealKind: DealKind
-  /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 단지의 첫 면적 */
+  /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 거래가 가장 많은 평형 */
   area: number | null
   onAreaChange: (area: number) => void
   onClose: () => void
@@ -194,7 +194,9 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   const loaded = kind === 'SALE' ? b != null : deals != null
   // 지도는 고른 거래 유형들을 합쳐 평형의 대표 면적을 정하므로, 이 탭의 거래에는 그 면적이 없고 같은 평형의 다른 면적만 있을 수 있다. 그때는 그 평형(1㎡ 미만 차이)의 면적으로 연다
   const sameType = area == null ? undefined : (exclusiveAreas.find((a) => a === area) ?? exclusiveAreas.find((a) => Math.abs(a - area) < SIMILAR_AREA))
-  const selectedArea = (area != null && !loaded ? area : (sameType ?? exclusiveAreas[0])) ?? null
+  // 열 면적을 모르면 마커처럼 거래가 가장 많은 평형을 연다 (해제 거래는 세지 않는다). 거래를 받기 전에는 정하지 않는다. 다른 평형이 먼저 비쳤다가 바뀌지 않게 한다
+  const defaultArea = deals && (mostDealtArea(deals.filter((d) => !d.isCanceled)) ?? exclusiveAreas[0])
+  const selectedArea = (area != null && !loaded ? area : (sameType ?? defaultArea)) ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 거래 유형이나 면적이 바뀌면 다시 5건부터
   const listKey = `${buildingId}-${kind}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
