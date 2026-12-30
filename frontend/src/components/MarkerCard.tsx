@@ -8,8 +8,6 @@ import type { DealKind } from '../types'
 const GAP = 10
 /** 카드 폭 (px). MapPage.css 의 .mc-card 와 같아야 한다 */
 const WIDTH = 220
-/** 카드가 펴지는 시간 (ms) */
-const GROW_MS = 120
 /** 누른 자리에서 이보다 멀리(px) 옮겨 놓으면 끈 것으로 본다 */
 export const DRAG_PX = 4
 
@@ -50,8 +48,8 @@ interface Side {
 }
 
 /**
- * 카드를 놓을 자리와, 카드가 펴지기 시작하는 점(transformOrigin). height 는 카드의 높이다.
- * 마커를 덮어 마커 아랫변에 카드 아랫변을 맞춘다. 마커가 커져 카드가 된 것처럼 보이고 꼬리는 그대로 남는다. 위에 자리가 없으면 아래로 편다.
+ * 카드를 놓을 자리. height 는 카드의 높이다.
+ * 마커를 덮어 마커 아랫변에 카드 아랫변을 맞춘다. 마커가 카드로 바뀐 것처럼 보이고 꼬리는 그대로 남는다. 위에 자리가 없으면 아래로 편다.
  * 마커의 어느 쪽에 붙일지는 카드가 뜰 때 한 번 정하고(side 가 null 일 때) 그 뒤로는 받은 side 를 그대로 쓴다.
  * 그래야 지도를 옮겨 마커가 화면 가장자리에 가까워져도 카드가 뒤집히거나 밀리지 않고 마커에 붙은 채로 있다
  */
@@ -61,22 +59,18 @@ function placeOf(el: HTMLElement, height: number, side: Side | null): { style: R
   const gap = -anchor.height
   const { below, offset } = side ?? { below: anchor.top - gap < height + GAP, offset: Math.min(Math.max(GAP, center - WIDTH / 2), window.innerWidth - WIDTH - GAP) - center }
   return {
-    style: below
-      ? { left: center + offset, top: anchor.bottom + gap, transformOrigin: `${-offset}px top` }
-      : { left: center + offset, bottom: window.innerHeight - anchor.top + gap, transformOrigin: `${-offset}px bottom` },
+    style: below ? { left: center + offset, top: anchor.bottom + gap } : { left: center + offset, bottom: window.innerHeight - anchor.top + gap },
     side: { below, offset },
   }
 }
 
 /**
- * 마커에 마우스를 올리면 마커가 커지며 펴지는 요약 카드: 건물 이름, 동 · 세대수 · 연차 · 평수, 그리고 필터에서 고른 거래 유형마다 한 줄.
+ * 마커에 마우스를 올리면 마커 자리에 바로 뜨는 요약 카드: 건물 이름, 동 · 세대수 · 연차 · 평수, 그리고 필터에서 고른 거래 유형마다 한 줄.
  * 값은 마커에 적힌 그 평형의 것이고, 그 평형에 거래가 없는 유형은 "거래 없음"이다. 매매·전세는 마지막으로 거래된 달의 평균, 월세는 가장 최근 계약 한 건이다.
  * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 옮기면 조각과 함께 옮겨 가고, 조각이 지도에서 내려가면 숨는다
  */
 export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
   const cardEl = useRef<HTMLDivElement>(null)
-  /** 카드의 보이는 부분. 펴지는 움직임은 여기에만 준다. 그래야 마우스를 받는 넓이(cardEl)가 처음부터 다 펴진 크기라, 펴지는 동안 마우스를 옮겨도 접히지 않는다 */
-  const faceEl = useRef<HTMLDivElement>(null)
   /** 떠 있는 카드가 마커의 어느 쪽에 붙었는지. 카드가 내려가면 잊는다 */
   const sideRef = useRef<{ shown: number; side: Side } | null>(null)
   /** 카드에서 마우스를 누른 자리 */
@@ -127,7 +121,6 @@ export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
         card.style.left = `${style.left}px`
         card.style.top = style.top == null ? '' : `${style.top}px`
         card.style.bottom = style.bottom == null ? '' : `${style.bottom}px`
-        faceEl.current!.style.transformOrigin = String(style.transformOrigin)
       }
       frame = requestAnimationFrame(follow)
     }
@@ -135,43 +128,28 @@ export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [el, shown])
 
-  // 카드가 뜨거나 다른 건물로 옮겨 갈 때마다 가리키는 조각에서부터 커지며 펴진다.
-  // 화면에 나오기 전에 움직임을 건다. 나온 뒤에 걸면 다 펴진 카드가 먼저 비쳐 두 번 펴지는 것처럼 보인다
-  useLayoutEffect(() => {
-    if (shown == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    faceEl.current?.animate(
-      [
-        { opacity: 0, transform: 'scale(.35)' },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      { duration: GROW_MS, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    )
-  }, [shown])
-
   return (
     <div className={`mc-card${holds ? ' holds' : ''}`} ref={cardEl} hidden={!el} onMouseLeave={onLeave} onMouseDown={press} onClick={click} onWheel={passWheel}>
-      <div className="mc-face" ref={faceEl}>
-        {marker && (
-          <>
-            <b>{buildingLabel(marker)}</b>
-            <span>{facts.join(' · ')}</span>
-            <div className="mc-rows">
-              {DEAL_KINDS.filter((d) => dealKinds.includes(d.kind)).map(({ kind, label }) => {
-                const value = stat?.values[kind]
-                return (
-                  <div key={kind}>
-                    <span>
-                      {label}
-                      {kind === 'MONTHLY_RENT' && value && <i>최근 계약</i>}
-                    </span>
-                    {value ? <b>{valueText(value)}</b> : <b className="none">거래 없음</b>}
-                  </div>
-                )
-              })}
-            </div>
-          </>
-        )}
-      </div>
+      {marker && (
+        <>
+          <b>{buildingLabel(marker)}</b>
+          <span>{facts.join(' · ')}</span>
+          <div className="mc-rows">
+            {DEAL_KINDS.filter((d) => dealKinds.includes(d.kind)).map(({ kind, label }) => {
+              const value = stat?.values[kind]
+              return (
+                <div key={kind}>
+                  <span>
+                    {label}
+                    {kind === 'MONTHLY_RENT' && value && <i>최근 계약</i>}
+                  </span>
+                  {value ? <b>{valueText(value)}</b> : <b className="none">거래 없음</b>}
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
     </div>
   )
 }

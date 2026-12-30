@@ -40,8 +40,8 @@ const REGION_ZOOM_MS = 700
 const BOUNDS_GRID = 0.02
 /** 단지 마커는 화면과 그 둘레(화면 너비·높이의 이 비율만큼)에 드는 것만 지도에 올린다. 이유: 조회 범위는 화면보다 훨씬 넓어서, 받은 단지를 다 올리면 보이지 않는 마커 수천 개를 그리게 된다 */
 const DRAW_MARGIN = 0.25
-/** 마커에 마우스를 이만큼(ms) 올려 두면 요약 카드를 띄운다 */
-const HOVER_DELAY = 250
+/** 마커에 마우스가 이만큼(ms) 머물면 그 단지를 보려는 것으로 본다. 요약 카드는 기다리지 않고 바로 띄우고, 지도가 움직여 마커가 마우스 밑으로 온 때와 패널이 쓸 정보를 미리 받는 일만 이만큼 기다린다 */
+const HOVER_STAY = 250
 /** 마커의 쌓는 순서: 고른 단지의 마커와, 마우스를 올린 마커. 단지 마커는 큰 단지부터 그 아래에 차례로 쌓인다 */
 const SELECTED_Z_INDEX = 100000
 const HOVERED_Z_INDEX = 200000
@@ -238,6 +238,8 @@ export function MapPage() {
   /** 고른 단지의 마커 조각. 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
   const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
   const hoverTimer = useRef(0)
+  /** 마지막으로 움직였을 때의 마우스 자리 */
+  const mouseRef = useRef({ x: 0, y: 0 })
   const queryClient = useQueryClient()
 
   const mapEl = useRef<HTMLDivElement>(null)
@@ -287,19 +289,27 @@ export function MapPage() {
     if (selectedId != null && selectedArea == null && markerArea != null) navigate(`/buildings/${selectedId}?area=${markerArea}`, { replace: true, state: location.state })
   }, [selectedId, selectedArea, markerArea, navigate, location.state])
 
-  /** 단지 마커에 마우스를 잠깐 올려 두면 그 건물의 요약 카드를 띄우고, 벗어나면 내린다 */
+  /**
+   * 단지 마커에 마우스를 올리면 그 건물의 요약 카드를 바로 띄우고, 벗어나면 내린다.
+   * 마우스는 그대로인데 지도가 움직여(확대·축소) 마커가 마우스 밑으로 왔거나 지도를 끄는 중이면 잠깐 머물러야 띄운다. 이유: 지나가는 마커마다 카드가 번쩍인다
+   */
   const hover = (e: React.MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-building]')
     const marker = el ? byId.get(Number(el.dataset.building)) : undefined
     window.clearTimeout(hoverTimer.current)
     if (!el || !marker) return setHovered(null)
     if (marker.id === hovered?.marker.id) return
-    hoverTimer.current = window.setTimeout(() => {
-      setHovered({ marker, el })
-      // 누르면 패널이 바로 열리도록 패널이 쓸 건물 정보를 미리 받아 둔다
-      void queryClient.prefetchQuery({ queryKey: ['building', marker.id], queryFn: () => fetchBuilding(marker.id) })
-    }, HOVER_DELAY)
+    const moved = e.clientX !== mouseRef.current.x || e.clientY !== mouseRef.current.y
+    if (moved && e.buttons === 0) setHovered({ marker, el })
+    else hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), HOVER_STAY)
   }
+  // 카드가 뜬 채로 머물면 누를 때 패널이 바로 열리도록 패널이 쓸 건물 정보를 미리 받아 둔다. 스쳐 지나간 단지의 것은 받지 않는다
+  const hoveredId = hovered?.marker.id
+  useEffect(() => {
+    if (hoveredId == null) return
+    const timer = window.setTimeout(() => void queryClient.prefetchQuery({ queryKey: ['building', hoveredId], queryFn: () => fetchBuilding(hoveredId) }), HOVER_STAY)
+    return () => window.clearTimeout(timer)
+  }, [hoveredId, queryClient])
   /** 마우스가 지도나 카드를 벗어나면 카드를 내린다. 지도와 카드 사이를 오갈 때는 두고, 지도로 돌아온 뒤는 hover 가 정한다 */
   const leave = (e: React.MouseEvent) => {
     window.clearTimeout(hoverTimer.current)
@@ -471,7 +481,7 @@ export function MapPage() {
     })
     setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"]`))
 
-    // 단지 단위: 단지마다 마커 하나. 화면 근처의 단지만 올린다. 고른 단지는 멀어져도 남겨 둔다 (내리면 돌아왔을 때 요약 카드가 다시 펴진다)
+    // 단지 단위: 단지마다 마커 하나. 화면 근처의 단지만 올린다. 고른 단지는 멀어져도 남겨 둔다 (내리면 요약 카드도 같이 사라진다)
     function drawBuildings() {
       if (!drawArea) return
       const near = (m: DealMarker) => m.latitude >= drawArea.south && m.latitude <= drawArea.north && m.longitude >= drawArea.west && m.longitude <= drawArea.east
@@ -556,14 +566,14 @@ export function MapPage() {
   // 요약 카드는 두 장이다. 고른 단지의 카드는 마우스가 어디에 있든 그 단지에 붙어 있고, 다른 마커에 올리면 그 건물의 카드가 하나 더 뜬다.
   const selectedCard: MarkerCardTarget | null = selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null
   const hoveredCard: MarkerCardTarget | null = hovered?.marker.id === selectedCard?.marker.id ? null : hovered
-  // 카드가 띄우던 건물은 그 카드에 그대로 둔다. 마우스를 올려 뜬 카드의 건물을 누르면 그 카드가 고른 단지의 카드로 이어져서 다시 펴지지 않는다
+  // 카드가 띄우던 건물은 그 카드에 그대로 둔다. 마우스를 올려 뜬 카드의 건물을 누르면 그 카드가 고른 단지의 카드로 이어져서 자리가 바뀌지 않는다
   const [cardBuildings, setCardBuildings] = useState<CardBuildings>([null, null])
   const nextCardBuildings = keepCards(cardBuildings, [selectedCard, hoveredCard])
   if (nextCardBuildings[0] !== cardBuildings[0] || nextCardBuildings[1] !== cardBuildings[1]) setCardBuildings(nextCardBuildings)
   const cardOf = (buildingId: number | null) => [selectedCard, hoveredCard].find((card) => card != null && card.marker.id === buildingId) ?? null
 
   return (
-    <div className={`map-screen${selectedId != null ? ' open' : ''}`}>
+    <div className={`map-screen${selectedId != null ? ' open' : ''}`} onMouseMove={(e) => (mouseRef.current = { x: e.clientX, y: e.clientY })}>
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={leave} />
       {!mobile && (
         <>

@@ -183,7 +183,7 @@
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
-/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다. 마우스를 올려도 마커는 커지지 않는다 (그 자리에서 요약 카드가 펴지는 움직임 하나만 둔다) */
+/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다. 마우스를 올려도 마커는 커지지 않는다 (그 자리에 요약 카드가 바로 뜬다) */
 .map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
@@ -202,13 +202,12 @@
 .map-screen .ov.in { animation: ov-in .3s ease; }
 .map-screen .ov.out { opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 @keyframes ov-in { from { opacity: 0; } }
-/* 마커에 마우스를 올리면 마커 자리에서 펴지는 요약 카드 (MarkerCard.tsx): 건물 이름과, 고른 거래 유형마다 한 줄. 폭은 MarkerCard.tsx 의 WIDTH 와 같다 */
-.map-screen .mc-card { position: fixed; z-index: 1002; width: 220px; border-radius: 12px; pointer-events: none; }
-.map-screen .mc-face { padding: 11px 13px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); font-size: 11.5px; }
+/* 마커에 마우스를 올리면 마커 자리에 바로 뜨는 요약 카드 (MarkerCard.tsx): 건물 이름과, 고른 거래 유형마다 한 줄. 폭은 MarkerCard.tsx 의 WIDTH 와 같다 */
+.map-screen .mc-card { position: fixed; z-index: 1002; width: 220px; padding: 11px 13px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); font-size: 11.5px; pointer-events: none; }
 /* 마우스를 올려 뜬 카드는 마우스를 받는다. 그래야 카드 쪽으로 옮겨도 접히지 않는다. 고른 단지의 카드는 밑의 마커를 누를 수 있게 받지 않는다 */
 .map-screen .mc-card.holds { pointer-events: auto; cursor: pointer; }
-.map-screen .mc-face > b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-screen .mc-face > span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .mc-card > b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .mc-card > span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-screen .mc-rows { display: grid; gap: 5px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border); }
 .map-screen .mc-rows div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .map-screen .mc-rows span { font-size: 12.5px; color: var(--sub); }
