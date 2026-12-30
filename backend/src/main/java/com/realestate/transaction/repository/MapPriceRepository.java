@@ -19,6 +19,8 @@ public interface MapPriceRepository {
      * dealCount 는 그 면적의 전체 거래 수, avgAmount 는 그 면적이 마지막으로 거래된 달의 평균 가격이다.
      * lastYearMonth 는 그 달(YYYYMM), lastDealCount 는 그 달의 거래 수다. 비슷한 면적끼리 합쳐 평균을 낼 때 쓴다.
      * 마지막 계약일이 든 달의 첫날부터의 거래가 곧 그 달의 거래다 (그보다 늦은 거래는 없다).
+     * 거래를 한 번만 읽는다: 줄마다 그 면적의 거래 수와 마지막 계약일을 옆에 적어 두고(윈도 함수) 마지막 달의 줄만 골라 평균을 낸다.
+     * 이유: 마지막 달의 거래를 찾으려고 거래 테이블에 다시 붙이면 테이블 전체를 훑는다.
      */
     List<AreaPriceRow> findAreaPricesInBounds(Set<String> housingTypes, BigDecimal southLatitude, BigDecimal westLongitude,
                                               BigDecimal northLatitude, BigDecimal eastLongitude);

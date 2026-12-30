@@ -18,24 +18,24 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
     /** 전세의 전용면적별 거래 요약. 월세가 있는 거래는 뺀다. 가격은 보증금이다. */
     @Override
     @Query(nativeQuery = true, value = """
-            with a as (
-                select s.building_id, s.exclusive_area, count(*) as deal_count, max(s.deal_date) as last_date
+            with t as (
+                select s.building_id, s.exclusive_area, s.deposit as amount, s.deal_date,
+                       count(*) over w as deal_count, max(s.deal_date) over w as last_date
                 from rent_transaction s
                 join building b on b.id = s.building_id
                 where b.housing_type in (:housingTypes)
                   and b.latitude between :southLatitude and :northLatitude
                   and b.longitude between :westLongitude and :eastLongitude
                   and s.monthly_rent = 0 and s.exclusive_area is not null
-                group by s.building_id, s.exclusive_area
+                window w as (partition by s.building_id, s.exclusive_area)
             )
-            select a.building_id as "buildingId", a.exclusive_area as "exclusiveArea",
-                   a.deal_count as "dealCount", avg(s.deposit) as "avgAmount",
-                   to_char(a.last_date, 'YYYYMM') as "lastYearMonth", count(*) as "lastDealCount"
-            from a
-            join rent_transaction s on s.building_id = a.building_id and s.exclusive_area = a.exclusive_area
-                                   and s.deal_date >= cast(date_trunc('month', a.last_date) as date) and s.monthly_rent = 0
-            group by a.building_id, a.exclusive_area, a.deal_count, a.last_date
-            order by a.building_id, a.exclusive_area
+            select t.building_id as "buildingId", t.exclusive_area as "exclusiveArea",
+                   t.deal_count as "dealCount", avg(t.amount) as "avgAmount",
+                   to_char(t.last_date, 'YYYYMM') as "lastYearMonth", count(*) as "lastDealCount"
+            from t
+            where t.deal_date >= cast(date_trunc('month', t.last_date) as date)
+            group by t.building_id, t.exclusive_area, t.deal_count, t.last_date
+            order by t.building_id, t.exclusive_area
             """)
     List<AreaPriceRow> findAreaPricesInBounds(
             @Param("housingTypes") Set<String> housingTypes,
