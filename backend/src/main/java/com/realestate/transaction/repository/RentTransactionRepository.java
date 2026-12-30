@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 전세·월세 거래 조회. 지도에 적는 전세 가격도 여기서 낸다 (MapPriceRepository). */
+/** 전세·월세 거래 조회. 지도에 적는 전세 가격(MapPriceRepository)과 월세 가격도 여기서 낸다. */
 public interface RentTransactionRepository extends JpaRepository<RentTransaction, Long>, MapPriceRepository {
 
     /** 한 건물의 전세·월세 거래를 최근 계약일 순으로 모두 조회한다. 같은 날이면 나중에 저장된 것부터. */
@@ -78,4 +78,51 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
             """)
     List<RegionPriceRow> findRegionPrices(@Param("housingTypes") Set<String> housingTypes, @Param("since") LocalDate since,
                                           @Param("regionCodeLength") int regionCodeLength);
+
+    /**
+     * 좌표가 사각형 범위 안에 있는 그 주거 형태 건물들의 전용면적별 월세 요약. 전세(월세가 0 인 거래)는 뺀다.
+     * 건물을 고르는 조건은 BuildingRepository.findInBounds 와 같다.
+     * dealCount 는 그 면적의 전체 월세 거래 수이고, deposit·monthlyRent·dealDate 는 가장 최근 계약 한 건의 값이다.
+     * 같은 날 계약이 여럿이면 나중에 저장된 것이다 (건물의 전월세 목록에서 맨 위에 오는 거래와 같다).
+     * 이유: 월세는 보증금과 월세가 서로 맞물려 정해져서, 여러 건을 따로 평균하면 실제로 없던 조합이 나온다.
+     */
+    @Query(nativeQuery = true, value = """
+            with t as (
+                select s.building_id, s.exclusive_area, s.deposit, s.monthly_rent, s.deal_date,
+                       count(*) over (partition by s.building_id, s.exclusive_area) as deal_count,
+                       row_number() over (partition by s.building_id, s.exclusive_area order by s.deal_date desc, s.id desc) as recency
+                from rent_transaction s
+                join building b on b.id = s.building_id
+                where b.housing_type in (:housingTypes)
+                  and b.latitude between :southLatitude and :northLatitude
+                  and b.longitude between :westLongitude and :eastLongitude
+                  and s.monthly_rent > 0 and s.exclusive_area is not null
+            )
+            select t.building_id as "buildingId", t.exclusive_area as "exclusiveArea", t.deal_count as "dealCount",
+                   t.deposit as "deposit", t.monthly_rent as "monthlyRent", to_char(t.deal_date, 'YYYY-MM-DD') as "dealDate"
+            from t
+            where t.recency = 1
+            order by t.building_id, t.exclusive_area
+            """)
+    List<MonthlyRentRow> findMonthlyRentsInBounds(
+            @Param("housingTypes") Set<String> housingTypes,
+            @Param("southLatitude") BigDecimal southLatitude,
+            @Param("westLongitude") BigDecimal westLongitude,
+            @Param("northLatitude") BigDecimal northLatitude,
+            @Param("eastLongitude") BigDecimal eastLongitude);
+
+    /** findMonthlyRentsInBounds 의 한 줄. dealDate 는 YYYY-MM-DD. */
+    interface MonthlyRentRow {
+        Long getBuildingId();
+
+        BigDecimal getExclusiveArea();
+
+        Long getDealCount();
+
+        Integer getDeposit();
+
+        Integer getMonthlyRent();
+
+        String getDealDate();
+    }
 }

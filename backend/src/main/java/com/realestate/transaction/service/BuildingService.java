@@ -13,12 +13,14 @@ import com.realestate.transaction.repository.BuildingRepository;
 import com.realestate.transaction.repository.MapPriceRepositories;
 import com.realestate.transaction.repository.MapPriceRepository.AreaPriceRow;
 import com.realestate.transaction.repository.RentTransactionRepository;
+import com.realestate.transaction.repository.RentTransactionRepository.MonthlyRentRow;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +38,8 @@ public class BuildingService {
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태들의 건물을 돌려주고,
-     * 건물마다 그 거래 유형의 전용면적별 거래 요약을 붙인다. 거래가 없는 건물도 돌려준다. 범위 검증은 부르는 쪽에서 한다.
+     * 건물마다 그 거래 유형의 전용면적별 거래 요약을 붙인다 (매매·전세는 areaPrices, 월세는 monthlyRents).
+     * 거래가 없는 건물도 돌려준다. 범위 검증은 부르는 쪽에서 한다.
      */
     public List<MapMarkerResponse> findMapMarkers(
             BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude,
@@ -45,18 +48,33 @@ public class BuildingService {
         List<Building> buildings = buildingRepository.findInBounds(
                 names, southLatitude, westLongitude, northLatitude, eastLongitude);
 
-        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = mapPriceRepositories.of(dealKind)
-                .findAreaPricesInBounds(names, southLatitude, westLongitude, northLatitude, eastLongitude)
-                .stream()
-                .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
-                        row -> new MapMarkerResponse.AreaPrice(
-                                row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue()),
-                                row.getLastYearMonth(), row.getLastDealCount()),
-                        Collectors.toList())));
+        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPricesByBuilding = Map.of();
+        Map<Long, List<MapMarkerResponse.MonthlyRent>> monthlyRentsByBuilding = Map.of();
+        if (dealKind == DealKind.MONTHLY_RENT) {
+            monthlyRentsByBuilding = rentTransactionRepository
+                    .findMonthlyRentsInBounds(names, southLatitude, westLongitude, northLatitude, eastLongitude)
+                    .stream()
+                    .collect(Collectors.groupingBy(MonthlyRentRow::getBuildingId, Collectors.mapping(
+                            row -> new MapMarkerResponse.MonthlyRent(
+                                    row.getExclusiveArea(), row.getDealCount(), row.getDeposit(), row.getMonthlyRent(),
+                                    LocalDate.parse(row.getDealDate())),
+                            Collectors.toList())));
+        } else {
+            areaPricesByBuilding = mapPriceRepositories.of(dealKind)
+                    .findAreaPricesInBounds(names, southLatitude, westLongitude, northLatitude, eastLongitude)
+                    .stream()
+                    .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
+                            row -> new MapMarkerResponse.AreaPrice(
+                                    row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue()),
+                                    row.getLastYearMonth(), row.getLastDealCount()),
+                            Collectors.toList())));
+        }
+        Map<Long, List<MapMarkerResponse.AreaPrice>> areaPrices = areaPricesByBuilding;
+        Map<Long, List<MapMarkerResponse.MonthlyRent>> monthlyRents = monthlyRentsByBuilding;
 
         return buildings.stream()
-                .filter(building -> !dealtOnly || areaPricesByBuilding.containsKey(building.getId()))
-                .map(building -> MapMarkerResponse.of(building, areaPricesByBuilding.get(building.getId())))
+                .filter(building -> !dealtOnly || areaPrices.containsKey(building.getId()) || monthlyRents.containsKey(building.getId()))
+                .map(building -> MapMarkerResponse.of(building, areaPrices.get(building.getId()), monthlyRents.get(building.getId())))
                 .toList();
     }
 

@@ -249,6 +249,94 @@ class MapControllerTest {
     }
 
     @Test
+    void 월세를_고르면_마커에_전용면적마다_가장_최근_월세_계약_한_건의_보증금과_월세가_붙는다() {
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertRent(building, "2026-03-05", 20000, 150, "84.5");
+        insertRent(building, "2026-05-20", 10000, 200, "84.5");
+        // 같은 날 계약이 여럿이면 나중에 저장된 것이 가장 최근 계약이다. 값은 평균하지 않는다
+        insertRent(building, "2026-05-20", 30000, 100, "84.5");
+        insertRent(building, "2026-04-01", 1000, 60, "59.9");
+        // 전세, 매매, 건물에 붙지 못한 월세는 들어가지 않는다. 가장 최근 계약도 월세만으로 정한다
+        insertRent(building, "2026-06-10", 60000, 0, "84.5");
+        insertTrade(building, "2026-06-11", 120000, "84.5", false);
+        insertRent(null, "2026-06-12", 77777, 77, "84.5");
+
+        List<MapMarkerResponse> markers = mapController.getMarkers(
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.MONTHLY_RENT, false);
+
+        assertThat(markers).singleElement().satisfies(marker -> {
+            // 매매·전세의 요약은 월세를 물었을 때 오지 않는다
+            assertThat(marker.areaPrices()).isEmpty();
+            assertThat(marker.monthlyRents()).hasSize(2);
+            MapMarkerResponse.MonthlyRent small = marker.monthlyRents().get(0);
+            assertThat(small.exclusiveArea()).isEqualByComparingTo("59.9");
+            assertThat(small.dealCount()).isEqualTo(1);
+            assertThat(small.deposit()).isEqualTo(1000);
+            assertThat(small.monthlyRent()).isEqualTo(60);
+            assertThat(small.dealDate()).isEqualTo(LocalDate.of(2026, 4, 1));
+            MapMarkerResponse.MonthlyRent large = marker.monthlyRents().get(1);
+            assertThat(large.exclusiveArea()).isEqualByComparingTo("84.5");
+            assertThat(large.dealCount()).isEqualTo(3);
+            assertThat(large.deposit()).isEqualTo(30000);
+            assertThat(large.monthlyRent()).isEqualTo(100);
+            assertThat(large.dealDate()).isEqualTo(LocalDate.of(2026, 5, 20));
+        });
+        // 매매나 전세를 물으면 월세 요약은 오지 않는다
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE, false))
+                .singleElement().satisfies(marker -> {
+                    assertThat(marker.monthlyRents()).isEmpty();
+                    assertThat(marker.areaPrices()).singleElement().satisfies(price -> assertThat(price.avgAmount()).isEqualTo(60000));
+                });
+    }
+
+    @Test
+    void 월세_거래가_있는_건물만_달라고_하면_전세나_매매만_있는_건물은_빠진다() {
+        long monthly = insertBuilding("APT", "0000000000100010001", "월세있는아파트", "37.05", "125.05", null);
+        long jeonse = insertBuilding("APT", "0000000000100010002", "전세만있는아파트", "37.06", "125.06", null);
+        long sold = insertBuilding("APT", "0000000000100010003", "매매만있는아파트", "37.07", "125.07", null);
+        insertRent(monthly, "2026-05-02", 1000, 50, "84.5");
+        insertRent(jeonse, "2026-05-02", 5000, 0, "84.5");
+        insertTrade(sold, "2026-05-02", 12000, "84.5", false);
+
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.MONTHLY_RENT, false)).hasSize(3);
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.MONTHLY_RENT, true))
+                .extracting(MapMarkerResponse::id).containsExactly(monthly);
+    }
+
+    @Test
+    void 적재된_자료에서_월세_마커는_보증금과_월세와_계약일을_모두_갖는다() {
+        CollectedData.assumeLoaded(jdbcTemplate);
+
+        List<MapMarkerResponse> markers = mapController.getMarkers(37.49, 127.02, 37.51, 127.04, Set.of(HousingType.APT), DealKind.MONTHLY_RENT, true);
+
+        assertThat(markers).isNotEmpty();
+        assertThat(markers).allSatisfy(marker -> {
+            assertThat(marker.monthlyRents()).isNotEmpty();
+            assertThat(marker.monthlyRents()).extracting(MapMarkerResponse.MonthlyRent::exclusiveArea).doesNotHaveDuplicates();
+            assertThat(marker.monthlyRents()).allSatisfy(rent -> {
+                assertThat(rent.dealCount()).isPositive();
+                assertThat(rent.monthlyRent()).isPositive();
+                assertThat(rent.deposit()).isNotNegative();
+                assertThat(rent.dealDate()).isNotNull();
+            });
+        });
+    }
+
+    @Test
+    void 지역_요약에_월세를_물으면_400() throws Exception {
+        assertThatThrownBy(() -> mapController.getRegionSummaries(RegionUnit.SIGUNGU, Set.of(HousingType.APT), DealKind.MONTHLY_RENT))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(mapController).build();
+        mockMvc.perform(get("/api/map/region-summaries").param("unit", "SIGUNGU").param("dealKind", "MONTHLY_RENT"))
+                .andExpect(status().isBadRequest());
+        // 마커는 월세를 받는다
+        mockMvc.perform(get("/api/map/markers")
+                        .param("swLat", "37.0").param("swLng", "125.0").param("neLat", "37.1").param("neLng", "125.1").param("dealKind", "MONTHLY_RENT"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void 전세를_고르면_지역_요약의_가격은_최근_1년_전세_보증금이다() {
         jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
