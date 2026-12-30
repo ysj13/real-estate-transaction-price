@@ -52,6 +52,8 @@ declare namespace naver.maps {
     panBy(offset: Point): void
     /** 부드럽게 옮긴다 */
     panTo(latlng: LatLng): void
+    /** 위치와 배율을 함께 부드럽게 바꾼다. duration 은 걸리는 시간(ms) */
+    morph(latlng: LatLng, zoom: number, options?: { duration?: number }): void
     getProjection(): MapProjection
     destroy(): void
   }

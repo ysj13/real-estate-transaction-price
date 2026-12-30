@@ -34,6 +34,8 @@ const DONG_ZOOM = 11.5
 const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 13, DONG: 16 }
+/** 지역 마커를 눌렀을 때 그 지역으로 확대해 들어가는 시간 (ms) */
+const REGION_ZOOM_MS = 700
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
 /** 단지 마커는 화면과 그 둘레(화면 너비·높이의 이 비율만큼)에 드는 것만 지도에 올린다. 이유: 조회 범위는 화면보다 훨씬 넓어서, 받은 단지를 다 올리면 보이지 않는 마커 수천 개를 그리게 된다 */
@@ -87,8 +89,17 @@ function drawAreaOfMap(map: naver.maps.Map, previous: DrawArea | null): DrawArea
 /** 고른 단지의 경계선과 안쪽 채움. 대표색(MapPage.css 의 --accent)이다. 지도 위에서 대표색을 쓰는 곳은 고른 단지 하나뿐이다 */
 const HIGHLIGHT = { strokeColor: '#f3a340', strokeWeight: 2, strokeOpacity: 1, fillColor: '#f3a340', fillOpacity: 0.18 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
-/** 지역을 고르면 한 단계 아래가 보이는 배율로 확대해 그 지역으로 옮긴다 */
-function zoomToRegion(map: naver.maps.Map, region: { unit: RegionUnit; latitude: number; longitude: number }) {
+interface RegionPlace {
+  unit: RegionUnit
+  latitude: number
+  longitude: number
+}
+/** 지역 마커를 누르면 한 단계 아래가 보이는 배율로 부드럽게 확대해 들어간다 */
+function zoomIntoRegion(map: naver.maps.Map, region: RegionPlace) {
+  map.morph(latLng(region), REGION_ZOOM_TO[region.unit], { duration: REGION_ZOOM_MS })
+}
+/** 검색한 지역으로 바로 옮긴다. 화면에 보이는 지역 마커와 달리 멀리 있을 수 있어, 부드럽게 옮기면 지나가는 곳의 지도를 받느라 빈 화면이 보인다 */
+function jumpToRegion(map: naver.maps.Map, region: RegionPlace) {
   map.setZoom(REGION_ZOOM_TO[region.unit])
   map.setCenter(latLng(region))
 }
@@ -429,7 +440,7 @@ export function MapPage() {
         if (region.longitude < Number(bounds.swLng) || region.longitude > Number(bounds.neLng)) return
         // 월세만 골랐으면 지역의 값 하나로 적을 가격이 없어 이름만 그린다
         if (!regionDealKind) {
-          put(key, region, `<div class="dk" title="월세는 단지가 보이는 배율에서 볼 수 있습니다"><span>${escapeHtml(region.name)}</span></div>`, 1000, () => zoomToRegion(map, region))
+          put(key, region, `<div class="dk" title="월세는 단지가 보이는 배율에서 볼 수 있습니다"><span>${escapeHtml(region.name)}</span></div>`, 1000, () => zoomIntoRegion(map, region))
           return
         }
         // 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이다. 최근 1년 거래가 없는 지역은 가격 자리를 비워 흐리게 그린다.
@@ -438,7 +449,7 @@ export function MapPage() {
         const prefix = dealKinds.length > 1 ? `${DEAL_KINDS.find((d) => d.kind === regionDealKind)!.short} ` : ''
         const price = none ? '-' : `${prefix}${wonShort(region.averageAmount!)}`
         const title = none ? ' title="최근 1년 거래 없음"' : ` title="${pyOf(region.representativeArea!)}평(전용 ${region.representativeArea}㎡대) 최근 1년 평균"`
-        put(key, region, `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => zoomToRegion(map, region))
+        put(key, region, `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => zoomIntoRegion(map, region))
       })
     }
 
@@ -534,7 +545,7 @@ export function MapPage() {
     const map = mapRef.current
     if (!map) return
     select(null)
-    zoomToRegion(map, region)
+    jumpToRegion(map, region)
   }
 
   // 요약 카드는 두 장이다. 고른 단지의 카드는 마우스가 어디에 있든 그 단지에 붙어 있고, 다른 마커에 올리면 그 건물의 카드가 하나 더 뜬다.
