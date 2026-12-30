@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
 import { DEAL_KINDS, groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
-import { subwayLineColor } from '../subwayLines'
+import { subwayLineColor, subwayLineInk } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
@@ -496,7 +496,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                       <tr key={`${station.name} ${station.lineName}`}>
                         <td className="subway-line-cell">
                           {station.lineName && (
-                            <span className="subway-line" style={{ background: subwayLineColor(station.lineName) ?? undefined }}>
+                            <span className="subway-line" style={{ background: subwayLineColor(station.lineName) ?? undefined, color: subwayLineInk(subwayLineColor(station.lineName)) }}>
                               {station.lineName}
                             </span>
                           )}

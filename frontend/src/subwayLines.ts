@@ -50,3 +50,18 @@ const COLORS: Record<string, string> = {
 
 /** 그 노선의 상징색. 노선명이 없거나 표에 없으면 null */
 export const subwayLineColor = (lineName: string | null): string | null => (lineName ? (COLORS[lineName] ?? null) : null)
+
+/** 이보다 밝은 바탕에는 흰 글자가 묻혀서 먹색 글자를 쓴다 (상대 휘도, 0~1) */
+const BRIGHT = 0.4
+
+/** '#rrggbb' 색의 상대 휘도 (WCAG 의 계산식). 검정이 0, 흰색이 1 */
+function luminance(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(color.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** 그 바탕색 위에 적을 글자색. 밝은 바탕(분당선의 노랑 등)에는 먹색, 나머지와 색이 없을 때는 흰색 */
+export const subwayLineInk = (color: string | null): string => (color && luminance(color) > BRIGHT ? '#191919' : '#fff')

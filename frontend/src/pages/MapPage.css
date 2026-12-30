@@ -153,7 +153,8 @@
 .map-screen h3 { font-size: 17px; margin: 28px -20px 0; padding: 24px 20px 14px; border-top: 10px solid var(--bg); }
 .map-screen table { width: 100%; border-collapse: collapse; }
 .map-screen td { padding: 9px 0; border-bottom: 1px solid var(--border); }
-.map-screen td.v { text-align: right; font-weight: 700; }
+/* 표의 값은 본문보다 한 단계만 굵게 적는다. 가격을 적는 실거래 내역만 더 굵다 */
+.map-screen td.v { text-align: right; font-weight: 600; }
 .map-screen td.k { color: var(--sub); }
 /* 실거래 내역의 열 폭은 정해 둔다. 내용에 맞추면 더 보기로 줄이 붙을 때마다 열이 움직인다 */
 .map-screen .hist { table-layout: fixed; }
@@ -163,7 +164,7 @@
 .map-screen .hist th { font-size: 12px; font-weight: 500; color: var(--sub); text-align: left; padding: 6px 0; }
 .map-screen .hist th:last-child { text-align: right; }
 .map-screen .hist td { font-size: 13px; white-space: nowrap; }
-.map-screen .hist td.v { font-size: 14px; white-space: normal; }
+.map-screen .hist td.v { font-size: 14px; font-weight: 700; white-space: normal; }
 .map-screen .hist .amount { white-space: nowrap; }
 .map-screen .hist .complex { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--sub); }
 .map-screen tr.cancel td { color: #b6bbc3; }
