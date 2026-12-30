@@ -40,9 +40,11 @@ const REGION_ZOOM_MS = 700
 const BOUNDS_GRID = 0.02
 /** 단지 마커는 화면과 그 둘레(화면 너비·높이의 이 비율만큼)에 드는 것만 지도에 올린다. 이유: 조회 범위는 화면보다 훨씬 넓어서, 받은 단지를 다 올리면 보이지 않는 마커 수천 개를 그리게 된다 */
 const DRAW_MARGIN = 0.25
-/** 마커에 마우스가 이만큼(ms) 머물면 그 단지를 보려는 것으로 본다. 요약 카드는 기다리지 않고 바로 띄우고, 지도가 움직여 마커가 마우스 밑으로 온 때와 패널이 쓸 정보를 미리 받는 일만 이만큼 기다린다 */
+/** 마우스를 움직여 마커에 올린 뒤 요약 카드를 띄우기까지 기다리는 시간 (ms). 눈에는 바로 뜨는 것으로 보이면서, 스쳐 지나가는 마커의 카드가 떴다 바로 사라져 깜빡이지 않을 만큼이다 */
+const HOVER_REST = 50
+/** 마커에 마우스가 이만큼(ms) 머물면 그 단지를 보려는 것으로 본다. 지도가 움직여 마커가 마우스 밑으로 온 때 요약 카드를 띄우는 일과, 패널이 쓸 정보를 미리 받는 일은 이만큼 기다린다 */
 const HOVER_STAY = 250
-/** 마커의 쌓는 순서: 고른 단지의 마커와, 마우스를 올린 마커. 단지 마커는 큰 단지부터 그 아래에 차례로 쌓인다 */
+/** 마커의 쌓는 순서: 고른 단지의 마커와, 마우스를 올린 지역 마커. 단지 마커는 큰 단지부터 그 아래에 차례로 쌓인다 */
 const SELECTED_Z_INDEX = 100000
 const HOVERED_Z_INDEX = 200000
 const START_ZOOM = 16
@@ -248,6 +250,8 @@ export function MapPage() {
   const overlaysRef = useRef(new Map<string, Drawn>())
   /** 마커 조각을 담는 층 */
   const layerRef = useRef<MarkerLayer | null>(null)
+  /** 요약 카드가 마커를 따라다니게 한다. 카드는 마커가 있어야 뜨므로 그때는 층이 있다 */
+  const onMarkersMove = useCallback((listener: () => void) => layerRef.current!.onMove(listener), [])
   const shapesRef = useRef<naver.maps.Overlay[]>([])
   /** 지도를 이미 옮겨 준 단지 id. 범위를 다시 조회해도 같은 단지로 또 옮기지 않게 한다 */
   const centeredIdRef = useRef<number | null>(null)
@@ -290,18 +294,19 @@ export function MapPage() {
   }, [selectedId, selectedArea, markerArea, navigate, location.state])
 
   /**
-   * 단지 마커에 마우스를 올리면 그 건물의 요약 카드를 바로 띄우고, 벗어나면 내린다.
-   * 마우스는 그대로인데 지도가 움직여(확대·축소) 마커가 마우스 밑으로 왔거나 지도를 끄는 중이면 잠깐 머물러야 띄운다. 이유: 지나가는 마커마다 카드가 번쩍인다
+   * 단지 마커에 마우스를 올리면 그 건물의 요약 카드를 띄우고, 벗어나면 내린다.
+   * 마우스는 그대로인데 지도가 움직여(확대·축소) 마커가 마우스 밑으로 왔거나 지도를 끄는 중이면 더 오래 머물러야 띄운다. 이유: 지나가는 마커마다 카드가 번쩍인다
    */
   const hover = (e: React.MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-building]')
+    // 한 마커 안에서 글자 사이를 옮겨 다닌 것은 새로 올린 것이 아니다
+    if (el?.contains(e.relatedTarget as Node | null)) return
     const marker = el ? byId.get(Number(el.dataset.building)) : undefined
     window.clearTimeout(hoverTimer.current)
     if (!el || !marker) return setHovered(null)
     if (marker.id === hovered?.marker.id) return
     const moved = e.clientX !== mouseRef.current.x || e.clientY !== mouseRef.current.y
-    if (moved && e.buttons === 0) setHovered({ marker, el })
-    else hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), HOVER_STAY)
+    hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), moved && e.buttons === 0 ? HOVER_REST : HOVER_STAY)
   }
   // 카드가 뜬 채로 머물면 누를 때 패널이 바로 열리도록 패널이 쓸 건물 정보를 미리 받아 둔다. 스쳐 지나간 단지의 것은 받지 않는다
   const hoveredId = hovered?.marker.id
@@ -418,7 +423,7 @@ export function MapPage() {
     const before = overlaysRef.current
     const next = new Map<string, Drawn>()
 
-    /** 마커 조각을 지도에 올린다. key 는 조각이 가리키는 것이다. 마우스를 올리면 다른 마커 위로 올라온다 */
+    /** 마커 조각을 지도에 올린다. key 는 조각이 가리키는 것이다 */
     const put = (key: string, place: { latitude: number; longitude: number }, html: string, zIndex: number, onClick: (e: MouseEvent) => void) => {
       const kept = before.get(key)
       if (kept) {
@@ -439,8 +444,11 @@ export function MapPage() {
       el.addEventListener('click', (e) => {
         if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= DRAG_PX) drawn.onClick(e)
       })
-      el.addEventListener('mouseenter', () => (el.style.zIndex = String(HOVERED_Z_INDEX)))
-      el.addEventListener('mouseleave', () => (el.style.zIndex = String(drawn.zIndex)))
+      // 지역 마커는 마우스를 올리면 다른 마커 위로 올라온다. 단지 마커는 요약 카드가 덮으므로 올리지 않는다. 올리면 마우스가 스칠 때마다 가려져 있던 마커가 앞으로 나왔다 들어가 깜빡인다
+      if (!showsBuildings) {
+        el.addEventListener('mouseenter', () => (el.style.zIndex = String(HOVERED_Z_INDEX)))
+        el.addEventListener('mouseleave', () => (el.style.zIndex = String(drawn.zIndex)))
+      }
       layer.add(el, place)
       next.set(key, drawn)
     }
@@ -564,7 +572,8 @@ export function MapPage() {
   }
 
   // 요약 카드는 두 장이다. 고른 단지의 카드는 마우스가 어디에 있든 그 단지에 붙어 있고, 다른 마커에 올리면 그 건물의 카드가 하나 더 뜬다.
-  const selectedCard: MarkerCardTarget | null = selectedMarker && selectedEl ? { marker: selectedMarker, el: selectedEl } : null
+  // 단지를 고른 직후에는 selectedEl 이 아직 전에 고른 단지의 조각이다. 그 조각에는 카드를 붙이지 않는다. 붙이면 카드가 전에 고른 단지의 자리에 잠깐 떴다가 제자리로 옮겨 간다
+  const selectedCard: MarkerCardTarget | null = selectedMarker && selectedEl?.dataset.building === String(selectedId) ? { marker: selectedMarker, el: selectedEl } : null
   const hoveredCard: MarkerCardTarget | null = hovered?.marker.id === selectedCard?.marker.id ? null : hovered
   // 카드가 띄우던 건물은 그 카드에 그대로 둔다. 마우스를 올려 뜬 카드의 건물을 누르면 그 카드가 고른 단지의 카드로 이어져서 자리가 바뀌지 않는다
   const [cardBuildings, setCardBuildings] = useState<CardBuildings>([null, null])
@@ -579,7 +588,16 @@ export function MapPage() {
         <>
           {nextCardBuildings.map((buildingId, i) => {
             const target = cardOf(buildingId)
-            return <MarkerCard key={i} target={target} stat={target && shownStat(target.marker)} dealKinds={dealKinds} onLeave={target != null && target === hoveredCard ? leave : undefined} />
+            return (
+              <MarkerCard
+                key={i}
+                target={target}
+                stat={target && shownStat(target.marker)}
+                dealKinds={dealKinds}
+                onLeave={target != null && target === hoveredCard ? leave : undefined}
+                onMarkersMove={onMarkersMove}
+              />
+            )
           })}
         </>
       )}

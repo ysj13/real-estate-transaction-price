@@ -13,6 +13,8 @@ export interface MarkerLayer {
   add(el: HTMLElement, place: Place): void
   /** 조각들을 뺀다 */
   remove(els: HTMLElement[]): void
+  /** 지도가 움직여 조각들의 화면 자리가 바뀔 때마다, 바뀐 바로 그 화면에서 listener 를 부른다. 돌려준 함수를 부르면 그만 부른다 */
+  onMove(listener: () => void): () => void
 }
 
 /**
@@ -24,6 +26,7 @@ export function createMarkerLayer(map: naver.maps.Map): MarkerLayer {
   const container = document.createElement('div')
   container.className = 'ov-layer'
   const places = new Map<HTMLElement, Place>()
+  const listeners = new Set<() => void>()
   /** 층의 원점으로 삼은 좌표와, 배치가 달라졌는지 견줄 다른 좌표. 원점에서 견줄 좌표까지의 픽셀 거리가 그대로면 배치도 그대로다 */
   let origin: naver.maps.LatLng | null = null
   let reference: naver.maps.LatLng | null = null
@@ -46,9 +49,12 @@ export function createMarkerLayer(map: naver.maps.Map): MarkerLayer {
     // 픽셀에 맞춰 옮긴다. 소수로 옮기면 글자가 흐려진다
     container.style.transform = `translate(${Math.round(from.x)}px, ${Math.round(from.y)}px)`
     const next = { x: to.x - from.x, y: to.y - from.y }
-    if (Math.abs(next.x - span.x) < 0.5 && Math.abs(next.y - span.y) < 0.5) return
-    span = next
-    places.forEach((place, el) => put(el, place, from))
+    const sameLayout = Math.abs(next.x - span.x) < 0.5 && Math.abs(next.y - span.y) < 0.5
+    if (!sameLayout) {
+      span = next
+      places.forEach((place, el) => put(el, place, from))
+    }
+    listeners.forEach((listener) => listener())
   }
   overlay.setMap(map)
 
@@ -69,6 +75,10 @@ export function createMarkerLayer(map: naver.maps.Map): MarkerLayer {
         places.delete(el)
         el.remove()
       })
+    },
+    onMove(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
     },
   }
 }

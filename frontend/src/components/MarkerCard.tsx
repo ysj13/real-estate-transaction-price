@@ -25,6 +25,8 @@ interface Props {
   dealKinds: DealKind[]
   /** 마우스를 올려 뜬 카드에만 준다. 그 카드는 마우스를 받아 카드 위로 옮겨 가도 떠 있고, 카드에서 벗어나면 이것을 부른다 */
   onLeave?: (e: React.MouseEvent) => void
+  /** 지도가 마커를 옮길 때마다 부를 함수를 건다. 돌려받은 함수를 부르면 그만 부른다 */
+  onMarkersMove: (listener: () => void) => () => void
 }
 
 /** 카드 두 장이 저마다 띄우는 건물 번호. 띄우는 것이 없는 카드는 null */
@@ -67,9 +69,9 @@ function placeOf(el: HTMLElement, height: number, side: Side | null): { style: R
 /**
  * 마커에 마우스를 올리면 마커 자리에 바로 뜨는 요약 카드: 건물 이름, 동 · 세대수 · 연차 · 평수, 그리고 필터에서 고른 거래 유형마다 한 줄.
  * 값은 마커에 적힌 그 평형의 것이고, 그 평형에 거래가 없는 유형은 "거래 없음"이다. 매매·전세는 마지막으로 거래된 달의 평균, 월세는 가장 최근 계약 한 건이다.
- * 카드는 가리키는 조각에 붙어 다닌다: 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 맞추므로 지도를 옮기면 조각과 함께 옮겨 가고, 조각이 지도에서 내려가면 숨는다
+ * 카드는 가리키는 조각에 붙어 다닌다: 지도가 조각을 옮길 때마다 조각의 자리를 읽어 맞추므로 지도를 옮기면 조각과 함께 옮겨 가고, 조각이 지도에서 내려가면 숨는다
  */
-export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
+export function MarkerCard({ target, stat, dealKinds, onLeave, onMarkersMove }: Props) {
   const cardEl = useRef<HTMLDivElement>(null)
   /** 떠 있는 카드가 마커의 어느 쪽에 붙었는지. 카드가 내려가면 잊는다 */
   const sideRef = useRef<{ shown: number; side: Side } | null>(null)
@@ -106,13 +108,13 @@ export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
 
   /** 지금 떠 있는 카드의 건물. 떠 있지 않으면 null */
   const shown = el && marker ? marker.id : null
-  // 떠 있는 동안 화면을 그릴 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 조각에 붙은 채로 움직인다
+  // 떠 있는 동안 지도가 조각을 옮길 때마다 조각의 자리를 읽어 카드를 옮긴다. 지도가 조각을 옮긴 바로 그 화면에서 카드도 옮겨지므로 조각에 붙은 채로 움직인다.
+  // 화면을 그릴 때마다(requestAnimationFrame) 읽지 않는다. 그 차례가 지도가 조각을 옮기는 차례보다 앞이면 카드가 늘 한 화면씩 늦게 따라가 떨린다
   useLayoutEffect(() => {
     if (!el || shown == null) {
       sideRef.current = null
       return
     }
-    let frame = 0
     const follow = () => {
       const card = cardEl.current
       if (card && el.isConnected) {
@@ -122,11 +124,10 @@ export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
         card.style.top = style.top == null ? '' : `${style.top}px`
         card.style.bottom = style.bottom == null ? '' : `${style.bottom}px`
       }
-      frame = requestAnimationFrame(follow)
     }
     follow()
-    return () => cancelAnimationFrame(frame)
-  }, [el, shown])
+    return onMarkersMove(follow)
+  }, [el, shown, onMarkersMove])
 
   return (
     <div className={`mc-card${holds ? ' holds' : ''}`} ref={cardEl} hidden={!el} onMouseLeave={onLeave} onMouseDown={press} onClick={click} onWheel={passWheel}>
