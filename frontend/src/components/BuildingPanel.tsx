@@ -8,6 +8,7 @@ import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
 import { Segmented } from './Segmented'
+import { StreetPhoto } from './StreetPhoto'
 import { TradeChart } from './TradeChart'
 
 /** 주변 지하철역으로 보여 주는 걷는 시간의 상한(분). 이보다 가까운 역만 보여 준다 */
@@ -284,6 +285,20 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
     </>
   )
 
+  /** 머리글: 건물명, 주소, 한 줄 요약, 닫기 */
+  const head = b && (
+    <div className="p-head">
+      <div>
+        <div className="p-name">{buildingLabel(b)}</div>
+        <div className="p-addr">{jibunAddress(b)}</div>
+        {summary(b).length > 0 && <div className="p-sub">{summary(b).join(' | ')}</div>}
+      </div>
+      <button className="close" aria-label="닫기" onClick={onClose}>
+        <CloseIcon />
+      </button>
+    </div>
+  )
+
   return (
     <>
       <aside className="mp-panel" ref={panelRef} onScroll={updateBar}>
@@ -306,19 +321,16 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
         {b && (
           // 단지가 바뀌면 내용을 새로 올려 서서히 나타나게 한다
           <div className="rise" key={b.id}>
-            {/* 1. 건물명 */}
-            <div className="p-head">
-              <div>
-                <div className="p-name">{buildingLabel(b)}</div>
-                <div className="p-addr">{jibunAddress(b)}</div>
-                {summary(b).length > 0 && <div className="p-sub">{summary(b).join(' | ')}</div>}
-              </div>
-              <button className="close" aria-label="닫기" onClick={onClose}>
-                <CloseIcon />
-              </button>
-            </div>
+            {/* 1. 건물명. 좌표가 있으면 거리뷰 사진 위에 얹는다 */}
+            {b.latitude != null && b.longitude != null ? (
+              <StreetPhoto latitude={b.latitude} longitude={b.longitude}>
+                {head}
+              </StreetPhoto>
+            ) : (
+              head
+            )}
 
-            {/* 3. 평형별 · 거래 유형별 실거래가 추이 */}
+            {/* 2. 평형별 · 거래 유형별 실거래가 추이 */}
             <h3>실거래가</h3>
             <div className="deal-row">
               <Segmented className="types" options={DEAL_TABS} value={kind} onChange={setKind} />
@@ -434,7 +446,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                 ))}
             </div>
 
-            {/* 4. 건물 상세 정보 */}
+            {/* 3. 건물 상세 정보 */}
             <h3>단지 상세 정보</h3>
             <table>
               <tbody>
@@ -471,7 +483,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
               </tbody>
             </table>
 
-            {/* 5. 주변 정보 */}
+            {/* 4. 주변 정보 */}
             <h3>주변 정보</h3>
             <div className="history-title">
               지하철역 <span>걸어서 {MAX_WALK_MINUTES}분 미만 · 걷는 시간은 직선거리로 어림</span>

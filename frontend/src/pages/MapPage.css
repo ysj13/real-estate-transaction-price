@@ -148,7 +148,8 @@
 .map-screen .answer .meta { color: var(--sub); }
 .map-screen .up { color: var(--up); font-weight: 700; }
 .map-screen .down { color: var(--down); font-weight: 700; }
-.map-screen .empty-box { background: var(--bg); border-radius: 16px; padding: 18px; color: var(--sub); text-align: center; }
+/* 결과가 없거나 불러오는 중일 때의 안내. 상자로 감싸면 누르는 단추나 불러오는 중인 뼈대로 보여서 글만 적는다 */
+.map-screen .empty-box { padding: 12px 0; color: var(--sub); }
 .map-screen h3 { font-size: 17px; margin: 28px -20px 0; padding: 24px 20px 14px; border-top: 10px solid var(--bg); }
 .map-screen table { width: 100%; border-collapse: collapse; }
 .map-screen td { padding: 9px 0; border-bottom: 1px solid var(--border); }
@@ -210,6 +211,36 @@
 .map-screen .mc-rows i { margin-left: 4px; font-style: normal; font-size: 10px; }
 .map-screen .mc-rows b { font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; }
 .map-screen .mc-rows b.none { font-size: 12.5px; font-weight: 500; color: #9aa1ab; }
+/* 단지 패널 맨 위의 거리뷰 사진과 그 위의 머리글 (StreetPhoto.tsx). 사진은 패널 폭에 꽉 채우고 머리글을 사진 아래쪽에 얹는다 */
+.map-screen .sp-hero:not(.nophoto) { position: relative; display: flex; align-items: flex-end; height: 220px; margin: 0 -20px; padding: 0 20px 16px; overflow: hidden; }
+/* 사진이 있는 패널은 맨 위의 흰 띠를 없애 사진이 패널 위 끝에 닿게 한다 */
+.map-screen .mp-panel:has(.sp-hero:not(.nophoto))::before { display: none; }
+/* 거리뷰가 스스로 돌거나 확대되지 않게, 그리고 패널을 굴리는 데 걸리지 않게 마우스를 받지 않는다 */
+.map-screen .sp-box { position: absolute; inset: 0; z-index: 0; background: var(--bg); overflow: hidden; }
+.map-screen .sp-box, .map-screen .sp-box * { pointer-events: none !important; }
+.map-screen .sp-photo { position: relative; z-index: 0; width: 100%; height: 100%; transition: opacity .25s; }
+/* 흰 글자가 읽히게 사진 아래쪽을 어둡게 덮는다. 위쪽은 닫기 단추와 촬영 연월 자리만 살짝 덮는다 */
+.map-screen .sp-box::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,.25) 0, transparent 28%, transparent 40%, rgba(0,0,0,.78) 100%); opacity: 0; transition: opacity .25s;
+  /* 오른쪽 아래의 네이버 마크는 가리지 않게 그 자리만 덮개를 걷어낸다 */
+  -webkit-mask-image: radial-gradient(ellipse 120px 56px at 100% 100%, transparent 62%, #000 100%); mask-image: radial-gradient(ellipse 120px 56px at 100% 100%, transparent 62%, #000 100%); }
+.map-screen .sp-hero.shown .sp-box::after { opacity: 1; }
+/* 장면을 찾는 동안에는 사진을 가리고 빛이 지나가는 뼈대를 보여 준다. 그러지 않으면 앞 건물의 장면이 바뀌는 것이 그대로 보인다 */
+.map-screen .sp-hero.loading .sp-photo { opacity: 0; transition: none; }
+.map-screen .sp-hero.loading .sp-box { background: linear-gradient(100deg, #eceef1 30%, #f7f8f9 50%, #eceef1 70%) 0 0 / 200% 100%; animation: sp-shine 1.1s linear infinite; }
+@keyframes sp-shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
+/* 거리뷰가 없는 곳은 사진 칸을 접어 머리글만 남긴다 */
+.map-screen .sp-hero.nophoto .sp-box { display: none; }
+.map-screen .sp-date { position: absolute; left: 14px; top: 14px; z-index: 1; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.45); border-radius: 4px; padding: 1px 6px; }
+/* 사진 위의 머리글: 사진이 나타나면 흰 글자로 바꾼다. 건물명은 두 줄까지만 적는다 (사진 높이가 정해져 있다) */
+.map-screen .sp-hero:not(.nophoto) .p-head { width: 100%; }
+.map-screen .sp-hero:not(.nophoto) .p-head > div { position: relative; z-index: 1; min-width: 0; transition: color .25s; }
+.map-screen .sp-hero:not(.nophoto) .p-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.map-screen .sp-hero:not(.nophoto) .p-sub { transition: color .25s; }
+.map-screen .sp-hero.shown .p-head > div { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.map-screen .sp-hero.shown .p-sub { color: rgba(255,255,255,.85); }
+.map-screen .sp-hero:not(.nophoto) .close { position: absolute; top: 12px; right: 12px; z-index: 1; background: rgba(255,255,255,.92); }
+/* 사진 바로 아래의 구역은 사진이 경계가 되므로 위 여백과 회색 띠를 두지 않는다 */
+.map-screen .sp-hero:not(.nophoto) + h3 { margin-top: 0; border-top: 0; }
 /* 뒤로 가기 줄은 폰 폭에서만 보인다 */
 .map-screen .p-bar { display: none; }
 
@@ -253,6 +284,7 @@
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -10px; background: var(--surface); }
   .map-screen .p-bar button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; }
   .map-screen .p-head .close { display: none; }
+  .map-screen .sp-hero:not(.nophoto) { margin: 0 -16px; padding: 0 16px 16px; }
   .map-screen h3 { margin: 28px -16px 0; padding: 24px 16px 14px; }
   .map-screen .area-pick { position: static; }
 }
