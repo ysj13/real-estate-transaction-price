@@ -7,9 +7,11 @@ import { BuildingPanel } from '../components/BuildingPanel'
 import { MapControls } from '../components/MapControls'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
-import { keepCards, MarkerCard } from '../components/MarkerCard'
+import { DRAG_PX, keepCards, MarkerCard } from '../components/MarkerCard'
 import type { CardBuildings, MarkerCardTarget } from '../components/MarkerCard'
 import { wonShort } from '../format'
+import { createMarkerLayer } from '../markerLayer'
+import type { MarkerLayer } from '../markerLayer'
 import { loadNaverMaps, naverStyleId } from '../naverLoader'
 import { DEAL_KINDS, DEFAULT_FILTER, escapeHtml, headlineText, isRangeFiltered, mergeMarkers, pyOf, stat, undealtMarker } from '../mapUtil'
 import type { DealMarker, MapFilter, MarkerStat } from '../mapUtil'
@@ -22,14 +24,20 @@ import './MapPage.css'
 const START_CENTER = { lat: 37.4975, lng: 127.06 }
 // 네이버 지도 배율(zoom)은 숫자가 클수록 확대다. GL 방식 지도 기준이다 (같은 숫자에서 일반 방식보다 두 배 크게 그린다).
 // GL 방식은 배율이 소수로도 멈추므로(휠 한 칸에 0.15 쯤) 경계를 정수 사이에 둔다.
-// 13.5 이상은 단지(바탕 지도에 아파트 이름이 보이기 시작하는 배율), 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
-const BUILDING_ZOOM = 13.5
+// 아래 배율 이상은 단지, 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
+/**
+ * 단지를 그리기 시작하는 배율: 화면에 법정동이 한두 개 들어오는 배율이다. 폰은 화면이 좁아 한 단계 넓게 봐야 같은 넓이가 들어온다.
+ * 이유: 더 넓은 화면에서 단지를 그리면 빌라가 많은 동네에서 마커가 수천 개라 겹쳐서 읽을 수 없고, 폰에 PC 의 배율을 쓰면 동 이름이 하나도 없는 화면이 자주 나온다
+ */
+const BUILDING_ZOOM = { pc: 14.75, mobile: 13.75 }
 const DONG_ZOOM = 11.5
 const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
 const REGION_ZOOM_TO: Record<RegionUnit, number> = { SIDO: 10, SIGUNGU: 13, DONG: 16 }
 /** 조회 범위를 이 간격(도)의 눈금에 맞춰 바깥으로 넓힌다. 조금 움직여서는 다시 조회하지 않게 된다 */
 const BOUNDS_GRID = 0.02
+/** 단지 마커는 화면과 그 둘레(화면 너비·높이의 이 비율만큼)에 드는 것만 지도에 올린다. 이유: 조회 범위는 화면보다 훨씬 넓어서, 받은 단지를 다 올리면 보이지 않는 마커 수천 개를 그리게 된다 */
+const DRAW_MARGIN = 0.25
 /** 마커에 마우스를 이만큼(ms) 올려 두면 요약 카드를 띄운다 */
 const HOVER_DELAY = 250
 /** 마커의 쌓는 순서: 고른 단지의 마커와, 마우스를 올린 마커. 단지 마커는 큰 단지부터 그 아래에 차례로 쌓인다 */
@@ -61,6 +69,21 @@ function boundsOfMap(map: naver.maps.Map): MapBounds {
   const up = (v: number) => (Math.ceil(v / BOUNDS_GRID) * BOUNDS_GRID).toFixed(2)
   return { swLat: down(sw.lat()), swLng: down(sw.lng()), neLat: up(ne.lat()), neLng: up(ne.lng()) }
 }
+/** 단지 마커를 올리는 범위 */
+interface DrawArea {
+  south: number
+  west: number
+  north: number
+  east: number
+}
+/** 마커를 올릴 범위. 화면이 앞서 정한 범위 안에 있으면 그대로 두고, 벗어났으면 화면에 둘레를 더해 새로 정한다. 배율이 바뀌었으면 늘 새로 정한다 */
+function drawAreaOfMap(map: naver.maps.Map, previous: DrawArea | null): DrawArea {
+  const bounds = map.getBounds()
+  const [south, west, north, east] = [bounds.getSW().lat(), bounds.getSW().lng(), bounds.getNE().lat(), bounds.getNE().lng()]
+  if (previous && south >= previous.south && west >= previous.west && north <= previous.north && east <= previous.east) return previous
+  const [height, width] = [(north - south) * DRAW_MARGIN, (east - west) * DRAW_MARGIN]
+  return { south: south - height, west: west - width, north: north + height, east: east + width }
+}
 /** 고른 단지의 경계선과 안쪽 채움. 대표색(MapPage.css 의 --accent)이다. 지도 위에서 대표색을 쓰는 곳은 고른 단지 하나뿐이다 */
 const HIGHLIGHT = { strokeColor: '#f3a340', strokeWeight: 2, strokeOpacity: 1, fillColor: '#f3a340', fillOpacity: 0.18 }
 const latLng = (m: { latitude: number; longitude: number }) => new naver.maps.LatLng(m.latitude, m.longitude)
@@ -80,7 +103,6 @@ const FADE_MS = 300
  * 다시 그릴 때 같은 것을 가리키는 조각은 그대로 두므로, 그때마다 달라지는 내용(html)과 순서(zIndex), 누름 동작은 여기에 적어 두고 바꿔 끼운다
  */
 interface Drawn {
-  overlay: naver.maps.Marker
   el: HTMLElement
   html: string
   zIndex: number
@@ -130,8 +152,11 @@ export function MapPage() {
   const [zoom, setZoom] = useState(START_ZOOM)
   /** 조회 범위. 지도가 멈출 때마다 바뀐다. 지도를 만들기 전에는 null */
   const [bounds, setBounds] = useState<MapBounds | null>(null)
+  /** 단지 마커를 올리는 범위. 조회 범위보다 좁다. 지도를 만들기 전에는 null */
+  const [drawArea, setDrawArea] = useState<DrawArea | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
-  const showsBuildings = zoom >= BUILDING_ZOOM
+  const buildingZoom = mobile ? BUILDING_ZOOM.mobile : BUILDING_ZOOM.pc
+  const showsBuildings = zoom >= buildingZoom
   // 화면 범위의 단지. 고른 거래 유형마다 따로 받아 건물 번호로 합친다. 유형마다 그 거래가 있는 단지만 받는다.
   // 이유: 거래 없는 단지가 절반을 넘어 지도를 덮고 조회가 느려진다. 유형마다 따로 받으면 유형을 켜고 끌 때 이미 받은 것은 다시 받지 않는다.
   // 아직 받지 못한 유형이 있으면 받은 유형만으로 먼저 그린다
@@ -207,6 +232,8 @@ export function MapPage() {
   const mapRef = useRef<naver.maps.Map | null>(null)
   /** 지금 지도에 올라가 있는 마커 조각들 (열쇠는 자리와 내용) / 강조선들 */
   const overlaysRef = useRef(new Map<string, Drawn>())
+  /** 마커 조각을 담는 층 */
+  const layerRef = useRef<MarkerLayer | null>(null)
   const shapesRef = useRef<naver.maps.Overlay[]>([])
   /** 지도를 이미 옮겨 준 단지 id. 범위를 다시 조회해도 같은 단지로 또 옮기지 않게 한다 */
   const centeredIdRef = useRef<number | null>(null)
@@ -302,9 +329,11 @@ export function MapPage() {
         }
         let settledZoom = created.getZoom()
         const sync = () => {
+          const zoomed = created.getZoom() !== settledZoom
           settledZoom = created.getZoom()
           setZoom(settledZoom)
           syncBounds()
+          setDrawArea((prev) => drawAreaOfMap(created, zoomed ? null : prev))
         }
         // 배율은 그대로 두고 옮기기만 하는 동안에는 범위를 가끔 읽어, 새로 드러나는 곳의 단지를 멈추기 전에 받기 시작한다.
         // 배율이 바뀌는 도중에는 읽지 않는다. 축소하는 도중의 넓은 범위로 단지를 조회하게 된다
@@ -314,12 +343,14 @@ export function MapPage() {
           if (created.getZoom() === settledZoom && now - moved >= MOVE_MS) {
             moved = now
             syncBounds()
+            setDrawArea((prev) => drawAreaOfMap(created, prev))
           }
           window.clearTimeout(settle)
           settle = window.setTimeout(sync, SETTLE_MS)
         })
         sync()
         mapRef.current = created
+        layerRef.current = createMarkerLayer(created)
         // 지도가 첫 화면을 그릴 준비를 마친 뒤에 준비됐다고 알린다. 그 전에 옮기라고 하면(panTo) 지도가 듣지 않아서,
         // 단지 주소로 바로 들어왔을 때 단지 정보가 지도보다 먼저 오면 지도가 그 단지로 가지 않는다
         const ready = naver.maps.Event.addListener(created, 'init', () => {
@@ -335,6 +366,7 @@ export function MapPage() {
       window.clearTimeout(settle)
       overlaysRef.current = new Map()
       shapesRef.current = []
+      layerRef.current = null
       mapRef.current = null
       map?.destroy()
     }
@@ -348,28 +380,35 @@ export function MapPage() {
   // 이유: 내용으로 조각을 가리면 값이 바뀔 때마다 같은 자리의 마커가 사라졌다 나타나 깜빡인다
   useEffect(() => {
     const map = mapRef.current
-    if (mapState !== 'ready' || !map) return
+    const layer = layerRef.current
+    if (mapState !== 'ready' || !map || !layer) return
     const before = overlaysRef.current
     const next = new Map<string, Drawn>()
 
     /** 마커 조각을 지도에 올린다. key 는 조각이 가리키는 것이다. 마우스를 올리면 다른 마커 위로 올라온다 */
-    const put = (key: string, position: naver.maps.LatLng, html: string, zIndex: number, onClick: (e: MouseEvent) => void) => {
+    const put = (key: string, place: { latitude: number; longitude: number }, html: string, zIndex: number, onClick: (e: MouseEvent) => void) => {
       const kept = before.get(key)
       if (kept) {
         kept.onClick = onClick
         if (kept.html !== html) kept.el.innerHTML = html
         kept.html = html
-        if (kept.zIndex !== zIndex) kept.overlay.setZIndex(zIndex)
+        if (kept.zIndex !== zIndex) kept.el.style.zIndex = String(zIndex)
         kept.zIndex = zIndex
         next.set(key, kept)
         return
       }
       const el = overlayElement(html)
-      const overlay = new naver.maps.Marker({ map, position, icon: { content: el, anchor: new naver.maps.Point(0, 0) }, zIndex })
-      const drawn: Drawn = { overlay, el, html, zIndex, onClick }
-      el.addEventListener('click', (e) => drawn.onClick(e))
-      el.addEventListener('mouseenter', () => overlay.setZIndex(HOVERED_Z_INDEX))
-      el.addEventListener('mouseleave', () => overlay.setZIndex(drawn.zIndex))
+      const drawn: Drawn = { el, html, zIndex, onClick }
+      el.style.zIndex = String(zIndex)
+      // 마커를 잡고 지도를 끌었다 놓은 것은 누른 것이 아니다
+      let pressed = { x: 0, y: 0 }
+      el.addEventListener('mousedown', (e) => (pressed = { x: e.clientX, y: e.clientY }))
+      el.addEventListener('click', (e) => {
+        if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= DRAG_PX) drawn.onClick(e)
+      })
+      el.addEventListener('mouseenter', () => (el.style.zIndex = String(HOVERED_Z_INDEX)))
+      el.addEventListener('mouseleave', () => (el.style.zIndex = String(drawn.zIndex)))
+      layer.add(el, place)
       next.set(key, drawn)
     }
 
@@ -383,7 +422,7 @@ export function MapPage() {
         if (region.longitude < Number(bounds.swLng) || region.longitude > Number(bounds.neLng)) return
         // 월세만 골랐으면 지역의 값 하나로 적을 가격이 없어 이름만 그린다
         if (!regionDealKind) {
-          put(key, latLng(region), `<div class="dk" title="월세는 단지가 보이는 배율에서 볼 수 있습니다"><span>${escapeHtml(region.name)}</span></div>`, 1000, () => zoomToRegion(map, region))
+          put(key, region, `<div class="dk" title="월세는 단지가 보이는 배율에서 볼 수 있습니다"><span>${escapeHtml(region.name)}</span></div>`, 1000, () => zoomToRegion(map, region))
           return
         }
         // 가격은 그 지역에서 세대수가 가장 많은 평형대의 값이다. 최근 1년 거래가 없는 지역은 가격 자리를 비워 흐리게 그린다.
@@ -392,15 +431,14 @@ export function MapPage() {
         const prefix = dealKinds.length > 1 ? `${DEAL_KINDS.find((d) => d.kind === regionDealKind)!.short} ` : ''
         const price = none ? '-' : `${prefix}${wonShort(region.averageAmount!)}`
         const title = none ? ' title="최근 1년 거래 없음"' : ` title="${pyOf(region.representativeArea!)}평(전용 ${region.representativeArea}㎡대) 최근 1년 평균"`
-        put(key, latLng(region), `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => zoomToRegion(map, region))
+        put(key, region, `<div class="dk ${none ? 'none' : ''}"${title}><span>${escapeHtml(region.name)}</span><b>${price}</b></div>`, none ? 900 : 1000, () => zoomToRegion(map, region))
       })
     }
 
-    before.forEach((drawn, key) => {
-      if (next.has(key)) return
-      drawn.el.classList.add('out')
-      window.setTimeout(() => drawn.overlay.setMap(null), FADE_MS)
-    })
+    const gone = [...before].filter(([key]) => !next.has(key)).map(([, drawn]) => drawn.el)
+    gone.forEach((el) => el.classList.add('out'))
+    // 한꺼번에 내린다. 하나씩 따로 내리면 그때마다 브라우저가 화면을 다시 그린다
+    if (gone.length) window.setTimeout(() => layer.remove(gone), FADE_MS)
     overlaysRef.current = next
     // 마우스를 올려 둔 조각의 내용이 바뀌었으면 그 건물의 새 조각으로 잇고, 조각이 내려갔으면 잊는다
     setHovered((h) => {
@@ -410,20 +448,23 @@ export function MapPage() {
     })
     setSelectedEl(selectedId == null ? null : mapEl.current!.querySelector<HTMLElement>(`.ov:not(.out) > .mk[data-building="${selectedId}"]`))
 
-    // 단지 단위: 단지마다 마커 하나
+    // 단지 단위: 단지마다 마커 하나. 화면 근처의 단지만 올린다. 고른 단지는 멀어져도 남겨 둔다 (내리면 돌아왔을 때 요약 카드가 다시 펴진다)
     function drawBuildings() {
+      if (!drawArea) return
+      const near = (m: DealMarker) => m.latitude >= drawArea.south && m.latitude <= drawArea.north && m.longitude >= drawArea.west && m.longitude <= drawArea.east
       // 고른 단지가 그릴 단지에 없으면(평수·가격 조건에 걸러졌으면) 더해서 그린다. 값은 조건 없이 고른 대표 평형의 것이다
       const drawn = selectedMarker && !shown.some((x) => x.marker.id === selectedId) ? [...shown, { marker: selectedMarker, stat: shownStat(selectedMarker) }] : shown
       drawn.forEach(({ marker: m, stat: st }, i) => {
+        if (m.id !== selectedId && !near(m)) return
         // 고른 단지의 마커는 다른 마커 위로 올린다. 나머지는 앞에 온(큰) 단지일수록 위에 온다
         const zIndex = m.id === selectedId ? SELECTED_Z_INDEX : drawn.length - i
         // 마커는 한 줄이다: 고른 거래 유형 중 대표 평형에 값이 있는 첫 번째. 나머지 유형의 값은 요약 카드에 적는다
         const body = st ? `<span>${st.py}평</span><b>${headlineText(st, dealKinds)}</b>` : '<b>거래 없음</b>'
         // data-building 이 있는 조각에 마우스를 올리면 그 건물의 요약 카드가 뜬다
-        put(`marker:${m.id}`, latLng(m), `<div class="mk ${st ? '' : 'none'}" data-building="${m.id}">${body}</div>`, zIndex, () => select(m.id))
+        put(`marker:${m.id}`, m, `<div class="mk ${st ? '' : 'none'}" data-building="${m.id}">${body}</div>`, zIndex, () => select(m.id))
       })
     }
-  }, [mapState, showsBuildings, regionUnit, regions, regionDealKind, dealKinds, bounds, shown, shownStat, selectedId, selectedMarker, select])
+  }, [mapState, showsBuildings, regionUnit, regions, regionDealKind, dealKinds, bounds, drawArea, shown, shownStat, selectedId, selectedMarker, select])
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
@@ -450,14 +491,14 @@ export function MapPage() {
     // 동별 보기였다면 단지가 보이는 배율로 확대하고, 왼쪽 패널에 가려지지 않게 민다
     const position = new naver.maps.LatLng(selectedLat, selectedLng)
     // 배율을 바꿔야 하면 먼저 그 자리로 바로 옮긴다 (배율이 바뀌는 중에는 부드럽게 옮길 수 없다)
-    if (map.getZoom() < BUILDING_ZOOM) {
+    if (map.getZoom() < buildingZoom) {
       map.setZoom(SELECT_ZOOM)
       map.setCenter(position)
     }
     const projection = map.getProjection()
     const point = projection.fromCoordToOffset(position)
     map.panTo(projection.fromOffsetToCoord(new naver.maps.Point(point.x - (mobile ? 0 : PANEL_SHIFT), point.y)))
-  }, [mapState, selectedId, selectedLat, selectedLng, mobile])
+  }, [mapState, selectedId, selectedLat, selectedLng, mobile, buildingZoom])
 
   // 고른 단지의 강조. 경계가 있으면 마커 목록에 없는 건물이어도 경계선을 그린다.
   // 경계가 없는 단지는 마커가 있을 때 세대수에 비례한 크기의 원으로 대신한다. 경계를 아직 모르거나 고른 단지가 없으면 지운다.

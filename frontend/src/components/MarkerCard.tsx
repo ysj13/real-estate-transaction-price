@@ -13,7 +13,7 @@ const WIDTH = 220
 /** 카드가 펴지는 시간 (ms) */
 const GROW_MS = 220
 /** 누른 자리에서 이보다 멀리(px) 옮겨 놓으면 끈 것으로 본다 */
-const DRAG_PX = 4
+export const DRAG_PX = 4
 
 /** 카드를 띄울 건물과, 카드가 가리킬 마커 조각 */
 export interface MarkerCardTarget {

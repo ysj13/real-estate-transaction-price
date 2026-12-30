@@ -60,11 +60,14 @@ declare namespace naver.maps {
   interface Overlay {
     setMap(map: Map | null): void
   }
-  class Marker implements Overlay {
-    /** icon.content 의 왼쪽 위가 anchor 만큼 옮겨져 좌표에 놓인다 */
-    constructor(options: { map?: Map; position: LatLng; icon: { content: HTMLElement; anchor: Point }; zIndex?: number })
+  /** 직접 그리는 오버레이. 아래 세 함수를 채워 쓴다: 지도에 올릴 때 onAdd, 내릴 때 onRemove, 지도가 움직이거나 배율이 바뀔 때마다 draw 가 불린다 */
+  class OverlayView implements Overlay {
     setMap(map: Map | null): void
-    setZIndex(zIndex: number): void
+    /** 지도 위의 층들. overlayImage 가 마커가 놓이는 층이다 */
+    getPanes(): { overlayImage: HTMLElement }
+    onAdd: () => void
+    onRemove: () => void
+    draw: () => void
   }
   interface ShapeStyle {
     strokeWeight?: number
