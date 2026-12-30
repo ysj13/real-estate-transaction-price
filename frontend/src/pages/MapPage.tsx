@@ -320,7 +320,12 @@ export function MapPage() {
         })
         sync()
         mapRef.current = created
-        setMapState('ready')
+        // 지도가 첫 화면을 그릴 준비를 마친 뒤에 준비됐다고 알린다. 그 전에 옮기라고 하면(panTo) 지도가 듣지 않아서,
+        // 단지 주소로 바로 들어왔을 때 단지 정보가 지도보다 먼저 오면 지도가 그 단지로 가지 않는다
+        const ready = naver.maps.Event.addListener(created, 'init', () => {
+          naver.maps.Event.removeListener(ready)
+          if (!canceled) setMapState('ready')
+        })
       })
       .catch(() => {
         if (!canceled) setMapState('failed')

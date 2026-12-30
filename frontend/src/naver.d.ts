@@ -100,8 +100,8 @@ declare namespace naver.maps {
   }
 
   namespace Event {
-    /** 돌려주는 값은 removeListener 에 넘겨 듣기를 그만둘 때 쓴다 */
-    function addListener(target: Map, type: 'click' | 'tap' | 'bounds_changed', handler: () => void): object
+    /** 돌려주는 값은 removeListener 에 넘겨 듣기를 그만둘 때 쓴다. init 은 지도가 첫 화면을 그릴 준비를 마쳤을 때 한 번 온다 */
+    function addListener(target: Map, type: 'click' | 'tap' | 'bounds_changed' | 'init', handler: () => void): object
     /** 장면을 띄우려 할 때마다 온다. status 가 'OK' 가 아니면 그 자리에 거리뷰가 없다 */
     function addListener(target: Panorama, type: 'pano_status', handler: (status: string) => void): object
     function removeListener(listener: object): void
