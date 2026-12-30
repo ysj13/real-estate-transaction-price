@@ -3,25 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 구글 검색 결과의 아이콘은 48 픽셀의 배수인 그림을 찾는다. favicon.svg 와 같은 모양이라 아이콘을 바꾸면 같이 고친다 -->
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png" />
     <!-- viewport-fit=cover: 폰에서 전체 화면으로 뜰 때 지도가 시계 줄 밑까지 깔리게 한다. 그 위의 것들은 CSS 에서 안전 영역만큼 띄운다 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- Pretendard 글꼴. PC 에 깔려 있지 않으면 맑은 고딕으로 바뀌는데, 맑은 고딕은 굵기가 두 가지뿐이라 700 과 800 이 똑같이 보인다 -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-    <title>실거래뷰 - 아파트·부동산 실거래가 지도</title>
+    <title>실거래뷰 - 아파트·오피스텔·빌라 실거래가 지도</title>
     <!-- 검색 결과와 공유 미리보기에 나오는 글. 수집하는 지역이나 거래가 바뀌면 같이 고친다 -->
-    <meta name="description" content="수도권(서울·경기·인천) 아파트, 오피스텔, 연립·다세대의 매매·전세·월세 실거래가를 지도에서 확인하세요. 국토교통부 부동산 실거래가 공개 자료를 단지별, 평형별로 보여 줍니다." />
+    <meta
+      name="description"
+      content="수도권(서울·경기·인천) 아파트, 오피스텔, 연립·다세대의 매매·전세·월세 실거래가를 지도에서 확인하세요. 국토교통부 부동산 실거래가 공개 자료를 단지별, 평형별로 보여 줍니다."
+    />
     <!-- www 가 붙은 주소도 같은 화면이라 대표 주소를 알린다. 건물 주소(/buildings/번호)도 아직 제목과 설명이 같아 대표 주소 하나로 모은다 -->
     <link rel="canonical" href="https://silgeoraeview.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="실거래뷰" />
     <meta property="og:locale" content="ko_KR" />
     <meta property="og:url" content="https://silgeoraeview.com/" />
-    <meta property="og:title" content="실거래뷰 - 아파트·부동산 실거래가 지도" />
+    <meta property="og:title" content="실거래뷰 - 아파트·오피스텔·빌라 실거래가 지도" />
     <meta property="og:description" content="수도권 아파트, 오피스텔, 연립·다세대의 매매·전세·월세 실거래가를 지도에서 확인하세요." />
     <meta property="og:image" content="https://silgeoraeview.com/preview.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- 구글 검색 결과에서 주소 대신 사이트 이름이 나오게 한다 -->
+    <script type="application/ld+json">
+      { "@context": "https://schema.org", "@type": "WebSite", "name": "실거래뷰", "url": "https://silgeoraeview.com/" }
+    </script>
   </head>
   <body>
     <div id="root"></div>
