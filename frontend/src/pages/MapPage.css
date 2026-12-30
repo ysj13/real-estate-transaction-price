@@ -283,7 +283,7 @@
   .map-screen .mp-panel { animation-name: rise-in; }
   .map-screen .mp-panel::before { display: none; }
   .map-screen .mp-sb { display: none; }
-  .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -10px; background: var(--surface); }
+  .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -16px; padding: 0 6px; background: var(--surface); }
   .map-screen .p-bar button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; }
   .map-screen .p-head .close { display: none; }
   .map-screen .sp-hero:not(.nophoto) { margin: 0 -16px; padding: 0 16px 16px; }
