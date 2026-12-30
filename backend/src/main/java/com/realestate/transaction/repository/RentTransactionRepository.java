@@ -28,14 +28,21 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
                   and b.longitude between :westLongitude and :eastLongitude
                   and s.monthly_rent = 0 and s.exclusive_area is not null
                 window w as (partition by s.building_id, s.exclusive_area)
+            ),
+            by_area as (
+                select t.building_id, t.exclusive_area, t.deal_count, avg(t.amount) as avg_amount,
+                       t.last_date, count(*) as last_deal_count
+                from t
+                where t.deal_date >= cast(date_trunc('month', t.last_date) as date)
+                group by t.building_id, t.exclusive_area, t.deal_count, t.last_date
             )
-            select t.building_id as "buildingId", t.exclusive_area as "exclusiveArea",
-                   t.deal_count as "dealCount", avg(t.amount) as "avgAmount",
-                   to_char(t.last_date, 'YYYYMM') as "lastYearMonth", count(*) as "lastDealCount"
-            from t
-            where t.deal_date >= cast(date_trunc('month', t.last_date) as date)
-            group by t.building_id, t.exclusive_area, t.deal_count, t.last_date
-            order by t.building_id, t.exclusive_area
+            select by_area.building_id as "buildingId", by_area.exclusive_area as "exclusiveArea",
+                   by_area.deal_count as "dealCount", by_area.avg_amount as "avgAmount",
+                   to_char(by_area.last_date, 'YYYYMM') as "lastYearMonth", by_area.last_deal_count as "lastDealCount",
+                   area_type.supply_area as "supplyArea", area_type.household_count as "householdCount"
+            from by_area
+            """ + AREA_TYPE_JOIN + """
+            order by by_area.building_id, by_area.exclusive_area
             """)
     List<AreaPriceRow> findAreaPricesInBounds(
             @Param("housingTypes") Set<String> housingTypes,
@@ -85,6 +92,7 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
      * dealCount 는 그 면적의 전체 월세 거래 수이고, deposit·monthlyRent·dealDate 는 가장 최근 계약 한 건의 값이다.
      * 같은 날 계약이 여럿이면 나중에 저장된 것이다 (건물의 전월세 목록에서 맨 위에 오는 거래와 같다).
      * 이유: 월세는 보증금과 월세가 서로 맞물려 정해져서, 여러 건을 따로 평균하면 실제로 없던 조합이 나온다.
+     * supplyArea 와 householdCount 는 매매·전세와 같다 (AREA_TYPE_JOIN).
      */
     @Query(nativeQuery = true, value = """
             with t as (
@@ -97,12 +105,17 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
                   and b.latitude between :southLatitude and :northLatitude
                   and b.longitude between :westLongitude and :eastLongitude
                   and s.monthly_rent > 0 and s.exclusive_area is not null
+            ),
+            by_area as (
+                select * from t where t.recency = 1
             )
-            select t.building_id as "buildingId", t.exclusive_area as "exclusiveArea", t.deal_count as "dealCount",
-                   t.deposit as "deposit", t.monthly_rent as "monthlyRent", to_char(t.deal_date, 'YYYY-MM-DD') as "dealDate"
-            from t
-            where t.recency = 1
-            order by t.building_id, t.exclusive_area
+            select by_area.building_id as "buildingId", by_area.exclusive_area as "exclusiveArea", by_area.deal_count as "dealCount",
+                   by_area.deposit as "deposit", by_area.monthly_rent as "monthlyRent",
+                   to_char(by_area.deal_date, 'YYYY-MM-DD') as "dealDate",
+                   area_type.supply_area as "supplyArea", area_type.household_count as "householdCount"
+            from by_area
+            """ + AREA_TYPE_JOIN + """
+            order by by_area.building_id, by_area.exclusive_area
             """)
     List<MonthlyRentRow> findMonthlyRentsInBounds(
             @Param("housingTypes") Set<String> housingTypes,
@@ -111,7 +124,7 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
             @Param("northLatitude") BigDecimal northLatitude,
             @Param("eastLongitude") BigDecimal eastLongitude);
 
-    /** findMonthlyRentsInBounds 의 한 줄. dealDate 는 YYYY-MM-DD. */
+    /** findMonthlyRentsInBounds 의 한 줄. dealDate 는 YYYY-MM-DD. supplyArea 와 householdCount 는 붙은 평형이 없으면 null. */
     interface MonthlyRentRow {
         Long getBuildingId();
 
@@ -124,5 +137,9 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
         Integer getMonthlyRent();
 
         String getDealDate();
+
+        BigDecimal getSupplyArea();
+
+        Integer getHouseholdCount();
     }
 }

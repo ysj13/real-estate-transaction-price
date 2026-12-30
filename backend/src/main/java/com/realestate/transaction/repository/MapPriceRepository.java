@@ -14,6 +14,22 @@ import java.util.Set;
 public interface MapPriceRepository {
 
     /**
+     * 전용면적별 거래 요약(by_area)의 줄마다 건축물대장의 평형(area_type)을 붙이는 조인. 매매·전세·월세가 같은 규칙으로 붙도록 한 곳에 둔다.
+     * 전용면적이 1㎡ 미만으로 다른 평형 가운데 공급면적이 있고 세대수가 가장 많은 것이다. 세대수가 같으면 전용면적이 작은 쪽이고, 그런 평형이 없으면 빈다.
+     * 화면의 패널이 평수를 내는 규칙(mapUtil.ts 의 pyOfTypes)과 같아야 마커와 패널의 평수가 같다. 한쪽을 바꾸면 다른 쪽도 같이 바꾼다.
+     */
+    String AREA_TYPE_JOIN = """
+            left join lateral (
+                select a.supply_area, a.household_count
+                from building_area_type a
+                where a.building_id = by_area.building_id and a.supply_area is not null
+                  and a.exclusive_area > by_area.exclusive_area - 1 and a.exclusive_area < by_area.exclusive_area + 1
+                order by a.household_count desc, a.exclusive_area
+                limit 1
+            ) area_type on true
+            """;
+
+    /**
      * 좌표가 사각형 범위 안에 있는 그 주거 형태 건물들의 전용면적별 거래 요약.
      * 건물을 고르는 조건은 BuildingRepository.findInBounds 와 같다. 건물 번호를 넘겨받지 않으므로 범위 안 건물이 많아도 된다.
      * dealCount 는 그 면적의 전체 거래 수, avgAmount 는 그 면적이 마지막으로 거래된 달의 평균 가격이다.
@@ -21,6 +37,7 @@ public interface MapPriceRepository {
      * 마지막 계약일이 든 달의 첫날부터의 거래가 곧 그 달의 거래다 (그보다 늦은 거래는 없다).
      * 거래를 한 번만 읽는다: 줄마다 그 면적의 거래 수와 마지막 계약일을 옆에 적어 두고(윈도 함수) 마지막 달의 줄만 골라 평균을 낸다.
      * 이유: 마지막 달의 거래를 찾으려고 거래 테이블에 다시 붙이면 테이블 전체를 훑는다.
+     * supplyArea 와 householdCount 는 그 면적에 붙은 대장 평형의 공급면적과 세대수다 (AREA_TYPE_JOIN).
      */
     List<AreaPriceRow> findAreaPricesInBounds(Set<String> housingTypes, BigDecimal southLatitude, BigDecimal westLongitude,
                                               BigDecimal northLatitude, BigDecimal eastLongitude);
@@ -41,7 +58,7 @@ public interface MapPriceRepository {
      */
     List<RegionPriceRow> findRegionPrices(Set<String> housingTypes, LocalDate since, int regionCodeLength);
 
-    /** findAreaPricesInBounds 의 한 줄. */
+    /** findAreaPricesInBounds 의 한 줄. supplyArea 와 householdCount 는 붙은 평형이 없으면 null. */
     interface AreaPriceRow {
         Long getBuildingId();
 
@@ -54,6 +71,10 @@ public interface MapPriceRepository {
         String getLastYearMonth();
 
         Long getLastDealCount();
+
+        BigDecimal getSupplyArea();
+
+        Integer getHouseholdCount();
     }
 
     /** findRegionPrices 의 한 줄. */

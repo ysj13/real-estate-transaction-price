@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
-import { DEAL_KINDS, groupAreas, mostDealtArea, pyOf, SIMILAR_AREA } from '../mapUtil'
+import { DEAL_KINDS, groupAreas, mostDealtArea, pyOfTypes, SIMILAR_AREA } from '../mapUtil'
 import { subwayLineColor, subwayLineInk } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -89,11 +89,13 @@ interface AreaChoice {
   areaLabel: string
   /** '34평 · 전용 84㎡' */
   label: string
+  /** 대장의 세대수. 모르거나 대장의 평형이 실거래와 맞지 않으면 0 이고 적지 않는다 */
   households: number
 }
 
 /** 고를 수 있는 평형 목록. 묶어 볼 때는 비슷한 면적 묶음, 아니면 면적 하나씩 */
-function areaChoices(exclusiveAreas: number[], areaTypes: BuildingDetail['areaTypes'], grouped: boolean): AreaChoice[] {
+function areaChoices(exclusiveAreas: number[], b: BuildingDetail | undefined, grouped: boolean): AreaChoice[] {
+  const areaTypes = b?.areaTypes ?? []
   const groups = grouped ? groupAreas(exclusiveAreas, (a) => a) : exclusiveAreas.map((a) => [a])
   // 대장의 평형을 실거래 전용면적 중 가장 가까운 것(1㎡ 미만)에 붙인다. 두 자료의 전용면적은 소수점 아래가 조금 다르다.
   // 1㎡ 기준은 백엔드 BuildingService.matchesTrades 와 같아야 한다
@@ -108,15 +110,15 @@ function areaChoices(exclusiveAreas: number[], areaTypes: BuildingDetail['areaTy
   }
   return groups.map((areas) => {
     const types = areas.flatMap((a) => typesByArea.get(a) ?? [])
-    // 평수는 세대가 가장 많은 타입의 공급면적으로 내고, 대장에 공급면적이 없으면 전용면적으로 어림한다
-    const main = types.filter((type) => type.supplyArea != null).sort((x, y) => y.householdCount - x.householdCount)[0]
+    // 묶어 볼 때의 평수는 묶음에 맞는 평형을 모두 보고 낸다. 마커와 같은 규칙이다 (pyOfTypes)
+    const typesForPy = grouped ? areaTypes.filter((type) => areas.some((a) => Math.abs(a - type.exclusiveArea) < SIMILAR_AREA)) : types
     // 묶어 볼 때는 소수점 아래를 버린 값 하나로 적는다 (84.51~84.87 → 84). 묶음끼리는 1㎡ 이상 떨어져 있어 겹치지 않는다
     const areaLabel = grouped ? `${Math.floor(areas[0])}㎡` : `${areaText(areas[0])}㎡`
     return {
       areas,
       areaLabel,
-      label: `${pyOf(areas[0], main?.supplyArea)}평 · 전용 ${areaLabel}`,
-      households: types.reduce((sum, type) => sum + type.householdCount, 0),
+      label: `${pyOfTypes(areas, typesForPy)}평 · 전용 ${areaLabel}`,
+      households: b?.areaTypesMatchTrades ? types.reduce((sum, type) => sum + type.householdCount, 0) : 0,
     }
   })
 }
@@ -244,7 +246,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
     }
   }, [picking])
 
-  const choices = areaChoices(exclusiveAreas, b?.areaTypes ?? [], grouped)
+  const choices = areaChoices(exclusiveAreas, b, grouped)
   const current = choices.find((c) => selectedArea != null && c.areas.includes(selectedArea)) ?? null
   const trades = (deals ?? []).filter((t) => current?.areas.includes(t.exclusiveArea))
   // 한 건물로 묶인 단지가 여럿이면 거래마다 어느 단지의 거래인지 적는다. 단지명이 한 가지뿐이면 적지 않는다

@@ -6,7 +6,7 @@ const PY = 3.3058
 
 /**
  * 흔히 말하는 평형("34평")을 낸다. 평형은 공급면적 기준이다.
- * 공급면적을 알면(패널: 대장의 평형) 그것으로, 모르면(마커·지역 요약 응답에는 없다) 전용면적 × 1.32 로 어림한다.
+ * 공급면적을 알면(대장의 평형) 그것으로, 모르면(대장에 없는 건물, 지역 요약) 전용면적 × 1.32 로 어림한다.
  */
 export function pyOf(exclusiveArea: number, supplyArea?: number | null): number {
   return Math.round((supplyArea ?? exclusiveArea * 1.32) / PY)
@@ -147,6 +147,16 @@ export function groupAreas<T>(items: T[], areaOf: (item: T) => number): T[][] {
 /** 세어 보아 가장 많은 것. 같으면 앞의 것 */
 const most = <T>(items: T[], countOf: (item: T) => number): T => items.reduce((x, y) => (countOf(y) > countOf(x) ? y : x))
 
+/**
+ * 평형(비슷한 면적 묶음, 작은 순)의 평수. 마커와 패널이 같이 써서 같은 평형이면 같은 평수가 나온다.
+ * types 는 묶음의 면적과 1㎡ 미만으로 다른 대장의 평형들(작은 순)이다. 공급면적이 있고 세대가 가장 많은 것으로 내고, 없으면 전용면적으로 어림한다.
+ * 마커는 백엔드가 면적마다 하나씩 골라 붙여 준다 (MapPriceRepository.AREA_TYPE_JOIN). 고르는 규칙이 여기와 같아야 한다
+ */
+export function pyOfTypes(areas: number[], types: { supplyArea: number | null; householdCount: number | null }[]): number {
+  const known = types.filter((type) => type.supplyArea != null)
+  return pyOf(areas[0], known.length ? most(known, (type) => type.householdCount ?? 0).supplyArea : null)
+}
+
 /** 거래가 가장 많은 평형의 대표 면적. 마커가 대표 평형을 고르는 규칙(stat)과 같다. 거래가 없으면 null */
 export function mostDealtArea(deals: { exclusiveArea: number }[]): number | null {
   if (!deals.length) return null
@@ -180,9 +190,10 @@ function latestRent(areas: MarkerMonthlyRent[]): DealValue {
  * 그 거래 유형들의 거래가 없거나 맞는 평형이 없으면 null.
  */
 export function stat(marker: DealMarker, dealKinds: DealKind[], ranges?: MapFilter['ranges']): MarkerStat | null {
-  const areas = [...new Set(dealKinds.flatMap((kind) => marker.deals[kind].map((a) => a.exclusiveArea)))]
+  /** 전용면적마다의 요약 한 줄. 대장의 평형을 읽는 데만 쓰고, 평형은 어느 거래 유형의 줄에나 같게 붙어 온다 */
+  const byArea = new Map(dealKinds.flatMap((kind) => marker.deals[kind].map((a) => [a.exclusiveArea, a] as const)))
   let best: (MarkerStat & { deals: number }) | null = null
-  for (const group of groupAreas(areas, (a) => a)) {
+  for (const group of groupAreas([...byArea.keys()], (a) => a)) {
     const values: MarkerStat['values'] = {}
     const dealsByArea = new Map<number, number>()
     dealKinds.forEach((kind) => {
@@ -194,7 +205,10 @@ export function stat(marker: DealMarker, dealKinds: DealKind[], ranges?: MapFilt
     })
     // 평형의 대표 면적은 거래가 가장 많은 면적, 같으면 작은 면적이다
     const area = most(group, (a) => dealsByArea.get(a)!)
-    const py = pyOf(area)
+    const py = pyOfTypes(
+      group,
+      group.map((a) => byArea.get(a)!),
+    )
     const deals = [...dealsByArea.values()].reduce((sum, n) => sum + n, 0)
     if (best && deals <= best.deals) continue
     if (ranges) {

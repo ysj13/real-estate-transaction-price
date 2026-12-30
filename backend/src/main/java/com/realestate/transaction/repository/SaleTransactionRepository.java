@@ -36,14 +36,21 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
                   and b.longitude between :westLongitude and :eastLongitude
                   and not s.is_canceled and s.exclusive_area is not null
                 window w as (partition by s.building_id, s.exclusive_area)
+            ),
+            by_area as (
+                select t.building_id, t.exclusive_area, t.deal_count, avg(t.amount) as avg_amount,
+                       t.last_date, count(*) as last_deal_count
+                from t
+                where t.deal_date >= cast(date_trunc('month', t.last_date) as date)
+                group by t.building_id, t.exclusive_area, t.deal_count, t.last_date
             )
-            select t.building_id as "buildingId", t.exclusive_area as "exclusiveArea",
-                   t.deal_count as "dealCount", avg(t.amount) as "avgAmount",
-                   to_char(t.last_date, 'YYYYMM') as "lastYearMonth", count(*) as "lastDealCount"
-            from t
-            where t.deal_date >= cast(date_trunc('month', t.last_date) as date)
-            group by t.building_id, t.exclusive_area, t.deal_count, t.last_date
-            order by t.building_id, t.exclusive_area
+            select by_area.building_id as "buildingId", by_area.exclusive_area as "exclusiveArea",
+                   by_area.deal_count as "dealCount", by_area.avg_amount as "avgAmount",
+                   to_char(by_area.last_date, 'YYYYMM') as "lastYearMonth", by_area.last_deal_count as "lastDealCount",
+                   area_type.supply_area as "supplyArea", area_type.household_count as "householdCount"
+            from by_area
+            """ + AREA_TYPE_JOIN + """
+            order by by_area.building_id, by_area.exclusive_area
             """)
     List<AreaPriceRow> findAreaPricesInBounds(
             @Param("housingTypes") Set<String> housingTypes,

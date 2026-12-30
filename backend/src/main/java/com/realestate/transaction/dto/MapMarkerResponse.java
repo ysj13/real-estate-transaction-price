@@ -12,6 +12,8 @@ import java.util.List;
  * name 은 대장의 건물명이고 없으면 실거래 단지명, 둘 다 없으면 null (화면은 법정동 이름과 지번으로 대신한다).
  * 요청한 거래 유형이 매매나 전세면 areaPrices 에, 월세면 monthlyRents 에 전용면적별 거래 요약이 온다.
  * 요청하지 않은 쪽과 거래가 없는 건물은 빈 목록. householdCount 는 없으면 null.
+ * 면적마다 붙는 supplyArea 와 householdCount 는 건축물대장에서 그 면적에 맞는 평형(1㎡ 미만으로 다른 것 중 공급면적이 있고 세대수가 가장 많은 것)의
+ * 공급면적(㎡)과 세대수다. 그런 평형이 없으면 둘 다 null. 화면은 이것으로 평수를 낸다.
  */
 public record MapMarkerResponse(
         Long id,
@@ -33,9 +35,11 @@ public record MapMarkerResponse(
      * @param avgAmount 마지막으로 거래된 달의 평균 가격, 만원 (반올림). 매매는 거래금액, 전세는 보증금
      * @param lastYearMonth 마지막으로 거래된 달 (YYYYMM)
      * @param lastDealCount 그 달의 거래 수
+     * @param supplyArea 맞는 평형의 공급면적 ㎡. 없으면 null
+     * @param householdCount 맞는 평형의 세대수. 없으면 null
      */
     public record AreaPrice(BigDecimal exclusiveArea, long dealCount, long avgAmount,
-                            String lastYearMonth, long lastDealCount) {
+                            String lastYearMonth, long lastDealCount, BigDecimal supplyArea, Integer householdCount) {
     }
 
     /**
@@ -46,8 +50,11 @@ public record MapMarkerResponse(
      * @param deposit 가장 최근 계약의 보증금, 만원
      * @param monthlyRent 가장 최근 계약의 월세, 만원
      * @param dealDate 가장 최근 계약일
+     * @param supplyArea 맞는 평형의 공급면적 ㎡. 없으면 null
+     * @param householdCount 맞는 평형의 세대수. 없으면 null
      */
-    public record MonthlyRent(BigDecimal exclusiveArea, long dealCount, int deposit, int monthlyRent, LocalDate dealDate) {
+    public record MonthlyRent(BigDecimal exclusiveArea, long dealCount, int deposit, int monthlyRent, LocalDate dealDate,
+                              BigDecimal supplyArea, Integer householdCount) {
     }
 
     /** areaPrices 나 monthlyRents 가 null 이면 빈 목록으로 만든다. */

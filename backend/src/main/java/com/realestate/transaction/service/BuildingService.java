@@ -57,7 +57,7 @@ public class BuildingService {
                     .collect(Collectors.groupingBy(MonthlyRentRow::getBuildingId, Collectors.mapping(
                             row -> new MapMarkerResponse.MonthlyRent(
                                     row.getExclusiveArea(), row.getDealCount(), row.getDeposit(), row.getMonthlyRent(),
-                                    LocalDate.parse(row.getDealDate())),
+                                    LocalDate.parse(row.getDealDate()), row.getSupplyArea(), row.getHouseholdCount()),
                             Collectors.toList())));
         } else {
             areaPricesByBuilding = mapPriceRepositories.of(dealKind)
@@ -66,7 +66,7 @@ public class BuildingService {
                     .collect(Collectors.groupingBy(AreaPriceRow::getBuildingId, Collectors.mapping(
                             row -> new MapMarkerResponse.AreaPrice(
                                     row.getExclusiveArea(), row.getDealCount(), Math.round(row.getAvgAmount().doubleValue()),
-                                    row.getLastYearMonth(), row.getLastDealCount()),
+                                    row.getLastYearMonth(), row.getLastDealCount(), row.getSupplyArea(), row.getHouseholdCount()),
                             Collectors.toList())));
         }
         Map<Long, List<MapMarkerResponse.AreaPrice>> areaPrices = areaPricesByBuilding;
@@ -96,15 +96,13 @@ public class BuildingService {
         List<BuildingDetailResponse.AreaType> areaTypes = buildingRepository.findAreaTypes(id).stream()
                 .map(row -> new BuildingDetailResponse.AreaType(row.getExclusiveArea(), row.getSupplyArea(), row.getHouseholdCount()))
                 .toList();
-        if (!matchesTrades(areaTypes, exclusiveAreas, building.getHouseholdCount())) {
-            areaTypes = List.of();
-        }
 
-        return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes);
+        return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes,
+                matchesTrades(areaTypes, exclusiveAreas, building.getHouseholdCount()));
     }
 
     /**
-     * 대장의 평형을 실거래 전용면적에 붙여 보여 줄 만한지.
+     * 대장의 평형별 세대수를 실거래 전용면적에 붙여 보여 줄 만한지. 공급면적은 이것과 상관없이 쓴다 (한 집의 값이라 세대수가 맞지 않아도 옳다).
      * 오래된 단지는 대장의 전용면적이 실거래와 전혀 다르게 적혀 있어서 (은마는 실거래 76·84㎡, 대장 92~108㎡),
      * 1㎡ 안에서 맞는 평형이 몇 세대뿐인 자투리 줄만 남는다. 그대로 보여 주면 4,424세대 단지의 76㎡ 가 14세대로 나온다.
      * 실거래 면적에 맞는 평형의 세대수 합이 단지 세대수의 절반이 안 되면 맞지 않는 것으로 본다.

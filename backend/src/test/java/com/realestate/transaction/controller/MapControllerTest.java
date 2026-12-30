@@ -200,6 +200,39 @@ class MapControllerTest {
     }
 
     @Test
+    void 전용면적마다_1제곱미터_안에서_공급면적이_있고_세대수가_가장_많은_평형의_공급면적과_세대수를_붙인다() {
+        long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
+        insertAreaType(building, "84.4", "110.1", 100);
+        insertAreaType(building, "84.9", "112.2", 300);
+        // 세대수가 더 많아도 공급면적을 모르거나 1㎡ 이상 다른 평형은 붙지 않는다
+        insertAreaType(building, "84.7", 900);
+        insertAreaType(building, "85.5", "120.0", 900);
+        // 59.9㎡ 에 가까운 평형에는 공급면적이 없다
+        insertAreaType(building, "59.9", 50);
+        for (String area : List.of("84.5", "59.9")) {
+            insertTrade(building, "2026-05-02", 12000, area, false);
+            insertRent(building, "2026-05-02", 60000, 0, area);
+            insertRent(building, "2026-05-02", 1000, 60, area);
+        }
+
+        MapMarkerResponse sale = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false).getFirst();
+        MapMarkerResponse jeonse = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE, false).getFirst();
+        MapMarkerResponse monthlyRent = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.MONTHLY_RENT, false).getFirst();
+
+        for (MapMarkerResponse marker : List.of(sale, jeonse)) {
+            assertThat(marker.areaPrices()).hasSize(2);
+            assertThat(marker.areaPrices().getFirst().supplyArea()).isNull();
+            assertThat(marker.areaPrices().getFirst().householdCount()).isNull();
+            assertThat(marker.areaPrices().getLast().supplyArea()).isEqualByComparingTo("112.2");
+            assertThat(marker.areaPrices().getLast().householdCount()).isEqualTo(300);
+        }
+        assertThat(monthlyRent.monthlyRents()).hasSize(2);
+        assertThat(monthlyRent.monthlyRents().getFirst().supplyArea()).isNull();
+        assertThat(monthlyRent.monthlyRents().getLast().supplyArea()).isEqualByComparingTo("112.2");
+        assertThat(monthlyRent.monthlyRents().getLast().householdCount()).isEqualTo(300);
+    }
+
+    @Test
     void 거래가_있는_건물만_달라고_하면_그_거래_유형의_거래가_없는_건물은_빠진다() {
         long sold = insertBuilding("APT", "0000000000100010001", "매매있는아파트", "37.05", "125.05", null);
         long rented = insertBuilding("APT", "0000000000100010002", "전세만있는아파트", "37.06", "125.06", null);
@@ -464,10 +497,16 @@ class MapControllerTest {
                 .findFirst().orElseThrow();
     }
 
+    /** 공급면적을 모르는 평형을 넣는다. */
     private void insertAreaType(long buildingId, String exclusiveArea, int householdCount) {
+        insertAreaType(buildingId, exclusiveArea, null, householdCount);
+    }
+
+    private void insertAreaType(long buildingId, String exclusiveArea, String supplyArea, int householdCount) {
         jdbcTemplate.update("""
-                insert into building_area_type (building_id, exclusive_area, household_count) values (?, cast(? as numeric), ?)
-                """, buildingId, exclusiveArea, householdCount);
+                insert into building_area_type (building_id, exclusive_area, supply_area, household_count)
+                values (?, cast(? as numeric), cast(? as numeric), ?)
+                """, buildingId, exclusiveArea, supplyArea, householdCount);
     }
 
     /**

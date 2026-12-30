@@ -71,6 +71,23 @@ class BuildingControllerTest {
         assertThat(detail.areaTypes()).extracting(BuildingDetailResponse.AreaType::householdCount).containsExactly(100, 200);
         assertThat(detail.areaTypes().getFirst().supplyArea()).isEqualByComparingTo("80.1");
         assertThat(detail.areaTypes().getLast().supplyArea()).isNull();
+        assertThat(detail.areaTypesMatchTrades()).isTrue();
+    }
+
+    @Test
+    void 대장의_평형이_실거래_면적과_맞지_않아도_평형은_주고_맞지_않는다고_알린다() {
+        long building = insertBareBuilding("APT", "0000000000100010000");
+        jdbcTemplate.update("update building set household_count = 500 where id = ?", building);
+        jdbcTemplate.update("""
+                insert into building_area_type (building_id, exclusive_area, supply_area, household_count)
+                values (?, 84.5, 112.2, 10), (?, 94.8, 125.0, 490)
+                """, building, building);
+        insertTrade(building, "테스트", "2026-05-02", 12000, "84.5");
+
+        BuildingDetailResponse detail = buildingController.getBuildingDetail(building);
+
+        assertThat(detail.areaTypes()).extracting(BuildingDetailResponse.AreaType::householdCount).containsExactly(10, 490);
+        assertThat(detail.areaTypesMatchTrades()).isFalse();
     }
 
     @Test

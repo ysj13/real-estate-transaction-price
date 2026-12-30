@@ -31,8 +31,10 @@ export interface BuildingDetail {
   floorAreaRatio: number | null
   /** 건폐율 % */
   buildingCoverageRatio: number | null
-  /** 건축물대장의 평형별 세대수와 공급면적. 평형이 없거나 실거래 면적과 맞지 않는 건물은 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
+  /** 건축물대장의 평형별 세대수와 공급면적. 전용면적이 작은 순이고, 평형이 없는 건물은 빈 목록. 전용면적은 실거래와 소수점 아래가 조금 다를 수 있다 */
   areaTypes: { exclusiveArea: number; supplyArea: number | null; householdCount: number }[]
+  /** 대장의 평형이 실거래 면적과 맞는가. 맞지 않으면 평형별 세대수를 적지 않는다 (공급면적은 쓴다) */
+  areaTypesMatchTrades: boolean
   exclusiveAreas: number[]
   /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 건물에는 없다 */
   latitude: number | null
@@ -69,8 +71,14 @@ export interface Rent {
   usedRenewalRight: boolean
 }
 
+/** 마커의 전용면적에 맞는 대장의 평형(1㎡ 미만으로 다른 것 중 공급면적이 있고 세대가 가장 많은 것)의 공급면적(㎡)과 세대수. 그런 평형이 없으면 둘 다 null. 평수를 내는 데 쓴다 */
+interface MarkerAreaType {
+  supplyArea: number | null
+  householdCount: number | null
+}
+
 /** 마커에 붙는 전용면적 하나의 거래 요약. avgAmount 는 마지막으로 거래된 달(lastYearMonth, YYYYMM)의 평균(만원, 매매는 거래금액·전세는 보증금), lastDealCount 는 그 달의 거래 수. */
-export interface MarkerArea {
+export interface MarkerArea extends MarkerAreaType {
   exclusiveArea: number
   dealCount: number
   avgAmount: number
@@ -79,7 +87,7 @@ export interface MarkerArea {
 }
 
 /** 마커에 붙는 전용면적 하나의 월세 요약. 가격은 평균이 아니라 가장 최근 계약(dealDate) 한 건의 보증금과 월세다 (만원). dealCount 는 전체 월세 거래 수 */
-export interface MarkerMonthlyRent {
+export interface MarkerMonthlyRent extends MarkerAreaType {
   exclusiveArea: number
   dealCount: number
   deposit: number
