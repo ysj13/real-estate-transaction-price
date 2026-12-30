@@ -233,6 +233,18 @@ class MapControllerTest {
     }
 
     @Test
+    void 마커에_사용승인일이_붙고_모르면_비어_있다() {
+        long known = insertBuilding("APT", "0000000000100010000", "준공일을아는단지", "37.05", "125.05", null);
+        long unknown = insertBuilding("APT", "0000000000100020000", "준공일을모르는단지", "37.06", "125.06", null);
+        jdbcTemplate.update("update building set approved_date = date '1997-03-20' where id = ?", known);
+
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false);
+
+        assertThat(markers).filteredOn(marker -> marker.id() == known).extracting(MapMarkerResponse::approvedDate).containsExactly(LocalDate.of(1997, 3, 20));
+        assertThat(markers).filteredOn(marker -> marker.id() == unknown).extracting(MapMarkerResponse::approvedDate).containsOnlyNulls().hasSize(1);
+    }
+
+    @Test
     void 거래가_있는_건물만_달라고_하면_그_거래_유형의_거래가_없는_건물은_빠진다() {
         long sold = insertBuilding("APT", "0000000000100010001", "매매있는아파트", "37.05", "125.05", null);
         long rented = insertBuilding("APT", "0000000000100010002", "전세만있는아파트", "37.06", "125.06", null);

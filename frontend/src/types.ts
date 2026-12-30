@@ -105,6 +105,8 @@ export interface MapMarker {
   longitude: number
   jibun: string | null
   householdCount: number | null
+  /** 사용승인일. 요약 카드에 연차로 적는다. 모르면 null */
+  approvedDate: string | null
   areaPrices: MarkerArea[]
   monthlyRents: MarkerMonthlyRent[]
 }

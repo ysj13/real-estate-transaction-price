@@ -11,7 +11,8 @@ import java.util.List;
  * 금액은 만원, 면적은 ㎡.
  * name 은 대장의 건물명이고 없으면 실거래 단지명, 둘 다 없으면 null (화면은 법정동 이름과 지번으로 대신한다).
  * 요청한 거래 유형이 매매나 전세면 areaPrices 에, 월세면 monthlyRents 에 전용면적별 거래 요약이 온다.
- * 요청하지 않은 쪽과 거래가 없는 건물은 빈 목록. householdCount 는 없으면 null.
+ * 요청하지 않은 쪽과 거래가 없는 건물은 빈 목록. householdCount 와 approvedDate(사용승인일)는 없으면 null.
+ * approvedDate 는 요약 카드의 연차에 쓴다. 카드가 건물 정보를 따로 받으면 카드가 뜬 뒤에 연차가 늦게 적힌다.
  * 면적마다 붙는 supplyArea 와 householdCount 는 건축물대장에서 그 면적에 맞는 평형(1㎡ 미만으로 다른 것 중 공급면적이 있고 세대수가 가장 많은 것)의
  * 공급면적(㎡)과 세대수다. 그런 평형이 없으면 둘 다 null. 화면은 이것으로 평수를 낸다.
  */
@@ -21,6 +22,7 @@ public record MapMarkerResponse(
         String legalDongName,
         String jibun,
         Integer householdCount,
+        LocalDate approvedDate,
         BigDecimal latitude,
         BigDecimal longitude,
         List<AreaPrice> areaPrices,
@@ -65,6 +67,7 @@ public record MapMarkerResponse(
                 building.getLegalDongName(),
                 building.getJibun(),
                 building.getHouseholdCount(),
+                building.getApprovedDate(),
                 building.getLatitude(),
                 building.getLongitude(),
                 areaPrices == null ? List.of() : areaPrices,

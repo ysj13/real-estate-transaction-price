@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useRef } from 'react'
-import { fetchBuilding } from '../api/client'
 import { buildingLabel } from '../format'
 import { DEAL_KINDS, valueText } from '../mapUtil'
 import type { DealMarker, MarkerStat } from '../mapUtil'
@@ -85,11 +83,8 @@ export function MarkerCard({ target, stat, dealKinds, onLeave }: Props) {
   const pressRef = useRef({ x: 0, y: 0 })
 
   const marker = target?.marker
-  // 준공 연도는 마커 응답에 없어서 건물 정보를 따로 받는다 (왼쪽 패널과 같은 조회라 한 번 받은 것은 다시 받지 않는다)
-  const detail = useQuery({ queryKey: ['building', marker?.id], queryFn: () => fetchBuilding(marker!.id), enabled: marker != null }).data
-
-  // 둘째 줄은 동 · 세대수 · 연차 · 평수. 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 동을 뺀다. 연차는 패널과 같게 준공한 해를 1년차로 센다
-  const approvedYear = marker && detail?.id === marker.id && detail.approvedDate ? Number(detail.approvedDate.slice(0, 4)) : null
+  // 둘째 줄은 동 · 세대수 · 연차 · 평수. 모두 마커 목록에 든 값이라 카드가 뜰 때 한꺼번에 적힌다. 이름이 없는 건물은 이름 자리에 이미 주소를 적으므로 동을 뺀다. 연차는 패널과 같게 준공한 해를 1년차로 센다
+  const approvedYear = marker?.approvedDate ? Number(marker.approvedDate.slice(0, 4)) : null
   const facts = marker
     ? [
         marker.name ? marker.legalDongName : null,

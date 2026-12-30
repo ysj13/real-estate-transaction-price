@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
@@ -217,10 +217,10 @@ export function MapPage() {
   const markers = useMemo(() => {
     const list = data ?? []
     if (!detail || loaded.length < dealKinds.length || detail.latitude == null || detail.longitude == null) return list
-    const { id, name, legalDongName, jibun, householdCount, latitude, longitude } = detail
+    const { id, name, legalDongName, jibun, householdCount, approvedDate, latitude, longitude } = detail
     const inside = loaded.every(({ bounds: b }) => latitude >= Number(b.swLat) && latitude <= Number(b.neLat) && longitude >= Number(b.swLng) && longitude <= Number(b.neLng))
     if (!inside || !housingTypes.includes(detail.housingType) || list.some((m) => m.id === id)) return list
-    return [...list, undealtMarker({ id, name, legalDongName, jibun, householdCount, latitude, longitude })]
+    return [...list, undealtMarker({ id, name, legalDongName, jibun, householdCount, approvedDate, latitude, longitude })]
   }, [data, loaded, dealKinds, detail, housingTypes])
   const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
   /** 고른 단지의 마커. 화면 범위 밖이거나 지도가 조회하지 않는 주거 형태의 건물이면 없다 */
@@ -238,6 +238,7 @@ export function MapPage() {
   /** 고른 단지의 마커 조각. 고른 단지의 카드는 마우스가 떠나도 남겨 둔다 */
   const [selectedEl, setSelectedEl] = useState<HTMLElement | null>(null)
   const hoverTimer = useRef(0)
+  const queryClient = useQueryClient()
 
   const mapEl = useRef<HTMLDivElement>(null)
   const mapRef = useRef<naver.maps.Map | null>(null)
@@ -293,7 +294,11 @@ export function MapPage() {
     window.clearTimeout(hoverTimer.current)
     if (!el || !marker) return setHovered(null)
     if (marker.id === hovered?.marker.id) return
-    hoverTimer.current = window.setTimeout(() => setHovered({ marker, el }), HOVER_DELAY)
+    hoverTimer.current = window.setTimeout(() => {
+      setHovered({ marker, el })
+      // 누르면 패널이 바로 열리도록 패널이 쓸 건물 정보를 미리 받아 둔다
+      void queryClient.prefetchQuery({ queryKey: ['building', marker.id], queryFn: () => fetchBuilding(marker.id) })
+    }, HOVER_DELAY)
   }
   /** 마우스가 지도나 카드를 벗어나면 카드를 내린다. 지도와 카드 사이를 오갈 때는 두고, 지도로 돌아온 뒤는 hover 가 정한다 */
   const leave = (e: React.MouseEvent) => {
