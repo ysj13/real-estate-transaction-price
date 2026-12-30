@@ -25,8 +25,6 @@ const START_CENTER = { lat: 37.4975, lng: 127.06 }
 // GL 방식은 배율이 소수로도 멈추므로(휠 한 칸에 0.15 쯤) 경계를 정수 사이에 둔다.
 // 13.5 이상은 단지(바탕 지도에 아파트 이름이 보이기 시작하는 배율), 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
 const BUILDING_ZOOM = 13.5
-/** 이 배율부터 거래 없는 단지도 그린다. 그보다 넓게 볼 때는 받지 않는다. 이유: 거래 없는 단지가 절반을 넘어 지도를 덮고 조회가 느려진다 */
-const NO_DEAL_ZOOM = 16
 const DONG_ZOOM = 11.5
 const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
@@ -130,18 +128,16 @@ export function MapPage() {
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
   const showsBuildings = zoom >= BUILDING_ZOOM
-  /** 거래가 있는 단지만 받는 배율인가 */
-  const dealtOnly = zoom < NO_DEAL_ZOOM
-  // 화면 범위의 단지. 범위만 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다.
+  // 화면 범위의 단지. 그 거래 유형의 거래가 있는 단지만 받는다. 이유: 거래 없는 단지가 절반을 넘어 지도를 덮고 조회가 느려진다.
+  // 범위만 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다.
   // 주거 형태나 거래 유형이 바뀌면 앞의 것은 다른 조건의 값이라 보여 주지 않는다
-  const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds, housingTypes, dealKind, dealtOnly],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, dealtOnly, signal),
+  const { data, isFetching, isError, isPlaceholderData } = useQuery({
+    queryKey: ['map-markers', bounds, housingTypes, dealKind],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, true, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === housingTypes && previousQuery.queryKey[3] === dealKind ? previous : undefined),
     staleTime: 60_000,
   })
-  const markers = useMemo(() => data ?? [], [data])
   // 넓은 배율에서 단지 대신 그리는 지역 요약. 단위마다 한 번만 받아 둔다
   const regionUnit: RegionUnit | null = showsBuildings ? null : zoom >= DONG_ZOOM ? 'DONG' : zoom >= SIGUNGU_ZOOM ? 'SIGUNGU' : 'SIDO'
   const regionQuery = useQuery({
@@ -151,8 +147,6 @@ export function MapPage() {
     staleTime: Infinity,
   })
   const regions = regionQuery.data
-  const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
-
   const navigate = useNavigate()
   const location = useLocation()
   /** 지도에서 단지를 열어 방문 기록에 한 칸 쌓았는가. 그러면 닫을 때 그 칸을 되돌린다 (폰의 뒤로 가기와 같은 길) */
@@ -162,6 +156,20 @@ export function MapPage() {
   // 주소에 숫자가 아닌 값이 들어오면 고르지 않은 것으로 본다
   const selectedId = /^\d+$/.test(buildingId ?? '') ? Number(buildingId) : null
   const selectedArea = Number(params.get('area')) > 0 ? Number(params.get('area')) : null
+  // 고른 단지의 상세 정보. 화면 범위 밖의 단지를 찾아갈 좌표와, 거래가 없어 마커 목록에 없는 단지의 마커를 여기서 얻는다
+  const detailQuery = useQuery({ queryKey: ['building', selectedId], queryFn: () => fetchBuilding(selectedId!), enabled: selectedId != null })
+  const detail = detailQuery.data?.id === selectedId ? detailQuery.data : undefined
+  // 지도에 그릴 단지. 고른 단지가 이 범위와 주거 형태에 드는데 받은 목록에 없으면 거래가 없는 단지이므로, 그 단지 하나만 거래 없는 마커로 더한다.
+  // 이유: 검색으로 거래 없는 단지를 열었을 때 지도에 아무것도 없으면 어디인지 알 수 없다
+  const markers = useMemo(() => {
+    const list = data ?? []
+    if (!detail || !data || isPlaceholderData || !bounds || detail.latitude == null || detail.longitude == null) return list
+    const inside = detail.latitude >= Number(bounds.swLat) && detail.latitude <= Number(bounds.neLat) && detail.longitude >= Number(bounds.swLng) && detail.longitude <= Number(bounds.neLng)
+    if (!inside || !housingTypes.includes(detail.housingType) || list.some((m) => m.id === detail.id)) return list
+    const { id, name, legalDongName, jibun, householdCount, latitude, longitude } = detail
+    return [...list, { id, name, legalDongName, jibun, householdCount, latitude, longitude, areaPrices: [] }]
+  }, [data, isPlaceholderData, detail, bounds, housingTypes])
+  const byId = useMemo(() => new Map(markers.map((m) => [m.id, m])), [markers])
   /** 고른 단지의 마커. 화면 범위 밖이거나 지도가 조회하지 않는 주거 형태의 건물이면 없다 */
   const selectedMarker = selectedId == null ? undefined : byId.get(selectedId)
 
@@ -407,8 +415,6 @@ export function MapPage() {
 
   // 단지를 고르면 그 자리를 강조하고 지도를 옮긴다
   // 고른 단지가 화면 범위 밖이면(검색으로 골랐거나 주소로 바로 열었으면) 마커 목록에 없으므로 상세 정보의 좌표로 찾아간다
-  const detailQuery = useQuery({ queryKey: ['building', selectedId], queryFn: () => fetchBuilding(selectedId!), enabled: selectedId != null })
-  const detail = detailQuery.data?.id === selectedId ? detailQuery.data : undefined
   const selectedLat = selectedMarker?.latitude ?? detail?.latitude ?? null
   const selectedLng = selectedMarker?.longitude ?? detail?.longitude ?? null
   const boundaryQuery = useQuery({

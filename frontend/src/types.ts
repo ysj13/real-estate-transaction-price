@@ -9,6 +9,7 @@ export type DealKind = 'SALE' | 'JEONSE'
 
 export interface BuildingDetail {
   id: number
+  housingType: HousingType
   /** 대장의 건물명이고 없으면 실거래 단지명. 둘 다 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
   name: string | null
   /** 시도와 시군구 이름 (예: 서울특별시 서초구) */
