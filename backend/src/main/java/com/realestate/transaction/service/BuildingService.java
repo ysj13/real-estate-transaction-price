@@ -40,7 +40,7 @@ public class BuildingService {
      */
     public List<MapMarkerResponse> findMapMarkers(
             BigDecimal southLatitude, BigDecimal westLongitude, BigDecimal northLatitude, BigDecimal eastLongitude,
-            Set<HousingType> housingTypes, DealKind dealKind) {
+            Set<HousingType> housingTypes, DealKind dealKind, boolean dealtOnly) {
         Set<String> names = HousingType.names(housingTypes);
         List<Building> buildings = buildingRepository.findInBounds(
                 names, southLatitude, westLongitude, northLatitude, eastLongitude);
@@ -55,6 +55,7 @@ public class BuildingService {
                         Collectors.toList())));
 
         return buildings.stream()
+                .filter(building -> !dealtOnly || areaPricesByBuilding.containsKey(building.getId()))
                 .map(building -> MapMarkerResponse.of(building, areaPricesByBuilding.get(building.getId())))
                 .toList();
     }

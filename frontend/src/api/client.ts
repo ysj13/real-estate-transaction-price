@@ -37,9 +37,12 @@ export interface MapBounds {
   neLng: string
 }
 
-/** 범위 안에 있는 그 주거 형태들 건물의 지도 마커. 가격은 그 거래 유형의 것이다. 범위가 너무 넓으면 백엔드가 거절한다. */
-export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], dealKind: DealKind, signal?: AbortSignal): Promise<MapMarker[]> {
-  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(','), dealKind })}`, signal)
+/**
+ * 범위 안에 있는 그 주거 형태들 건물의 지도 마커. 가격은 그 거래 유형의 것이다. 범위가 너무 넓으면 백엔드가 거절한다.
+ * dealtOnly: 그 거래 유형의 거래가 없는 건물은 받지 않는다
+ */
+export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], dealKind: DealKind, dealtOnly: boolean, signal?: AbortSignal): Promise<MapMarker[]> {
+  return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(','), dealKind, dealtOnly: String(dealtOnly) })}`, signal)
 }
 
 /** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. 가격은 그 거래 유형의 것이다. */

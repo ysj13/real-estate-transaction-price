@@ -25,6 +25,8 @@ const START_CENTER = { lat: 37.4975, lng: 127.06 }
 // GL 방식은 배율이 소수로도 멈추므로(휠 한 칸에 0.15 쯤) 경계를 정수 사이에 둔다.
 // 13.5 이상은 단지(바탕 지도에 아파트 이름이 보이기 시작하는 배율), 11.5 이상은 법정동, 8.5 이상은 시군구, 그보다 넓으면 시도 요약을 그린다. 한 화면에는 한 종류만 그린다
 const BUILDING_ZOOM = 13.5
+/** 이 배율부터 거래 없는 단지도 그린다. 그보다 넓게 볼 때는 받지 않는다. 이유: 거래 없는 단지가 절반을 넘어 지도를 덮고 조회가 느려진다 */
+const NO_DEAL_ZOOM = 16
 const DONG_ZOOM = 11.5
 const SIGUNGU_ZOOM = 8.5
 /** 지역 마커를 누르면 한 단계 아래가 보이는 이 배율까지 확대한다 */
@@ -128,11 +130,13 @@ export function MapPage() {
   const [bounds, setBounds] = useState<MapBounds | null>(null)
   /** 단지를 그리는 배율인가. 아니면 조회하지 않는다 */
   const showsBuildings = zoom >= BUILDING_ZOOM
+  /** 거래가 있는 단지만 받는 배율인가 */
+  const dealtOnly = zoom < NO_DEAL_ZOOM
   // 화면 범위의 단지. 범위만 바뀌어 다시 받는 동안에는 앞서 받은 것을 그대로 보여 준다.
   // 주거 형태나 거래 유형이 바뀌면 앞의 것은 다른 조건의 값이라 보여 주지 않는다
   const { data, isFetching, isError } = useQuery({
-    queryKey: ['map-markers', bounds, housingTypes, dealKind],
-    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, signal),
+    queryKey: ['map-markers', bounds, housingTypes, dealKind, dealtOnly],
+    queryFn: ({ signal }) => fetchMapMarkers(bounds!, housingTypes, dealKind, dealtOnly, signal),
     enabled: bounds != null && showsBuildings,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === housingTypes && previousQuery.queryKey[3] === dealKind ? previous : undefined),
     staleTime: 60_000,

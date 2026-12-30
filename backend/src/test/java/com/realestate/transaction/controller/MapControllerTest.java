@@ -62,7 +62,7 @@ class MapControllerTest {
         BigDecimal north = number("37.51");
         BigDecimal east = number("127.04");
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(37.49, 127.02, 37.51, 127.04, Set.of(HousingType.APT), DealKind.SALE);
+        List<MapMarkerResponse> markers = mapController.getMarkers(37.49, 127.02, 37.51, 127.04, Set.of(HousingType.APT), DealKind.SALE, false);
 
         assertThat(markers).isNotEmpty();
         assertThat(markers).allSatisfy(marker -> {
@@ -76,7 +76,7 @@ class MapControllerTest {
 
     @Test
     void 건물이_없는_범위는_빈_목록이다() {
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false);
 
         assertThat(markers).isEmpty();
     }
@@ -84,11 +84,11 @@ class MapControllerTest {
     @Test
     void 꼭짓점이_뒤바뀌면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.51, 127.02, 37.49, 127.04, Set.of(HousingType.APT), DealKind.SALE))
+                37.51, 127.02, 37.49, 127.04, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.49, 127.04, 37.51, 127.02, Set.of(HousingType.APT), DealKind.SALE))
+                37.49, 127.04, 37.51, 127.02, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -113,11 +113,11 @@ class MapControllerTest {
     @Test
     void 범위가_너무_넓으면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.0, 127.0, 37.31, 127.1, Set.of(HousingType.APT), DealKind.SALE))
+                37.0, 127.0, 37.31, 127.1, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.0, 127.0, 37.1, 127.31, Set.of(HousingType.APT), DealKind.SALE))
+                37.0, 127.0, 37.1, 127.31, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -150,15 +150,15 @@ class MapControllerTest {
         long unnamedRowHouse = insertBuilding("ROW", "0000000000100020000", null, "37.06", "125.06", null);
         insertBuilding("APT", "0000000000100030000", "좌표없는아파트", null, null, null);
 
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false))
                 .extracting(MapMarkerResponse::id).containsExactly(apartment);
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.OFFI), DealKind.SALE))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.OFFI), DealKind.SALE, false))
                 .extracting(MapMarkerResponse::id).containsExactly(officetel);
         // 주거 형태를 여러 개 고르면 고른 형태의 건물이 모두 나온다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT, HousingType.OFFI), DealKind.SALE))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT, HousingType.OFFI), DealKind.SALE, false))
                 .extracting(MapMarkerResponse::id).containsExactlyInAnyOrder(apartment, officetel);
         // 이름이 없는 건물도 마커로 나온다. 이름은 null 이고 화면이 법정동 이름과 지번으로 대신한다
-        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.ROW), DealKind.SALE))
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.ROW), DealKind.SALE, false))
                 .singleElement()
                 .satisfies(marker -> {
                     assertThat(marker.id()).isEqualTo(unnamedRowHouse);
@@ -180,7 +180,7 @@ class MapControllerTest {
         // 건물에 붙지 못한 거래는 어느 건물에도 세지 않는다
         insertTrade(null, "2026-06-01", 77777, "84.5", false);
 
-        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
+        List<MapMarkerResponse> markers = mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false);
 
         assertThat(markers).singleElement().satisfies(marker -> {
             assertThat(marker.areaPrices()).hasSize(2);
@@ -200,6 +200,21 @@ class MapControllerTest {
     }
 
     @Test
+    void 거래가_있는_건물만_달라고_하면_그_거래_유형의_거래가_없는_건물은_빠진다() {
+        long sold = insertBuilding("APT", "0000000000100010001", "매매있는아파트", "37.05", "125.05", null);
+        long rented = insertBuilding("APT", "0000000000100010002", "전세만있는아파트", "37.06", "125.06", null);
+        insertBuilding("APT", "0000000000100010003", "거래없는아파트", "37.07", "125.07", null);
+        insertTrade(sold, "2026-05-02", 12000, "84.5", false);
+        insertRent(rented, "2026-05-02", 5000, 0, "84.5");
+
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false)).hasSize(3);
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, true))
+                .extracting(MapMarkerResponse::id).containsExactly(sold);
+        assertThat(mapController.getMarkers(SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE, true))
+                .extracting(MapMarkerResponse::id).containsExactly(rented);
+    }
+
+    @Test
     void 전세를_고르면_마커의_가격은_월세가_없는_전월세_거래의_보증금이다() {
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
         insertRent(building, "2026-03-05", 50000, 0, "84.5");
@@ -213,9 +228,9 @@ class MapControllerTest {
         insertTrade(building, "2026-05-03", 120000, "84.5", false);
 
         List<MapMarkerResponse> jeonse = mapController.getMarkers(
-                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE);
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.JEONSE, false);
         List<MapMarkerResponse> sale = mapController.getMarkers(
-                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE);
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, SEA_EAST, Set.of(HousingType.APT), DealKind.SALE, false);
 
         assertThat(jeonse).singleElement().satisfies(marker ->
                 assertThat(marker.areaPrices()).singleElement().satisfies(price -> {
