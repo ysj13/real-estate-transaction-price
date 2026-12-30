@@ -14,6 +14,13 @@ export function wonShort(manwon: number): string {
   return `${Number((manwon / 10000).toFixed(1))}억`
 }
 
+/** 억·천·만 중 맞는 단위 하나로 짧게 (245000 → 24.5억, 3000 → 3천, 150 → 150만, 0 → 0). 가격 범위와 월세의 보증금에 쓴다 */
+export function wonCompact(manwon: number): string {
+  if (manwon >= 10000) return `${Number((manwon / 10000).toFixed(1))}억`
+  if (manwon >= 1000) return `${Number((manwon / 1000).toFixed(1))}천`
+  return manwon === 0 ? '0' : `${manwon}만`
+}
+
 /** 만원 단위 금액을 100만원 단위로 반올림한다. 화면에 적는 평균 금액은 모두 이 단위다 */
 export function roundToMillion(manwon: number): number {
   return Math.round(manwon / 100) * 100

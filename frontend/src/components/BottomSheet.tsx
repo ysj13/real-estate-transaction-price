@@ -42,6 +42,8 @@ export function BottomSheet({ onClose, dim = false, children }: Props) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     dragged.current = false
+    // 막대의 손잡이를 끄는 것은 시트를 끄는 것이 아니다
+    if ((e.target as HTMLElement).closest('input[type="range"]')) return
     drag.current = { from: e.clientY, at: e.timeStamp, on: false }
   }
   const onPointerMove = (e: React.PointerEvent) => {

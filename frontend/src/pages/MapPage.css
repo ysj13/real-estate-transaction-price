@@ -1,6 +1,6 @@
 /* 지도 메인 화면. 샘플(public/mockup-map.html)의 모양을 옮긴 것이라 선택자를 .map-screen 안으로 가둔다. */
 .map-screen { position: fixed; inset: 0; overflow: hidden; font-family: 'Pretendard Variable','Pretendard','Malgun Gothic',system-ui,sans-serif; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; color-scheme: light; background: #fff; }
-/* 대표색은 호박색 한 값(--accent)이고 그래프 선에만 쓴다. 나머지는 먹색이다 */
+/* 대표색은 호박색 한 값(--accent)이고 그래프 선과 필터 창 안의 켜진 것에만 쓴다. 나머지는 먹색이다 */
 .map-screen { --surface:#fff; --bg:#f2f4f6; --border:#e3e6ea; --text:#191919; --sub:#6b7280; --accent:#f3a340; --up:#dc2626; --down:#2563eb; --shadow:0 4px 20px rgba(0,0,0,.10); }
 .map-screen * { box-sizing: border-box; }
 .map-screen button { font: inherit; color: inherit; cursor: pointer; transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease; }
@@ -54,34 +54,55 @@
 /* 지하철 노선 꼬리표: 바탕은 노선의 상징색이고, 색을 모르는 노선은 회색이다 */
 .map-screen .subway-line { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--sub); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 .map-screen .results.empty { padding: 14px; color: var(--sub); font-size: 14px; }
+/* 지도 위의 필터 줄 (MapFilters.tsx): 전체 필터 단추와 필터마다의 단추. 지도 위의 단추는 켜져도 먹색이고, 창 안의 켜진 것(알약, 막대, 적용 단추)만 대표색에 먹색 글자다 */
 .map-screen .filters { display: flex; gap: 8px; height: 44px; align-items: center; }
 .map-screen .filter { position: relative; }
-.map-screen .chip { height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
+.map-screen .chip { position: relative; height: 44px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; font-weight: 600; }
 .map-screen .chip i { font-style: normal; margin-left: 6px; color: var(--sub); font-size: 11px; }
 .map-screen .chip.on { background: var(--text); color: #fff; }
 .map-screen .chip.on i { color: #fff; }
-.map-screen .pop { position: absolute; top: 48px; left: 0; min-width: 150px; padding: 6px; }
-.map-screen .pop-title { padding: 8px 12px 6px; font-size: 12px; font-weight: 600; color: var(--sub); }
-.map-screen .pop button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
-.map-screen .pop button:hover, .map-screen .pop label:hover { background: var(--bg); }
-.map-screen .pop label { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; white-space: nowrap; cursor: pointer; }
-.map-screen .pop label small { margin-left: auto; padding-left: 16px; font-size: 11px; color: #b6bbc3; }
-.map-screen .pop label.todo-choice { color: #b6bbc3; cursor: default; }
-.map-screen .pop label.todo-choice:hover { background: none; }
-.map-screen .slider-pop { width: 300px; padding: 16px 18px 14px; }
-.map-screen .sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
-.map-screen .sl-head small { color: var(--sub); font-size: 11px; }
+.map-screen .chip.all { flex: none; display: grid; place-items: center; width: 44px; padding: 0; }
+/* 바꾼 필터의 수를 전체 필터 단추의 귀퉁이에 적는다 */
+.map-screen .chip.all em { position: absolute; right: -4px; top: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--text); color: #fff; font-style: normal; font-size: 11px; font-weight: 700; line-height: 18px; }
+/* 단추 아래에 뜨는 창. 길어지면(거래 유형을 여럿 고르면 가격 막대가 늘어난다) 안에서 스크롤한다 */
+.map-screen .pop { position: absolute; top: 52px; left: 0; width: 320px; max-height: calc(100dvh - 76px); overflow-y: auto; padding: 16px; }
+.map-screen .pop.wide { width: 360px; }
+.map-screen .pop.fit { width: max-content; }
+.map-screen .f-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 17px; font-weight: 800; }
+.map-screen .f-head button { width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; font-size: 18px; color: var(--sub); }
+.map-screen .f-head button:hover { background: var(--bg); }
+.map-screen .f-section h4, .map-screen .slider h4 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.map-screen .slider h4 b { margin-left: auto; font-weight: 800; }
+.map-screen .f-section + .f-section { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.map-screen .prices .slider { margin-top: 18px; }
+.map-screen .prices .ticks, .map-screen .slider:last-child > .ticks { margin-bottom: 0; }
+/* 선택 단추(알약). 선택지가 적은 것은 한 줄에 둔다 */
+.map-screen .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.map-screen .pills.one-line { flex-wrap: nowrap; gap: 6px; }
+.map-screen .pills.one-line .pill { flex: 1 1 auto; }
+.map-screen .pill { height: 38px; padding: 0 15px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 600; white-space: nowrap; }
+.map-screen .pill:hover { border-color: #b9bfc8; }
+.map-screen .pill.on { background: var(--accent); border-color: var(--accent); color: var(--text); }
+/* 범위를 고르는 양쪽 손잡이 막대 */
 .map-screen .range { position: relative; height: 24px; margin: 0 10px; }
 .map-screen .range .track { position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: #e3e6ea; }
-.map-screen .range .fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--text); }
+.map-screen .range .fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
 .map-screen .range input { position: absolute; left: -10px; width: calc(100% + 20px); top: 0; height: 24px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
 .map-screen .range input::-webkit-slider-runnable-track { background: none; }
-.map-screen .range input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
-.map-screen .range input::-moz-range-thumb { pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
-.map-screen .ticks { position: relative; height: 26px; margin: 2px 10px 0; }
-.map-screen .ticks span { position: absolute; top: 8px; transform: translateX(-50%); font-size: 11px; color: var(--sub); }
-.map-screen .ticks span::before { content: ''; position: absolute; left: 50%; top: -7px; width: 1px; height: 5px; background: #cfd4da; }
-.map-screen .pop .sl-reset { width: auto; margin: 6px 0 0 auto; padding: 6px 10px; color: var(--sub); font-size: 12px; }
+.map-screen .range input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
+.map-screen .range input::-moz-range-thumb { pointer-events: auto; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: pointer; }
+.map-screen .ticks { position: relative; height: 26px; margin: 2px 10px 12px; }
+.map-screen .ticks span { position: absolute; top: 6px; transform: translateX(-50%); font-size: 11px; color: var(--sub); white-space: nowrap; }
+.map-screen .ticks span:last-child { transform: translateX(-70%); }
+/* 창 아래의 초기화 단추와 폰 폭의 적용 단추 */
+.map-screen .f-foot { display: flex; gap: 8px; align-items: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.map-screen .f-reset { height: 36px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--sub); font-weight: 600; }
+.map-screen .f-reset:hover { background: var(--bg); color: var(--text); }
+.map-screen .f-reset:disabled { opacity: .4; cursor: default; background: none; color: var(--sub); }
+.map-screen .f-done { flex: 1; height: 48px; margin-left: 8px; border: 0; border-radius: 14px; background: var(--accent); color: var(--text); font-weight: 700; font-size: 15px; }
+/* 시트가 길어 스크롤되어도 아래 단추는 늘 보인다 */
+.map-screen .sheet .f-section:first-of-type { margin-top: 8px; }
+.map-screen .sheet .f-foot { position: sticky; bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--surface); }
 /* 지도 오른쪽 아래의 단추들: 확대·축소 묶음과 내 위치 */
 .map-screen .map-ctl { position: absolute; right: 16px; bottom: 44px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
 .map-screen .map-ctl button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: var(--surface); color: var(--text); }
@@ -158,7 +179,7 @@
 .map-screen .history { margin-top: 16px; border-top: 1px solid var(--border); }
 .map-screen .history-title { padding: 12px 0 4px; font-weight: 700; }
 .map-screen .history-title span { color: var(--sub); font-weight: 500; font-size: 13px; }
-/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다. 마우스를 올려도 마커는 커지지 않는다 (그 자리에서 거리뷰 카드가 펴지는 움직임 하나만 둔다) */
+/* 단지 마커: 흰 바탕에 먹색 글씨. 고른 단지도 마커는 그대로 두고, 경계선과 안쪽 채움(대표색)으로 알린다. 마우스를 올려도 마커는 커지지 않는다 (그 자리에서 요약 카드가 펴지는 움직임 하나만 둔다) */
 .map-screen .mk { position: absolute; transform: translate(-50%, calc(-100% - 7px)); padding: 5px 9px 6px; border-radius: 8px; background: #fff; color: var(--text); white-space: nowrap; text-align: left; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.1); cursor: pointer; }
 .map-screen .mk::after { content: ''; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 .map-screen .mk span { display: block; font-size: 11px; color: var(--sub); }
@@ -176,41 +197,23 @@
 .map-screen .ov.in { animation: ov-in .3s ease; }
 .map-screen .ov.out { opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 @keyframes ov-in { from { opacity: 0; } }
-.map-screen .bundle-pop { position: absolute; left: 0; bottom: 70px; transform: translateX(-50%); width: 250px; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; cursor: default; }
-.map-screen .bl { max-height: 300px; overflow-y: auto; padding: 6px; font-family: inherit; }
-.map-screen .bl-head { padding: 10px 10px 6px; font-size: 14px; font-weight: 800; color: var(--text); }
-.map-screen .bl button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 9px 10px; border-radius: 12px; cursor: pointer; font: inherit; text-align: left; }
-.map-screen .bl button:hover { background: var(--bg); }
-.map-screen .bl b { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
-.map-screen .bl small { color: var(--sub); font-size: 12px; }
-.map-screen .bl em { font-style: normal; font-weight: 800; font-size: 14px; color: var(--text); white-space: nowrap; }
-/* 마커에 마우스를 올리면 마커 자리에서 펴지는 거리뷰 카드. 크기는 StreetCard.tsx 의 WIDTH, PHOTO_HEIGHT 와 같다 */
-.map-screen .sv-card { position: fixed; z-index: 1002; width: 220px; border-radius: 12px; pointer-events: none; }
-.map-screen .sv-face { background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); overflow: hidden; }
-/* 마우스를 올려 뜬 카드는 마우스를 받는다. 그래야 사진 쪽으로 옮겨도 접히지 않는다. 고른 단지의 카드는 밑의 마커를 누를 수 있게 받지 않는다 */
-.map-screen .sv-card.holds { pointer-events: auto; cursor: pointer; }
-/* 거리뷰가 스스로 돌거나 확대되지 않게 사진은 마우스를 받지 않고 카드가 받는다 */
-.map-screen .sv-card .sv-photo, .map-screen .sv-card .sv-photo * { pointer-events: none !important; }
-.map-screen .sv-photo-box { position: relative; height: 124px; background: var(--bg); overflow: hidden; }
-.map-screen .sv-photo { width: 220px; height: 124px; transition: opacity .25s; }
-/* 장면을 찾는 동안에는 사진을 가리고 빛이 지나가는 뼈대를 보여 준다. 그러지 않으면 앞 건물의 장면이 바뀌는 것이 그대로 보인다 */
-.map-screen .sv-card.loading .sv-photo { opacity: 0; transition: none; }
-.map-screen .sv-card.loading .sv-photo-box { background: linear-gradient(100deg, #eceef1 30%, #f7f8f9 50%, #eceef1 70%) 0 0 / 200% 100%; animation: sv-shine 1.1s linear infinite; }
-@keyframes sv-shine { from { background-position: 200% 0; } to { background-position: 0 0; } }
-/* 거리뷰가 없는 곳은 사진 칸을 접고 글자만 보여 준다 */
-.map-screen .sv-card.nophoto .sv-photo-box { display: none; }
-.map-screen .sv-date { position: absolute; left: 8px; bottom: 6px; font-size: 10px; font-weight: 600; color: #fff; background: rgba(0,0,0,.45); border-radius: 4px; padding: 1px 5px; }
-.map-screen .sv-body { padding: 9px 11px 8px; font-size: 11.5px; }
-.map-screen .sv-body b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-screen .sv-body span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 카드가 덮은 마커의 평수와 가격. 마커와 같은 글씨로 적는다 */
-.map-screen .sv-price { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; }
-.map-screen .sv-price small { font-size: 11px; color: var(--sub); }
-.map-screen .sv-price em { font-style: normal; font-size: 15px; font-weight: 800; color: var(--text); }
+/* 마커에 마우스를 올리면 마커 자리에서 펴지는 요약 카드 (MarkerCard.tsx): 건물 이름과, 고른 거래 유형마다 한 줄. 폭은 MarkerCard.tsx 의 WIDTH 와 같다 */
+.map-screen .mc-card { position: fixed; z-index: 1002; width: 220px; border-radius: 12px; pointer-events: none; }
+.map-screen .mc-face { padding: 11px 13px; background: var(--surface); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.22); font-size: 11.5px; }
+/* 마우스를 올려 뜬 카드는 마우스를 받는다. 그래야 카드 쪽으로 옮겨도 접히지 않는다. 고른 단지의 카드는 밑의 마커를 누를 수 있게 받지 않는다 */
+.map-screen .mc-card.holds { pointer-events: auto; cursor: pointer; }
+.map-screen .mc-face > b { display: block; font-size: 14px; font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .mc-face > span { display: block; margin-top: 1px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-screen .mc-rows { display: grid; gap: 5px; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border); }
+.map-screen .mc-rows div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.map-screen .mc-rows span { font-size: 12.5px; color: var(--sub); }
+.map-screen .mc-rows i { margin-left: 4px; font-style: normal; font-size: 10px; }
+.map-screen .mc-rows b { font-size: 14px; font-weight: 800; color: var(--text); white-space: nowrap; }
+.map-screen .mc-rows b.none { font-size: 12.5px; font-weight: 500; color: #9aa1ab; }
 /* 뒤로 가기 줄은 폰 폭에서만 보인다 */
 .map-screen .p-bar { display: none; }
 
-/* 아래 시트 (폰 폭에서 필터, 묶음 목록, 면적 선택에 쓴다). 내용 높이만큼만 올라오고 길면 화면의 70% 에서 멈춘다. 시간은 BottomSheet.tsx 의 LEAVE_MS 와 같다 */
+/* 아래 시트 (폰 폭에서 필터, 면적 선택에 쓴다). 내용 높이만큼만 올라오고 길면 화면의 70% 에서 멈춘다. 시간은 BottomSheet.tsx 의 LEAVE_MS 와 같다 */
 .map-screen .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1101; max-height: 70dvh; display: flex; flex-direction: column; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: 0 -4px 24px rgba(0,0,0,.16); touch-action: none; transition: transform .28s cubic-bezier(.2,.8,.2,1); animation: sheet-in .28s cubic-bezier(.2,.8,.2,1); }
 .map-screen .sheet.dragging { transition: none; }
 .map-screen .sheet.leaving { transform: translateY(100%); }
@@ -223,23 +226,6 @@
 .map-screen .sheet-close { position: absolute; right: 12px; top: 14px; z-index: 1; }
 .map-screen .sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(28px + env(safe-area-inset-bottom, 0px)); text-align: left; font-weight: 500; }
 .map-screen .sheet-title { padding: 6px 44px 10px 0; font-size: 17px; font-weight: 800; }
-.map-screen .sheet h4 { margin: 18px 0 8px; font-size: 14px; }
-.map-screen .sheet h4 small { margin-left: 6px; color: var(--sub); font-weight: 500; }
-/* 묶음 목록의 줄 */
-.map-screen .sheet-list button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--border); background: none; text-align: left; }
-.map-screen .sheet-list button:last-child { border-bottom: 0; }
-.map-screen .sheet-list b { display: block; font-size: 16px; font-weight: 700; }
-.map-screen .sheet-list small { color: var(--sub); font-size: 13px; }
-.map-screen .sheet-list em { flex: none; font-style: normal; font-size: 16px; font-weight: 800; white-space: nowrap; }
-.map-screen .sheet-list em.none { font-size: 13px; font-weight: 500; color: #9aa1ab; }
-/* 필터 시트의 선택 단추와 아래 단추들 */
-.map-screen .f-opts { display: flex; flex-wrap: wrap; gap: 8px; }
-.map-screen .f-opts button { height: 40px; padding: 0 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-weight: 600; }
-.map-screen .f-opts button.on { background: var(--text); border-color: var(--text); color: #fff; }
-.map-screen .f-opts button:disabled { color: #b6bbc3; cursor: default; }
-.map-screen .f-foot { display: flex; gap: 8px; margin-top: 28px; }
-.map-screen .f-foot button { height: 50px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--bg); font-weight: 700; }
-.map-screen .f-foot .f-apply { flex: 1; background: var(--text); color: #fff; }
 /* 면적 선택 시트의 줄 */
 .map-screen .area-list button { display: flex; width: 100%; align-items: baseline; justify-content: space-between; padding: 14px 0; border: 0; border-bottom: 1px solid var(--border); background: none; font-size: 15px; text-align: left; }
 .map-screen .area-list button:last-child { border-bottom: 0; }
@@ -253,8 +239,6 @@
   .map-screen .top { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
   .map-screen .search { flex: 1; min-width: 0; width: auto; }
   .map-screen .search input { font-size: 16px; } /* 16px 보다 작으면 아이폰이 입력할 때 화면을 확대한다 */
-  .map-screen .filter-btn { position: relative; flex: none; display: grid; place-items: center; width: 44px; padding: 0; }
-  .map-screen .filter-btn.changed::after { content: ''; position: absolute; right: 9px; top: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
   /* 폰에서는 두 손가락으로 확대·축소하므로 내 위치 단추만 둔다 */
   .map-screen .map-ctl { right: 12px; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
   .map-screen .ctl-zoom { display: none; }

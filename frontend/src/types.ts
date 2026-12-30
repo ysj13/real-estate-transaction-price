@@ -4,8 +4,10 @@
 /** 주거 형태: 아파트, 연립·다세대, 오피스텔 */
 export type HousingType = 'APT' | 'ROW' | 'OFFI'
 
-/** 지도에 가격을 적는 거래 유형: 매매, 전세. 월세는 가격이 둘이라 지도에 적지 않는다 */
-export type DealKind = 'SALE' | 'JEONSE'
+/** 거래 유형: 매매, 전세, 월세. 월세는 가격이 보증금과 월세 둘이다 */
+export type DealKind = 'SALE' | 'JEONSE' | 'MONTHLY_RENT'
+/** 가격을 숫자 하나로 적는 거래 유형. 지역 요약은 이것만 받는다 */
+export type SinglePriceDealKind = Exclude<DealKind, 'MONTHLY_RENT'>
 
 export interface BuildingDetail {
   id: number
@@ -76,7 +78,16 @@ export interface MarkerArea {
   lastDealCount: number
 }
 
-/** 지도 마커 하나. 좌표는 WGS84. 거래가 없으면 areaPrices 는 빈 목록. */
+/** 마커에 붙는 전용면적 하나의 월세 요약. 가격은 평균이 아니라 가장 최근 계약(dealDate) 한 건의 보증금과 월세다 (만원). dealCount 는 전체 월세 거래 수 */
+export interface MarkerMonthlyRent {
+  exclusiveArea: number
+  dealCount: number
+  deposit: number
+  monthlyRent: number
+  dealDate: string
+}
+
+/** 지도 마커 하나. 좌표는 WGS84. 물은 거래 유형이 매매나 전세면 areaPrices 에, 월세면 monthlyRents 에 요약이 온다. 묻지 않은 쪽과 거래가 없는 건물은 빈 목록. */
 export interface MapMarker {
   id: number
   /** 대장의 건물명이고 없으면 실거래 단지명. 둘 다 없는 건물이 있다. 화면에는 buildingLabel 로 적는다 */
@@ -87,6 +98,7 @@ export interface MapMarker {
   jibun: string | null
   householdCount: number | null
   areaPrices: MarkerArea[]
+  monthlyRents: MarkerMonthlyRent[]
 }
 
 /** 지역 요약을 묶는 단위: 시도, 시군구, 법정동 */

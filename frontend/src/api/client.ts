@@ -1,4 +1,4 @@
-import type { BuildingBoundary, BuildingDetail, DealKind, HousingType, Nearby, MapMarker, RegionSummary, RegionUnit, Rent, SearchResult, Sale } from '../types'
+import type { BuildingBoundary, BuildingDetail, DealKind, HousingType, Nearby, MapMarker, RegionSummary, RegionUnit, Rent, SearchResult, Sale, SinglePriceDealKind } from '../types'
 
 // 화면은 이 파일의 함수만 호출한다. 주소는 백엔드의 /api 아래다.
 
@@ -45,8 +45,8 @@ export function fetchMapMarkers(bounds: MapBounds, housingTypes: HousingType[], 
   return get(`/map/markers?${new URLSearchParams({ ...bounds, housingTypes: housingTypes.join(','), dealKind, dealtOnly: String(dealtOnly) })}`, signal)
 }
 
-/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. 가격은 그 거래 유형의 것이다. */
-export function fetchRegionSummaries(unit: RegionUnit, housingTypes: HousingType[], dealKind: DealKind): Promise<RegionSummary[]> {
+/** 넓은 배율에서 건물 대신 찍는 지역 요약. 그 주거 형태들의 건물이 있는 그 단위의 지역을 전부 돌려준다. 가격은 그 거래 유형의 것이다 (월세는 받지 않는다). */
+export function fetchRegionSummaries(unit: RegionUnit, housingTypes: HousingType[], dealKind: SinglePriceDealKind): Promise<RegionSummary[]> {
   return get(`/map/region-summaries?${new URLSearchParams({ unit, housingTypes: housingTypes.join(','), dealKind })}`)
 }
 

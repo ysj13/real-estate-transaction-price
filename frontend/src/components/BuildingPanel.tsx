@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
-import { groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
+import { DEAL_KINDS, groupAreas, pyOf, SIMILAR_AREA } from '../mapUtil'
 import { subwayLineColor } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
@@ -17,12 +17,7 @@ const count = (value: number | null, unit = '') => (value == null ? '-' : `${val
 const average = (list: Sale[]) => list.reduce((sum, t) => sum + t.dealAmount, 0) / list.length
 
 /** 실거래가에서 고르는 거래 유형 */
-type DealTab = DealKind | 'MONTHLY'
-const DEAL_TABS: [DealTab, string][] = [
-  ['SALE', '매매'],
-  ['JEONSE', '전세'],
-  ['MONTHLY', '월세'],
-]
+const DEAL_TABS = DEAL_KINDS.map(({ kind, label }): [DealKind, string] => [kind, label])
 
 /** 화면의 거래 한 줄. 전세·월세는 보증금을 dealAmount 자리에 넣어 매매와 같은 그래프·목록을 쓴다 */
 interface Deal extends Sale {
@@ -127,7 +122,7 @@ function areaChoices(exclusiveAreas: number[], areaTypes: BuildingDetail['areaTy
 
 interface Props {
   buildingId: number
-  /** 지도에서 고른 거래 유형. 실거래가가 이 탭으로 열린다. 지도에서 바꾸면 패널을 새로 열어 따라가게 한다 (MapPage 의 key) */
+  /** 지도에서 고른 거래 유형 중 첫 번째. 실거래가가 이 탭으로 열린다. 지도에서 바꾸면 패널을 새로 열어 따라가게 한다 (MapPage 의 key) */
   dealKind: DealKind
   /** 보여 줄 전용면적. 없거나 이 단지에 없는 면적이면 단지의 첫 면적 */
   area: number | null
@@ -164,7 +159,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
     queryFn: () => fetchSales(buildingId),
   })
   // 실거래가의 탭. 지도의 거래 유형으로 열리고, 패널에서 바꾼 탭은 다른 건물로 옮겨 가도 이어진다
-  const [kind, setKind] = useState<DealTab>(dealKind)
+  const [kind, setKind] = useState<DealKind>(dealKind)
   const nearbyQuery = useQuery({
     queryKey: ['nearby', buildingId],
     queryFn: () => fetchNearby(buildingId),
@@ -196,7 +191,9 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   const exclusiveAreas = kind === 'SALE' ? (b?.exclusiveAreas ?? []) : [...new Set((deals ?? []).map((d) => d.exclusiveArea))].sort((x, y) => x - y)
   // 면적 목록을 받은 뒤에는 거기 없는 면적을 없는 값으로 본다
   const loaded = kind === 'SALE' ? b != null : deals != null
-  const selectedArea = (area != null && (!loaded || exclusiveAreas.includes(area)) ? area : exclusiveAreas[0]) ?? null
+  // 지도는 고른 거래 유형들을 합쳐 평형의 대표 면적을 정하므로, 이 탭의 거래에는 그 면적이 없고 같은 평형의 다른 면적만 있을 수 있다. 그때는 그 평형(1㎡ 미만 차이)의 면적으로 연다
+  const sameType = area == null ? undefined : (exclusiveAreas.find((a) => a === area) ?? exclusiveAreas.find((a) => Math.abs(a - area) < SIMILAR_AREA))
+  const selectedArea = (area != null && !loaded ? area : (sameType ?? exclusiveAreas[0])) ?? null
   // 실거래 내역은 5건만 먼저 보여 주고, 단지나 거래 유형이나 면적이 바뀌면 다시 5건부터
   const listKey = `${buildingId}-${kind}-${selectedArea}-${grouped}`
   const shown = more.key === listKey ? more.shown : 5
@@ -258,7 +255,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
   const lastMonth = last?.dealDate.slice(0, 7)
   const lastMonthCount = valid.filter((t) => t.dealDate.slice(0, 7) === lastMonth).length
   // 월세는 값이 둘이라 1년 최고를 꼽지 않는다
-  const yearHigh = kind === 'MONTHLY' ? undefined : yearHighOf(valid)
+  const yearHigh = kind === 'MONTHLY_RENT' ? undefined : yearHighOf(valid)
 
   /** 면적 선택 목록의 내용: 유사면적 묶기와 평형들 */
   const areaOptions = b && (
@@ -357,7 +354,7 @@ export function BuildingPanel({ buildingId, dealKind, area, onAreaChange, onClos
                 (last && monthAverage != null ? (
                   <>
                     {/* 월세는 보증금과 월세 두 값이라 평균과 그래프를 내지 않고 내역만 보여 준다 */}
-                    {kind !== 'MONTHLY' && (
+                    {kind !== 'MONTHLY_RENT' && (
                       <>
                         <div className="answer">
                           <div className="label">
