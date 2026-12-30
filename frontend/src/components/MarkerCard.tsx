@@ -9,7 +9,7 @@ const GAP = 10
 /** 카드 폭 (px). MapPage.css 의 .mc-card 와 같아야 한다 */
 const WIDTH = 220
 /** 카드가 펴지는 시간 (ms) */
-const GROW_MS = 220
+const GROW_MS = 120
 /** 누른 자리에서 이보다 멀리(px) 옮겨 놓으면 끈 것으로 본다 */
 export const DRAG_PX = 4
 
