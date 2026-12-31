@@ -7,6 +7,7 @@ import { subwayLineColor, subwayLineInk } from '../subwayLines'
 import type { BuildingDetail, DealKind, Rent, Sale } from '../types'
 import { useIsMobile } from '../useIsMobile'
 import { BottomSheet } from './BottomSheet'
+import { DataSourcesButton } from './DataSources'
 import { Segmented } from './Segmented'
 import { StreetPhoto } from './StreetPhoto'
 import { TradeChart } from './TradeChart'
@@ -538,6 +539,11 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
                 <div className="empty-box">걸어서 {MAX_WALK_MINUTES}분 미만인 지하철역이 없습니다.</div>
               ))}
             {nearbyQuery.isError && <div className="empty-box">지하철역을 불러오지 못했습니다.</div>}
+
+            {/* 폰 폭에서는 패널이 지도 아래쪽의 단추를 덮으므로 여기에도 둔다 */}
+            <div className="p-sources">
+              <DataSourcesButton />
+            </div>
           </div>
         )}
       </aside>

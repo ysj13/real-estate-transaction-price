@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { fetchBuildingBoundary, fetchMapMarkers, fetchRegionSummaries, fetchBuilding } from '../api/client'
 import type { MapBounds } from '../api/client'
 import { BuildingPanel } from '../components/BuildingPanel'
+import { DataSources, DataSourcesButton } from '../components/DataSources'
 import { MapControls } from '../components/MapControls'
 import { MapFilters } from '../components/MapFilters'
 import { SearchBox } from '../components/SearchBox'
@@ -602,6 +603,10 @@ export function MapPage() {
         </>
       )}
       <MapControls getMap={() => mapRef.current} />
+      <div className="map-sources">
+        <DataSourcesButton />
+      </div>
+      <DataSources />
       <div className="top">
         <SearchBox housingTypes={housingTypes} getCenter={mapCenter} onPickRegion={goRegion} onPickBuilding={select} />
         <MapFilters
