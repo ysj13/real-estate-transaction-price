@@ -293,6 +293,13 @@
   body { overflow: hidden; background: #e5e6e3; }
   body:has(.map-screen.open) { background: #fff; }
   .map-screen { position: relative; height: 100dvh; background: transparent; }
+  /* 아이폰 사파리는 아래 주소 줄이 페이지 위에 떠 있어서, 지도만 그 뒤까지 늘려 비쳐 보이게 한다. 160px 은 주소 줄이 차지하는 높이다. 네이버 로고와 축척은 가려지지 않게 그만큼 올린다.
+     -webkit-touch-callout 은 아이폰·아이패드의 브라우저만 안다 */
+  @supports (-webkit-touch-callout: none) {
+    .map-screen:not(.open) { overflow: visible; } /* 단지 화면에서는 늘린 지도를 가려 주소 줄도 흰색이 되게 한다 */
+    .map-screen .mp-map { height: calc(100% + 160px); }
+    .map-screen .mp-map > div[style*='z-index: 100;'] { transform: translateY(-160px); }
+  }
   /* 검색창이 폭을 채우고 필터는 단추 하나로 접힌다. 기기의 시계 줄·카메라 구멍만큼 내려 둔다 */
   .map-screen .top { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
   .map-screen .search { flex: 1; min-width: 0; width: auto; }
