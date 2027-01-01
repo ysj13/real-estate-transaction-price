@@ -327,8 +327,9 @@ html.sheet-test .map-screen .sheet .f-foot { margin-left: -16px; margin-right: -
   html.under-clock .map-screen::before { content: ''; position: absolute; top: calc(var(--clock-height) * -1); left: 0; right: 0; height: var(--clock-height); z-index: 1003; pointer-events: none; }
   html.under-clock .map-screen.open::before { background-color: #fff; }
   html.under-clock .map-screen:has(.sheet-dim)::before { background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
-  /* 시험 중 (useMapUnderClock.ts 의 sheet-test): 화면에 고정된 어두운 막에 바탕색이 있으면 사파리가 그 색을 시계 줄에 깔아 지도가 가려진다. 바탕색 대신 그림으로 칠해 색을 집어 가지 못하게 한다 */
-  html.sheet-test.under-clock .map-screen .sheet-dim { background-color: transparent; background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
+  /* 시험 중 (useMapUnderClock.ts 의 sheet-test): 어두운 막이 화면에 고정돼 있으면 사파리가 그 색을 떠서 시계 줄에 깔아 지도가 가려진다. 고정을 풀고 막을 시계 줄 뒤와 주소 줄 뒤까지 늘린다 (BottomSheet.tsx 가 막을 지도 칸 바로 아래에 놓는다) */
+  html.sheet-test.under-clock .map-screen > .sheet-dim { position: absolute; top: calc(var(--clock-height) * -1); bottom: -160px; }
+  html.sheet-test.under-clock .map-screen:has(.sheet-dim)::before { background-image: none; }
   .map-screen .mp-sb { display: none; }
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -16px; padding: 0 6px; background: var(--surface); }
   .map-screen .p-bar button { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px 0 10px; border: 0; background: none; font-size: 16px; font-weight: 600; }

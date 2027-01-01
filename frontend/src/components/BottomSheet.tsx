@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /** 이만큼(px) 넘게 끌어 내리면 닫는다 */
 const CLOSE_DISTANCE = 80
@@ -76,7 +77,10 @@ export function BottomSheet({ onClose, dim = false, children }: Props) {
     if (y > CLOSE_DISTANCE || (y > FLICK_DISTANCE && y / (e.timeStamp - at) > FLICK_SPEED)) leave()
   }
 
-  return (
+  // 시험 중 (useMapUnderClock.ts 의 sheet-test): 시트와 어두운 막을 지도 칸 바로 아래에 놓는다. 그래야 막을 화면에 고정하지 않고도 화면 전체를 덮을 수 있다 (MapPage.css 의 html.sheet-test)
+  const host = document.documentElement.classList.contains('sheet-test') ? document.querySelector('.map-screen') : null
+
+  const sheet = (
     <>
       {dim && <div className={`sheet-dim${leaving ? ' leaving' : ''}`} onClick={leave} />}
       <div
@@ -105,4 +109,5 @@ export function BottomSheet({ onClose, dim = false, children }: Props) {
       </div>
     </>
   )
+  return host ? createPortal(sheet, host) : sheet
 }
