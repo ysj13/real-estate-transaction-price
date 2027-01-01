@@ -288,6 +288,11 @@
 
 /* 폰 폭. 기준은 useIsMobile.ts 와 같아야 한다 */
 @media (max-width: 767px) {
+  /* 아이폰 사파리는 시계 줄과 아래 주소 줄에 페이지의 바탕색을 깐다. 화면에 고정된(fixed) 칸이 있으면 그 칸의 색을 처음 한 번만 읽고 바꾸지 않아서, 지도 틀을 고정하지 않고 바탕색을 바꾼다. 색은 MapPage.tsx 의 STATUS_BAR_COLOR 와 같다 */
+  html { overscroll-behavior: none; }
+  body { overflow: hidden; background: #e5e6e3; }
+  body:has(.map-screen.open) { background: #fff; }
+  .map-screen { position: relative; height: 100dvh; background: transparent; }
   /* 검색창이 폭을 채우고 필터는 단추 하나로 접힌다. 기기의 시계 줄·카메라 구멍만큼 내려 둔다 */
   .map-screen .top { top: calc(10px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; gap: 8px; }
   .map-screen .search { flex: 1; min-width: 0; width: auto; }
