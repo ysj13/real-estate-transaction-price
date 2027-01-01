@@ -4,9 +4,19 @@ import type { BuildingBoundary, BuildingDetail, DealKind, HousingType, Nearby, M
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
+/** 백엔드가 실패로 답한 경우. status 는 HTTP 상태 코드다 (없는 건물은 404) */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number) {
+    super(`요청에 실패했습니다. (${status})`)
+    this.status = status
+  }
+}
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}`, { signal })
-  if (!response.ok) throw new Error(`요청에 실패했습니다. (${response.status})`)
+  if (!response.ok) throw new ApiError(response.status)
   return response.json() as Promise<T>
 }
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
+import { ApiError, fetchBuilding, fetchNearby, fetchRents, fetchSales } from '../api/client'
 import { buildingLabel, dongAndJibun, formatAmount, formatDate, formatMonthDay, roundToMillion, walkMinutes, yearMonthOf } from '../format'
 import { DEAL_KINDS, groupAreas, mostDealtArea, openingKind, pyOfTypes, SIMILAR_AREA } from '../mapUtil'
 import { subwayLineColor, subwayLineInk } from '../subwayLines'
@@ -334,15 +334,41 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
             지도
           </button>
         </div>
-        {building.isPending && <div className="empty-box">단지 정보를 불러오는 중입니다.</div>}
+        {building.isPending && (
+          // 받는 동안에는 패널의 배치를 회색 덩어리로 먼저 보여 준다: 사진, 이름·주소·요약, 실거래가의 탭·가격·그래프
+          <div className="p-skeleton" role="status" aria-label="정보를 불러오는 중입니다">
+            <i className="hero" />
+            <i className="title" />
+            <i className="line" />
+            <i className="line short" />
+            <i className="tabs" />
+            <i className="price" />
+            <i className="chart" />
+          </div>
+        )}
         {building.isError && (
-          <div className="p-head">
-            <div className="empty-box" style={{ flex: 1 }}>
-              단지 정보를 불러오지 못했습니다.
-            </div>
+          <div className="p-notice">
             <button className="close" aria-label="닫기" onClick={onClose}>
               <CloseIcon />
             </button>
+            {/* 없는 단지는 다시 받아도 나오지 않으므로 지도로 돌려보내고, 그 밖의 실패는 다시 받아 보게 한다 */}
+            {building.error instanceof ApiError && building.error.status === 404 ? (
+              <>
+                <strong>정보를 찾을 수 없습니다</strong>
+                <p>주소가 잘못됐거나 없어진 곳입니다.</p>
+                <button className="more" onClick={onClose}>
+                  지도에서 찾아보기
+                </button>
+              </>
+            ) : (
+              <>
+                <strong>정보를 불러오지 못했습니다</strong>
+                <p>잠시 후 다시 시도해 주세요.</p>
+                <button className="more" onClick={() => void building.refetch()}>
+                  다시 시도
+                </button>
+              </>
+            )}
           </div>
         )}
         {b && (
