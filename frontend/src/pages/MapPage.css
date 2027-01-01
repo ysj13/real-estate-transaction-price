@@ -103,6 +103,8 @@
 .map-screen .f-done { flex: 1; height: 48px; margin-left: 8px; border: 0; border-radius: 14px; background: var(--accent); color: var(--text); font-weight: 700; font-size: 15px; }
 /* 시트가 길어 스크롤되어도 아래 단추는 늘 보인다 */
 .map-screen .sheet .f-section:first-of-type { margin-top: 8px; }
+/* 시험 중 (useMapUnderClock.ts 의 sheet-test): 아래 고정 줄의 바탕을 시트 양 끝까지 넓힌다. 좁으면 밑으로 지나가는 내용이 양옆으로 비친다 */
+html.sheet-test .map-screen .sheet .f-foot { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
 .map-screen .sheet .f-foot { position: sticky; bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--surface); }
 /* 지도 오른쪽 아래의 단추들: 확대·축소 묶음과 내 위치 */
 .map-screen .map-ctl { position: absolute; right: 16px; bottom: 44px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
@@ -325,6 +327,8 @@
   html.under-clock .map-screen::before { content: ''; position: absolute; top: calc(var(--clock-height) * -1); left: 0; right: 0; height: var(--clock-height); z-index: 1003; pointer-events: none; }
   html.under-clock .map-screen.open::before { background-color: #fff; }
   html.under-clock .map-screen:has(.sheet-dim)::before { background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
+  /* 시험 중 (useMapUnderClock.ts 의 sheet-test): 화면에 고정된 어두운 막에 바탕색이 있으면 사파리가 그 색을 시계 줄에 깔아 지도가 가려진다. 바탕색 대신 그림으로 칠해 색을 집어 가지 못하게 한다 */
+  html.sheet-test.under-clock .map-screen .sheet-dim { background-color: transparent; background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
   .map-screen .mp-sb { display: none; }
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -16px; padding: 0 6px; background: var(--surface); }
   .map-screen .p-bar button { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px 0 10px; border: 0; background: none; font-size: 16px; font-weight: 600; }

@@ -5,9 +5,8 @@ import { useLayoutEffect } from 'react'
 
 /** 시계 줄의 높이. 가장 높은 기종에 맞춘다. 낮은 기종에서는 남는 만큼 화면 밖에 그려진다 */
 const HEIGHT = 62
-// 시험 중: 주소에 ?hold-typing 을 붙여 연 탭에서는 글자를 치는 동안에도 화면 위치를 되돌린다.
-// 검색창을 누르면 사파리가 화면을 맨 위로 옮겨서 검색창이 시계 줄 높이만큼 내려오기 때문이다. 확인되면 표시 없이 켜고 이 값을 지운다
-const holdWhileTyping = new URLSearchParams(window.location.search).has('hold-typing')
+// 시험 중: 주소에 ?sheet-test 를 붙여 연 탭에서만 아래 시트의 고친 모양을 쓴다 (MapPage.css 의 html.sheet-test). 확인되면 표시 없이 켜고 이 줄을 지운다
+if (new URLSearchParams(window.location.search).has('sheet-test')) document.documentElement.classList.add('sheet-test')
 /** 아이폰·아이패드의 브라우저인가. MapPage.css 의 @supports 와 같은 기준이다 */
 const isAppleMobile = () => CSS.supports('-webkit-touch-callout', 'none')
 
@@ -16,9 +15,8 @@ export function useMapUnderClock(mobile: boolean) {
   useLayoutEffect(() => {
     if (!mobile || !isAppleMobile()) return
     const root = document.documentElement
-    const isTyping = () => !holdWhileTyping && document.activeElement instanceof HTMLInputElement
     const hold = () => {
-      if (!isTyping() && window.scrollY !== HEIGHT) window.scrollTo(0, HEIGHT)
+      if (window.scrollY !== HEIGHT) window.scrollTo(0, HEIGHT)
     }
     // 눕혔다 세우면 지도가 먼저 크기를 재고 그 뒤에 여기서 칸의 높이가 바뀐다. 다시 재게 하지 않으면 지도 아래에 빈 띠가 남는다
     const remeasureMap = () => window.dispatchEvent(new Event('resize'))
@@ -37,7 +35,7 @@ export function useMapUnderClock(mobile: boolean) {
       turnOff()
       return
     }
-    // 시계를 누르거나 글자를 치면 브라우저가 위치를 옮기므로 되돌린다. 글자를 치는 동안에는 건드리지 않는다
+    // 시계를 누르거나 검색창을 누르면 브라우저가 위치를 옮기므로 되돌린다. 글자를 치는 동안에도 되돌려야 검색창이 내려오지 않는다
     window.addEventListener('scroll', hold)
     window.addEventListener('focusout', hold)
     remeasureMap()
