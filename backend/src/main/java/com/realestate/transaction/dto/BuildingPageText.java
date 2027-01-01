@@ -24,6 +24,12 @@ import org.springframework.web.util.HtmlUtils;
 public record BuildingPageText(String title, String description, String canonicalUrl) {
 
     private static final String SITE_NAME = "실거래뷰";
+
+    /** 없는 건물의 주소로 왔을 때 head 에 넣는 줄들. 검색 엔진에 이 주소를 검색 결과에 올리지 말라고 알린다 */
+    public static final String MISSING_BUILDING_HEAD_HTML = """
+            <title>%s</title>
+            <meta name="robots" content="noindex" />
+            """.formatted(SITE_NAME);
     private static final DateTimeFormatter DEAL_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
     /**

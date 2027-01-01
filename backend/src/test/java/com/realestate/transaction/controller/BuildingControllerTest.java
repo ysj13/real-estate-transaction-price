@@ -231,8 +231,13 @@ class BuildingControllerTest {
     }
 
     @Test
+    void 없는_건물의_화면_글은_검색_결과에_올리지_말라는_줄이다() {
+        assertThat(buildingController.getPageHead(-1L).lines())
+                .containsExactly("<title>실거래뷰</title>", "<meta name=\"robots\" content=\"noindex\" />");
+    }
+
+    @Test
     void 없는_건물을_물으면_건물이_없다는_예외가_난다() {
-        assertThatThrownBy(() -> buildingController.getPageHead(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getBuildingDetail(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getSales(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getRents(-1L)).isInstanceOf(BuildingNotFoundException.class);

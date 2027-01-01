@@ -26,6 +26,13 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
             @Param("northLatitude") BigDecimal northLatitude,
             @Param("eastLongitude") BigDecimal eastLongitude);
 
+    /** 좌표가 있는 건물 수. */
+    long countByLatitudeIsNotNull();
+
+    /** 좌표가 있는 건물의 번호를 작은 순으로 limit 개, offset 개를 건너뛰고 읽는다. 주소 목록(sitemap)을 나눠 만드는 데 쓴다. */
+    @Query(nativeQuery = true, value = "select id from building where latitude is not null order by id limit :limit offset :offset")
+    List<Long> findIdsWithCoordinates(@Param("limit") int limit, @Param("offset") long offset);
+
     /** 한 건물의 경계(GeoJSON 문자열). 값이 커서 엔티티에 두지 않고 여기서만 읽는다. 건물이 없거나 경계가 없으면 null. */
     @Query(nativeQuery = true, value = "select cast(boundary as text) from building where id = :buildingId")
     String findBoundaryById(@Param("buildingId") Long buildingId);
