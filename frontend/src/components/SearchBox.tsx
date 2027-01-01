@@ -147,7 +147,7 @@ export function SearchBox({ housingTypes, getCenter, onPickRegion, onPickBuildin
                 <RowText item={item} tagged />
               </button>
               <button className="recent-remove" aria-label={`${nameOf(item)} 지우기`} onClick={() => setRecents(removeRecent(recents, item))}>
-                <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                 </svg>
               </button>
