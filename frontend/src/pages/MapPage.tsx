@@ -59,6 +59,11 @@ const SETTLE_MS = 150
 const MOVE_MS = 200
 /** 왼쪽 패널이 가리는 너비의 절반. 단지를 열 때 남은 지도 영역 가운데로 밀어 준다. 폰 폭에서는 단지 화면이 지도를 다 덮으므로 밀지 않는다 */
 const PANEL_SHIFT = 200
+/**
+ * 폰의 시계 줄에 까는 색. 시계 줄은 브라우저의 자리라 지도를 그릴 수 없어서, 지도의 평균 색을 깔아 흰 띠로 끊겨 보이지 않게 한다. 지도 스타일을 바꾸면 다시 잰다.
+ * 단지 화면은 지도를 다 덮으므로 그 바탕색을 깐다
+ */
+const STATUS_BAR_COLOR = { map: '#e5e6e3', panel: '#ffffff' }
 /** 지도에 그리는 단지와, 그 마커에 적을 값. 지금 조건에 맞는 평형이 없으면 stat 이 null 이다 */
 interface Shown {
   marker: DealMarker
@@ -582,8 +587,12 @@ export function MapPage() {
   if (nextCardBuildings[0] !== cardBuildings[0] || nextCardBuildings[1] !== cardBuildings[1]) setCardBuildings(nextCardBuildings)
   const cardOf = (buildingId: number | null) => [selectedCard, hoveredCard].find((card) => card != null && card.marker.id === buildingId) ?? null
 
+  const statusBarColor = mobile ? STATUS_BAR_COLOR[selectedId == null ? 'map' : 'panel'] : undefined
+
   return (
-    <div className={`map-screen${selectedId != null ? ' open' : ''}`} onMouseMove={(e) => (mouseRef.current = { x: e.clientX, y: e.clientY })}>
+    <div className={`map-screen${selectedId != null ? ' open' : ''}`} style={{ background: statusBarColor }} onMouseMove={(e) => (mouseRef.current = { x: e.clientX, y: e.clientY })}>
+      {/* 사파리는 iOS 26 부터 theme-color 를 읽지 않고 화면에 고정된 칸의 바탕색을 쓴다. 그래서 위의 바탕색과 이 값을 같이 준다 */}
+      {statusBarColor && <meta name="theme-color" content={statusBarColor} />}
       <div className="mp-map" ref={mapEl} onMouseOver={hover} onMouseLeave={leave} />
       {!mobile && (
         <>
