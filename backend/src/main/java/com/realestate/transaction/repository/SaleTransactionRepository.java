@@ -1,6 +1,7 @@
 package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.SaleTransaction;
+import java.util.Optional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +15,9 @@ public interface SaleTransactionRepository extends JpaRepository<SaleTransaction
 
     /** 한 건물의 거래를 최근 계약일 순으로 모두 조회한다. 같은 날이면 나중에 저장된 것부터. */
     List<SaleTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId);
+
+    /** 한 건물의 해제되지 않은 거래 가운데 가장 최근 것. 같은 날이면 나중에 저장된 것. 없으면 비어 있다. */
+    Optional<SaleTransaction> findFirstByBuildingIdAndCanceledFalseOrderByDealDateDescIdDesc(Long buildingId);
 
     /** 한 건물의 거래에 나온 전용면적을 중복 없이 작은 순으로 조회한다. 해제된 거래도 포함한다. */
     @Query("""

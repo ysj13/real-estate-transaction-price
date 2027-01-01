@@ -1,6 +1,7 @@
 package com.realestate.transaction.repository;
 
 import com.realestate.transaction.domain.RentTransaction;
+import java.util.Optional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +15,9 @@ public interface RentTransactionRepository extends JpaRepository<RentTransaction
 
     /** 한 건물의 전세·월세 거래를 최근 계약일 순으로 모두 조회한다. 같은 날이면 나중에 저장된 것부터. */
     List<RentTransaction> findByBuildingIdOrderByDealDateDescIdDesc(Long buildingId);
+
+    /** 한 건물의 전세·월세 거래 가운데 가장 최근 것. 같은 날이면 나중에 저장된 것. 없으면 비어 있다. */
+    Optional<RentTransaction> findFirstByBuildingIdOrderByDealDateDescIdDesc(Long buildingId);
 
     /** 전세의 전용면적별 거래 요약. 월세가 있는 거래는 뺀다. 가격은 보증금이다. */
     @Override

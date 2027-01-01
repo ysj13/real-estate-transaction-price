@@ -24,6 +24,15 @@ public class BuildingController {
         return buildingService.findBuildingDetail(id);
     }
 
+    /**
+     * 건물 화면의 HTML head 에 넣는 줄들 (제목, 설명, 대표 주소, 공유 미리보기용 글).
+     * 화면이 부르지 않고, 웹 서버(nginx)가 /buildings/번호 로 온 요청에 답할 때 index.html 에 끼워 넣는다 (deploy/nginx/locations.conf).
+     */
+    @GetMapping(value = "/{id}/page-head", produces = "text/html;charset=UTF-8")
+    public String getPageHead(@PathVariable Long id) {
+        return buildingService.findPageText(id).toHeadHtml();
+    }
+
     /** 건물의 매매 거래 전부. 계약일 최신순. */
     @GetMapping("/{id}/sales")
     public List<SaleResponse> getSales(@PathVariable Long id) {

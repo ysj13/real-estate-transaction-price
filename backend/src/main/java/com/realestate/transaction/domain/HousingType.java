@@ -11,13 +11,24 @@ import java.util.stream.Collectors;
 public enum HousingType {
 
     /** 아파트. 대장 전유부의 호 용도가 아파트(02001)인 것 */
-    APT,
+    APT("아파트"),
 
     /** 연립·다세대. 대장 전유부의 호 용도가 연립주택(02002)이나 다세대주택(02003)인 것 */
-    ROW,
+    ROW("연립·다세대"),
 
     /** 오피스텔. 대장 전유부의 호 용도가 오피스텔(14202)인 것 */
-    OFFI;
+    OFFI("오피스텔");
+
+    private final String koreanName;
+
+    HousingType(String koreanName) {
+        this.koreanName = koreanName;
+    }
+
+    /** 글에 적는 한글 이름 (아파트, 연립·다세대, 오피스텔). */
+    public String koreanName() {
+        return koreanName;
+    }
 
     /** 여러 주거 형태의 이름들. 조회 조건(housing_type in ...)에 넘긴다. */
     public static Set<String> names(Set<HousingType> housingTypes) {

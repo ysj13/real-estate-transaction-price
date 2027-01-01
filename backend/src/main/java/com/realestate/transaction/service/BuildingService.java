@@ -3,8 +3,11 @@ package com.realestate.transaction.service;
 import com.realestate.transaction.domain.Building;
 import com.realestate.transaction.domain.DealKind;
 import com.realestate.transaction.domain.HousingType;
+import com.realestate.transaction.domain.RentTransaction;
+import com.realestate.transaction.domain.SaleTransaction;
 import com.realestate.transaction.dto.BuildingBoundaryResponse;
 import com.realestate.transaction.dto.BuildingDetailResponse;
+import com.realestate.transaction.dto.BuildingPageText;
 import com.realestate.transaction.dto.MapMarkerResponse;
 import com.realestate.transaction.dto.RentResponse;
 import com.realestate.transaction.dto.SaleResponse;
@@ -16,6 +19,7 @@ import com.realestate.transaction.repository.RentTransactionRepository;
 import com.realestate.transaction.repository.RentTransactionRepository.MonthlyRentRow;
 import com.realestate.transaction.repository.SaleTransactionRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +39,10 @@ public class BuildingService {
     private final SaleTransactionRepository saleTransactionRepository;
     private final RentTransactionRepository rentTransactionRepository;
     private final MapPriceRepositories mapPriceRepositories;
+
+    /** 사이트 주소. 건물의 대표 주소를 적는 데 쓴다 */
+    @Value("${site.origin}")
+    private String siteOrigin;
 
     /**
      * 지도 마커 목록. 좌표가 사각형 범위(남서·북동 꼭짓점) 안에 있는 그 주거 형태들의 건물을 돌려주고,
@@ -99,6 +107,19 @@ public class BuildingService {
 
         return BuildingDetailResponse.of(building, regionName, exclusiveAreas, areaTypes,
                 matchesTrades(areaTypes, exclusiveAreas, building.getHouseholdCount()));
+    }
+
+    /** 건물 화면의 제목과 설명을 만든다. 최근 거래는 해제되지 않은 매매가 먼저고, 매매가 없으면 전세·월세다. */
+    public BuildingPageText findPageText(Long id) {
+        Building building = buildingRepository.findById(id)
+                .orElseThrow(() -> new BuildingNotFoundException(id));
+        String regionName = buildingRepository.findRegionName(building.getSigunguCode()).orElse(null);
+        SaleTransaction latestSale = saleTransactionRepository
+                .findFirstByBuildingIdAndCanceledFalseOrderByDealDateDescIdDesc(id).orElse(null);
+        RentTransaction latestRent = latestSale != null ? null
+                : rentTransactionRepository.findFirstByBuildingIdOrderByDealDateDescIdDesc(id).orElse(null);
+
+        return BuildingPageText.of(building, regionName, latestSale, latestRent, siteOrigin);
     }
 
     /**

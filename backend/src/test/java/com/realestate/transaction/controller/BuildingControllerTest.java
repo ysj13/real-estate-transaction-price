@@ -171,7 +171,68 @@ class BuildingControllerTest {
     }
 
     @Test
+    void 화면_글은_이름과_지역으로_제목을_만들고_설명에_해제되지_않은_최근_매매를_적는다() {
+        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트시 테스트구')", SIGUNGU);
+        long building = insertBareBuilding("APT", "0000000000100010000");
+        jdbcTemplate.update("""
+                update building set name = '테스트 <1차> & 아파트', title_name = '테스트 <1차> & 아파트', road_address_name = '테스트 <1차> & 아파트',
+                                    jibun = '316-1', approved_date = date '1979-08-30', household_count = 4423
+                where id = ?
+                """, building);
+        insertTrade(building, "테스트", "2026-12-02", 332000, "84.43");
+        insertTrade(building, "테스트", "2026-11-02", 300000, "76.79");
+        // 해제된 거래는 더 최근이어도 적지 않는다
+        insertTrade(building, "테스트", "2026-12-20", 999000, "84.43");
+        jdbcTemplate.update("update sale_transaction set is_canceled = true where building_id = ? and deal_amount = 999000", building);
+        // 매매가 있으면 전월세는 적지 않는다
+        insertRent(building, "테스트", "2026-12-25", 20000, 165, "신규", false);
+
+        String head = buildingController.getPageHead(building);
+
+        String title = "테스트 &lt;1차&gt; &amp; 아파트 실거래가 · 테스트시 테스트구 테스트동 | 실거래뷰";
+        String description = "테스트도 테스트시 테스트구 테스트동 316-1 아파트. 4,423세대, 1979년 준공. "
+                + "최근 매매 2026.12.02 33억 2,000만원(전용 84㎡, 3층). 매매·전세·월세 실거래가를 지도에서 확인하세요.";
+        String url = "https://silgeoraeview.com/buildings/" + building;
+        assertThat(head.lines()).containsExactly(
+                "<title>" + title + "</title>",
+                "<meta name=\"description\" content=\"" + description + "\" />",
+                "<link rel=\"canonical\" href=\"" + url + "\" />",
+                "<meta property=\"og:url\" content=\"" + url + "\" />",
+                "<meta property=\"og:title\" content=\"" + title + "\" />",
+                "<meta property=\"og:description\" content=\"" + description + "\" />");
+        assertThat(buildingController.getBuildingDetail(building).pageTitle())
+                .isEqualTo("테스트 <1차> & 아파트 실거래가 · 테스트시 테스트구 테스트동 | 실거래뷰");
+    }
+
+    @Test
+    void 화면_글은_매매가_없으면_최근_전월세를_적고_억_단위로_떨어지는_금액은_만원을_적지_않는다() {
+        long monthly = insertBareBuilding("OFFI", "0000000000100010000");
+        long jeonse = insertBareBuilding("OFFI", "0000000000100020000");
+        insertRent(monthly, "테스트", "2026-12-10", 18000, 35, "신규", false);
+        insertRent(monthly, "테스트", "2026-11-10", 50000, 0, "신규", false);
+        insertRent(jeonse, "테스트", "2026-12-14", 110000, 0, "신규", false);
+
+        assertThat(buildingController.getPageHead(monthly))
+                .contains("content=\"테스트동 오피스텔. 최근 월세 2026.12.10 보증금 1억 8,000만원·월 35만원(전용 85㎡). 매매·전세·월세 실거래가를 지도에서 확인하세요.\"");
+        assertThat(buildingController.getPageHead(jeonse))
+                .contains("content=\"테스트동 오피스텔. 최근 전세 2026.12.14 11억원(전용 85㎡). 매매·전세·월세 실거래가를 지도에서 확인하세요.\"");
+    }
+
+    @Test
+    void 화면_글은_이름이_없으면_동과_지번을_이름_자리에_쓰고_거래가_없으면_없다고_적는다() {
+        long building = insertBareBuilding("ROW", "0000000000100020000");
+        jdbcTemplate.update("update building set jibun = '386-79', household_count = 2 where id = ?", building);
+
+        String head = buildingController.getPageHead(building);
+
+        // 수집 대상에 없는 시군구라 지역 이름을 모른다
+        assertThat(head).contains("<title>테스트동 386-79 실거래가 · 테스트동 | 실거래뷰</title>");
+        assertThat(head).contains("content=\"테스트동 386-79 연립·다세대. 2세대. 아직 신고된 실거래가 없습니다.\"");
+    }
+
+    @Test
     void 없는_건물을_물으면_건물이_없다는_예외가_난다() {
+        assertThatThrownBy(() -> buildingController.getPageHead(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getBuildingDetail(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getSales(-1L)).isInstanceOf(BuildingNotFoundException.class);
         assertThatThrownBy(() -> buildingController.getRents(-1L)).isInstanceOf(BuildingNotFoundException.class);

@@ -20,6 +20,7 @@ import type { Boundary, DealKind, HousingType, MapMarker, RegionUnit, SearchResu
 import { serviceAreaBounds } from '../serviceArea'
 import { useIsMobile } from '../useIsMobile'
 import { useMapUnderClock } from '../useMapUnderClock'
+import { usePageTitle } from '../usePageTitle'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
@@ -221,6 +222,7 @@ export function MapPage() {
   // 고른 단지의 상세 정보. 화면 범위 밖의 단지를 찾아갈 좌표와, 거래가 없어 마커 목록에 없는 단지의 마커를 여기서 얻는다
   const detailQuery = useQuery({ queryKey: ['building', selectedId], queryFn: () => fetchBuilding(selectedId!), enabled: selectedId != null })
   const detail = detailQuery.data?.id === selectedId ? detailQuery.data : undefined
+  usePageTitle(selectedId == null ? null : detail?.pageTitle)
   // 지도에 그릴 단지. 고른 단지가 받아 둔 범위와 주거 형태에 드는데 받은 목록에 없으면 거래가 없는 단지이므로, 그 단지 하나만 거래 없는 마커로 더한다.
   // 이유: 검색으로 거래 없는 단지를 열었을 때 지도에 아무것도 없으면 어디인지 알 수 없다.
   // 지금 화면이 아니라 목록을 받은 범위로 따진다. 그래서 다음 범위를 받는 동안에도 그 마커가 내려갔다 올라오지 않는다. 고른 유형을 다 받기 전에는 거래가 없다고 말할 수 없어 더하지 않는다

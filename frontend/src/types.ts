@@ -39,6 +39,8 @@ export interface BuildingDetail {
   /** 지도 마커 좌표 (WGS84). 좌표를 못 찾은 건물에는 없다 */
   latitude: number | null
   longitude: number | null
+  /** 이 건물을 열었을 때 브라우저 탭에 적는 제목 */
+  pageTitle: string
 }
 
 /** 매매 거래 한 줄 */

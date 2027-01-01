@@ -17,6 +17,7 @@ import java.util.List;
  * areaTypes 는 건축물대장의 평형별 세대수와 공급면적이다. 평형이 없는 건물은 빈 목록.
  * areaTypesMatchTrades 는 대장의 평형이 실거래 전용면적과 맞는지다. false 면 평형별 세대수를 보여 주지 않는다. 견줄 거래가 없는 건물은 true.
  * 대장의 전용면적은 실거래의 전용면적과 소수점 아래가 조금 다를 수 있다.
+ * pageTitle 은 이 건물을 열었을 때 브라우저 탭에 적는 제목이다 (BuildingPageText).
  * latitude·longitude 는 지도 마커 좌표(WGS84)이고, 좌표를 못 찾은 건물은 null.
  */
 public record BuildingDetailResponse(
@@ -38,7 +39,8 @@ public record BuildingDetailResponse(
         List<AreaType> areaTypes,
         boolean areaTypesMatchTrades,
         BigDecimal latitude,
-        BigDecimal longitude
+        BigDecimal longitude,
+        String pageTitle
 ) {
 
     /**
@@ -70,7 +72,8 @@ public record BuildingDetailResponse(
                 areaTypes,
                 areaTypesMatchTrades,
                 building.getLatitude(),
-                building.getLongitude()
+                building.getLongitude(),
+                BuildingPageText.titleOf(building, regionName)
         );
     }
 }
