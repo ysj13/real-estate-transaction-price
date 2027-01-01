@@ -12,11 +12,11 @@ import { Segmented } from './Segmented'
 import { StreetPhoto } from './StreetPhoto'
 import { TradeChart } from './TradeChart'
 
-// 시험 중: 주소에 ?short-scroll 을 붙여 연 탭에서만 오른쪽 스크롤 막대를 짧은 고정 길이로 그린다. 확인되면 표시 없이 켜고 이 값을 지운다.
-// 단지를 열면 주소의 ?short-scroll 이 사라지므로 처음 열 때의 값을 쓴다
-const shortScroll = new URLSearchParams(window.location.search).has('short-scroll')
-/** 짧은 스크롤 막대의 길이. 내용 길이에 비례하게 하면 내용이 짧은 단지에서 막대가 패널의 절반을 차지한다 */
-const SHORT_BAR_LENGTH = 64
+// 시험 중: 주소에 ?short-scroll 을 붙여 연 탭에서만 오른쪽 스크롤 막대를 고정 길이로 그린다. ?short-scroll=150 처럼 길이를 적어 바꿔 볼 수 있다.
+// 길이가 정해지면 표시 없이 그 값으로 켜고 주소를 읽는 부분을 지운다. 단지를 열면 주소의 ?short-scroll 이 사라지므로 처음 열 때의 값을 쓴다
+const shortScrollParam = new URLSearchParams(window.location.search).get('short-scroll')
+/** 스크롤 막대의 고정 길이. 내용 길이에 비례하게 하면 내용이 짧은 단지에서 막대가 패널의 절반을 차지한다 */
+const SHORT_BAR_LENGTH = Number(shortScrollParam) || 120
 
 /** 주변 지하철역으로 보여 주는 걷는 시간의 상한(분). 이보다 가까운 역만 보여 준다 */
 const MAX_WALK_MINUTES = 10
@@ -241,7 +241,7 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
     }
     const pad = 28
     const track = view - pad * 2
-    const length = shortScroll ? SHORT_BAR_LENGTH : Math.max(32, (view / total) * track)
+    const length = shortScrollParam != null ? Math.min(track, SHORT_BAR_LENGTH) : Math.max(32, (view / total) * track)
     bar.hidden = false
     bar.style.height = `${length}px`
     bar.style.top = `${panel.offsetTop + pad + (panel.scrollTop / (total - view)) * (track - length)}px`
