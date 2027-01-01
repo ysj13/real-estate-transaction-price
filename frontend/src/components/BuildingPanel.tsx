@@ -329,8 +329,9 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
     <>
       <aside className="mp-panel" ref={panelRef} onScroll={updateBar}>
         <div className="p-bar">
-          <button aria-label="뒤로" onClick={onClose}>
+          <button aria-label="지도로 돌아가기" onClick={onClose}>
             <BackIcon />
+            지도
           </button>
         </div>
         {building.isPending && <div className="empty-box">단지 정보를 불러오는 중입니다.</div>}

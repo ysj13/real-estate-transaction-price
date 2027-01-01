@@ -327,7 +327,8 @@
   html.under-clock .map-screen:has(.sheet-dim)::before { background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
   .map-screen .mp-sb { display: none; }
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -16px; padding: 0 6px; background: var(--surface); }
-  .map-screen .p-bar button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; }
+  .map-screen .p-bar::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 12px; background: linear-gradient(var(--surface), transparent); pointer-events: none; } /* 내용이 이 줄 밑으로 부드럽게 사라진다 */
+  .map-screen .p-bar button { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px 0 10px; border: 0; background: none; font-size: 16px; font-weight: 600; }
   .map-screen .p-head .close { display: none; }
   .map-screen .sp-hero:not(.nophoto) { margin: 0 -16px; padding: 0 16px 16px; }
   .map-screen h3 { margin: 28px -16px 0; padding: 24px 16px 14px; }
