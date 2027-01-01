@@ -26,11 +26,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class MapController {
 
-    /** 마커 조회 범위의 위도 차·경도 차 상한(도). 0.3도는 약 30km 로, 건물을 보여 주는 배율의 화면보다 넉넉하다. */
-    private static final BigDecimal MAX_SPAN = new BigDecimal("0.3");
+    /**
+     * 마커 조회 범위의 위도 차·경도 차 상한(도). 건물을 그리기 시작하는 배율(MapPage.tsx 의 BUILDING_ZOOM)에서
+     * 가로 5120px·세로 2880px 화면이 묻는 범위까지 받는다 (화면은 범위를 0.02도 눈금에 맞춰 넓혀 묻는다).
+     * 이유: 범위가 넓을수록 조회가 오래 DB 를 잡는다. 화면의 배율이나 눈금을 바꾸면 이 값도 다시 정한다.
+     */
+    private static final BigDecimal MAX_LATITUDE_SPAN = new BigDecimal("0.1");
+    private static final BigDecimal MAX_LONGITUDE_SPAN = new BigDecimal("0.18");
 
     private final BuildingService buildingService;
     private final RegionSummaryService regionSummaryService;
+    private final MarkerQueryLimit markerQueryLimit;
 
     /**
      * 지도에 찍을 건물 마커 목록. 화면의 남서(sw)·북동(ne) 꼭짓점으로 범위를 받고, housingTypes 의 건물만 돌려준다.
@@ -38,7 +44,7 @@ public class MapController {
      * 건물마다 붙는 가격은 dealKind 의 거래로 낸다 (SALE 매매, JEONSE 전세, MONTHLY_RENT 월세).
      * dealtOnly 가 true 면 그 거래 유형의 거래가 한 건도 없는 건물은 뺀다. 화면이 넓게 볼 때 쓴다.
      * 이유: 거래 없는 건물이 범위 안 건물의 절반을 넘어, 다 보내면 응답이 크고 지도가 가격 없는 마커로 덮인다.
-     * 값이 빠졌거나 숫자가 아니거나, 위도·경도의 범위를 벗어났거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 MAX_SPAN 보다 넓거나, 없는 주거 형태면 400.
+     * 값이 빠졌거나 숫자가 아니거나, 위도·경도의 범위를 벗어났거나, 꼭짓점 위치가 뒤바뀌었거나, 범위가 상한(MAX_LATITUDE_SPAN, MAX_LONGITUDE_SPAN)보다 넓거나, 없는 주거 형태면 400. 조회가 몰리거나 오래 걸리면 503.
      */
     @GetMapping("/markers")
     public List<MapMarkerResponse> getMarkers(
@@ -60,11 +66,12 @@ public class MapController {
         if (southLatitude.compareTo(northLatitude) > 0 || westLongitude.compareTo(eastLongitude) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "남서 꼭짓점이 북동 꼭짓점보다 위나 오른쪽에 있습니다");
         }
-        if (northLatitude.subtract(southLatitude).compareTo(MAX_SPAN) > 0
-                || eastLongitude.subtract(westLongitude).compareTo(MAX_SPAN) > 0) {
+        if (northLatitude.subtract(southLatitude).compareTo(MAX_LATITUDE_SPAN) > 0
+                || eastLongitude.subtract(westLongitude).compareTo(MAX_LONGITUDE_SPAN) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 범위가 너무 넓습니다");
         }
-        return buildingService.findMapMarkers(southLatitude, westLongitude, northLatitude, eastLongitude, housingTypes, dealKind, dealtOnly);
+        return markerQueryLimit.run(() -> buildingService.findMapMarkers(
+                southLatitude, westLongitude, northLatitude, eastLongitude, housingTypes, dealKind, dealtOnly));
     }
 
     /** 숫자가 아닌 값(NaN)이면 비교가 늘 거짓이라 여기서 걸러진다. */

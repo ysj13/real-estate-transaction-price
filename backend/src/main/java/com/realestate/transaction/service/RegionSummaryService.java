@@ -21,7 +21,7 @@ import java.util.Set;
 /** 지역(시도, 시군구, 법정동)마다 대표 평형대와 가격을 붙인다. */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, timeoutString = "${query.region-summary-timeout-seconds}")
 public class RegionSummaryService {
 
     private final RegionAggregates regionAggregates;

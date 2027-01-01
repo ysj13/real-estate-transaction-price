@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, timeoutString = "${query.timeout-seconds}")
 public class BuildingService {
 
     private final BuildingRepository buildingRepository;

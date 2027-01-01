@@ -30,7 +30,7 @@ public class RegionAggregates {
      * 건물 전체를 세는 집계라 결과를 조건(단위, 주거 형태)마다 메모리에 잠깐 담아 두고 다시 쓴다.
      */
     @Cacheable(cacheNames = "regionAggregates", sync = true)
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, timeoutString = "${query.region-summary-timeout-seconds}")
     public List<RegionAggregate> findAll(RegionUnit unit, Set<HousingType> housingTypes) {
         int codeLength = codeLength(unit);
         Map<String, Sum> sums = new TreeMap<>();

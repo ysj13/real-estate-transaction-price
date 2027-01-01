@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 건물 주변 정보 조회. */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, timeoutString = "${query.timeout-seconds}")
 public class NearbyService {
 
     /** 주변으로 보는 직선거리(미터) */

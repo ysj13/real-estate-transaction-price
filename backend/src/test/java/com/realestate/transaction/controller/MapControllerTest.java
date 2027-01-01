@@ -113,12 +113,18 @@ class MapControllerTest {
     @Test
     void 범위가_너무_넓으면_400() {
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.0, 127.0, 37.31, 127.1, Set.of(HousingType.APT), DealKind.SALE, false))
+                37.0, 127.0, 37.11, 127.1, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> mapController.getMarkers(
-                37.0, 127.0, 37.1, 127.31, Set.of(HousingType.APT), DealKind.SALE, false))
+                37.0, 127.0, 37.1, 127.19, Set.of(HousingType.APT), DealKind.SALE, false))
                 .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void 가장_큰_화면이_묻는_범위는_받는다() {
+        assertThat(mapController.getMarkers(
+                SEA_SOUTH, SEA_WEST, SEA_NORTH, 125.18, Set.of(HousingType.APT), DealKind.SALE, false)).isEmpty();
     }
 
     @Test

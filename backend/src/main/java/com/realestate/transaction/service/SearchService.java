@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, timeoutString = "${query.timeout-seconds}")
 public class SearchService {
 
     static final int MAX_REGIONS = 5;
