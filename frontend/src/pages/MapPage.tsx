@@ -19,6 +19,7 @@ import type { DealMarker, MapFilter, MarkerStat } from '../mapUtil'
 import type { Boundary, DealKind, HousingType, MapMarker, RegionUnit, SearchResult, SinglePriceDealKind } from '../types'
 import { serviceAreaBounds } from '../serviceArea'
 import { useIsMobile } from '../useIsMobile'
+import { useMapUnderClock } from '../useMapUnderClock'
 import './MapPage.css'
 
 /** 처음 보여 줄 위치: 강남구 가운데쯤 */
@@ -167,6 +168,7 @@ export function MapPage() {
   const { housingTypes, dealKinds } = filter
   /** 폰 폭인가. 요약 카드는 띄우지 않는다 */
   const mobile = useIsMobile()
+  useMapUnderClock(mobile)
   /** 지금 배율. 배율이 바뀌면 다시 그린다 */
   const [zoom, setZoom] = useState(START_ZOOM)
   /** 조회 범위. 지도가 멈출 때마다 바뀐다. 지도를 만들기 전에는 null */
