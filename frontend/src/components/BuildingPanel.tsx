@@ -12,6 +12,10 @@ import { Segmented } from './Segmented'
 import { StreetPhoto } from './StreetPhoto'
 import { TradeChart } from './TradeChart'
 
+// 시험 중: 주소에 ?back-label 을 붙여 연 탭에서만 폰의 뒤로 가기에 "지도" 글자를 보인다. 확인되면 표시 없이 켜고 이 값을 지운다.
+// 단지를 열면 주소의 ?back-label 이 사라지므로 처음 열 때의 값을 쓴다
+const backLabel = new URLSearchParams(window.location.search).has('back-label')
+
 /** 주변 지하철역으로 보여 주는 걷는 시간의 상한(분). 이보다 가까운 역만 보여 준다 */
 const MAX_WALK_MINUTES = 10
 
@@ -328,10 +332,10 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
   return (
     <>
       <aside className="mp-panel" ref={panelRef} onScroll={updateBar}>
-        <div className="p-bar">
-          <button aria-label="지도로 돌아가기" onClick={onClose}>
+        <div className={`p-bar${backLabel ? ' labeled' : ''}`}>
+          <button aria-label={backLabel ? '지도로 돌아가기' : '뒤로'} onClick={onClose}>
             <BackIcon />
-            지도
+            {backLabel && '지도'}
           </button>
         </div>
         {building.isPending && <div className="empty-box">단지 정보를 불러오는 중입니다.</div>}
