@@ -5,8 +5,6 @@ import { useLayoutEffect } from 'react'
 
 /** 시계 줄의 높이. 가장 높은 기종에 맞춘다. 낮은 기종에서는 남는 만큼 화면 밖에 그려진다 */
 const HEIGHT = 62
-// 시험 중: 주소에 ?sheet-test 를 붙여 연 탭에서만 아래 시트의 고친 모양을 쓴다 (MapPage.css 의 html.sheet-test). 확인되면 표시 없이 켜고 이 줄을 지운다
-if (new URLSearchParams(window.location.search).has('sheet-test')) document.documentElement.classList.add('sheet-test')
 /** 아이폰·아이패드의 브라우저인가. MapPage.css 의 @supports 와 같은 기준이다 */
 const isAppleMobile = () => CSS.supports('-webkit-touch-callout', 'none')
 

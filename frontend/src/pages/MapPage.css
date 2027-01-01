@@ -103,9 +103,7 @@
 .map-screen .f-done { flex: 1; height: 48px; margin-left: 8px; border: 0; border-radius: 14px; background: var(--accent); color: var(--text); font-weight: 700; font-size: 15px; }
 /* 시트가 길어 스크롤되어도 아래 단추는 늘 보인다 */
 .map-screen .sheet .f-section:first-of-type { margin-top: 8px; }
-/* 시험 중 (useMapUnderClock.ts 의 sheet-test): 아래 고정 줄의 바탕을 시트 양 끝까지 넓힌다. 좁으면 밑으로 지나가는 내용이 양옆으로 비친다 */
-html.sheet-test .map-screen .sheet .f-foot { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
-.map-screen .sheet .f-foot { position: sticky; bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--surface); }
+.map-screen .sheet .f-foot { position: sticky; bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-28px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; background: var(--surface); } /* 바탕을 시트 양 끝까지 넓힌다. 좁으면 밑으로 지나가는 내용이 양옆으로 비친다 */
 /* 지도 오른쪽 아래의 단추들: 확대·축소 묶음과 내 위치 */
 .map-screen .map-ctl { position: absolute; right: 16px; bottom: 44px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
 .map-screen .map-ctl button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: var(--surface); color: var(--text); }
@@ -319,17 +317,15 @@ html.sheet-test .map-screen .sheet .f-foot { margin-left: -16px; margin-right: -
     .map-screen .mp-panel { bottom: -160px; padding-bottom: calc(56px + 160px); }
   }
   .map-screen .mp-panel::before { display: none; }
-  /* 아이폰에서 지도를 시계 줄 뒤까지 채운다 (useMapUnderClock.ts). 단지 화면에서는 시계 뒤의 지도를 흰색으로 가리고, 아래 시트를 띄우면 시계 뒤도 같이 어둡게 한다 */
+  /* 아이폰에서 지도를 시계 줄 뒤까지 채운다 (useMapUnderClock.ts). 단지 화면에서는 시계 뒤의 지도를 흰색으로 가리고 */
   html.under-clock::-webkit-scrollbar { display: none; }
   html.under-clock body { padding-top: var(--clock-height); }
   html.under-clock .map-screen { display: flow-root; overflow: visible; } /* flow-root 가 없으면 지도의 음수 여백이 이 칸까지 끌어올린다 */
   html.under-clock .map-screen .mp-map { margin-top: calc(var(--clock-height) * -1); height: calc(100% + 160px + var(--clock-height)); }
   html.under-clock .map-screen::before { content: ''; position: absolute; top: calc(var(--clock-height) * -1); left: 0; right: 0; height: var(--clock-height); z-index: 1003; pointer-events: none; }
   html.under-clock .map-screen.open::before { background-color: #fff; }
-  html.under-clock .map-screen:has(.sheet-dim)::before { background-image: linear-gradient(rgba(0,0,0,.35) 0 0); }
-  /* 시험 중 (useMapUnderClock.ts 의 sheet-test): 어두운 막이 화면에 고정돼 있으면 사파리가 그 색을 떠서 시계 줄에 깔아 지도가 가려진다. 고정을 풀고 막을 시계 줄 뒤와 주소 줄 뒤까지 늘린다 (BottomSheet.tsx 가 막을 지도 칸 바로 아래에 놓는다) */
-  html.sheet-test.under-clock .map-screen > .sheet-dim { position: absolute; top: calc(var(--clock-height) * -1); bottom: -160px; }
-  html.sheet-test.under-clock .map-screen:has(.sheet-dim)::before { background-image: none; }
+  /* 아래 시트의 어두운 막이 화면에 고정돼 있으면 사파리가 그 색을 떠서 시계 줄에 깔아 지도가 가려진다. 고정을 풀고 막을 시계 줄 뒤와 주소 줄 뒤까지 늘린다 (BottomSheet.tsx 가 막을 지도 칸 바로 아래에 놓는다) */
+  html.under-clock .map-screen > .sheet-dim { position: absolute; top: calc(var(--clock-height) * -1); bottom: -160px; }
   .map-screen .mp-sb { display: none; }
   .map-screen .p-bar { display: flex; align-items: center; position: sticky; top: 0; z-index: 2; height: 48px; margin: 0 -16px; padding: 0 6px; background: var(--surface); }
   .map-screen .p-bar button { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 12px 0 10px; border: 0; background: none; font-size: 16px; font-weight: 600; }
