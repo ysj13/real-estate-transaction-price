@@ -12,9 +12,11 @@ import { Segmented } from './Segmented'
 import { StreetPhoto } from './StreetPhoto'
 import { TradeChart } from './TradeChart'
 
-// 시험 중: 주소에 ?back-label 을 붙여 연 탭에서만 폰의 뒤로 가기에 "지도" 글자를 보인다. 확인되면 표시 없이 켜고 이 값을 지운다.
-// 단지를 열면 주소의 ?back-label 이 사라지므로 처음 열 때의 값을 쓴다
-const backLabel = new URLSearchParams(window.location.search).has('back-label')
+// 시험 중: 주소에 ?short-scroll 을 붙여 연 탭에서만 오른쪽 스크롤 막대를 짧은 고정 길이로 그린다. 확인되면 표시 없이 켜고 이 값을 지운다.
+// 단지를 열면 주소의 ?short-scroll 이 사라지므로 처음 열 때의 값을 쓴다
+const shortScroll = new URLSearchParams(window.location.search).has('short-scroll')
+/** 짧은 스크롤 막대의 길이. 내용 길이에 비례하게 하면 내용이 짧은 단지에서 막대가 패널의 절반을 차지한다 */
+const SHORT_BAR_LENGTH = 64
 
 /** 주변 지하철역으로 보여 주는 걷는 시간의 상한(분). 이보다 가까운 역만 보여 준다 */
 const MAX_WALK_MINUTES = 10
@@ -239,7 +241,7 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
     }
     const pad = 28
     const track = view - pad * 2
-    const length = Math.max(32, (view / total) * track)
+    const length = shortScroll ? SHORT_BAR_LENGTH : Math.max(32, (view / total) * track)
     bar.hidden = false
     bar.style.height = `${length}px`
     bar.style.top = `${panel.offsetTop + pad + (panel.scrollTop / (total - view)) * (track - length)}px`
@@ -332,10 +334,10 @@ export function BuildingPanel({ buildingId, dealKinds, area, onAreaChange, onClo
   return (
     <>
       <aside className="mp-panel" ref={panelRef} onScroll={updateBar}>
-        <div className={`p-bar${backLabel ? ' labeled' : ''}`}>
-          <button aria-label={backLabel ? '지도로 돌아가기' : '뒤로'} onClick={onClose}>
+        <div className="p-bar">
+          <button aria-label="지도로 돌아가기" onClick={onClose}>
             <BackIcon />
-            {backLabel && '지도'}
+            지도
           </button>
         </div>
         {building.isPending && <div className="empty-box">단지 정보를 불러오는 중입니다.</div>}
