@@ -67,7 +67,7 @@ public class BuildingLoader {
      * @param buildings                     넣거나 고친 건물 수
      * @param parcels                       넣은 건물의 필지 수 (부속지번 포함)
      * @param areaTypes                     넣거나 고친 평형 수
-     * @param buildingsWithoutLegalDongName 법정동 이름을 찾지 못해 만들지 못한 건물 수
+     * @param buildingsWithoutLegalDongName 필지의 법정동이 법정동(legal_dong)에 없어 만들지 못한 건물 수
      * @param stopReason                    멈춘 이유. 도는 중이면 null
      */
     public record Progress(String step, long linesRead, int groupedParcels, int buildings, int parcels, int areaTypes,
@@ -148,7 +148,7 @@ public class BuildingLoader {
         List<Member> members = groups.members();
 
         report("건물을 만드는 중", lines, members.size());
-        int stagedBuildings = store.stage(members, sigunguCodes);
+        int stagedBuildings = store.stage(members);
 
         report("테이블에 넣는 중", lines, members.size());
         int buildings = store.upsertBuildings();

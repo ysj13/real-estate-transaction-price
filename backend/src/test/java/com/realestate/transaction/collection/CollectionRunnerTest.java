@@ -46,7 +46,7 @@ class CollectionRunnerTest {
     void 테스트용_수집_대상만_켠다() {
         jdbcTemplate.update("update collection_target set is_active = false");
         jdbcTemplate.update("update collection_job set status = 'SUCCEEDED' where status = 'PENDING'");
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values ('00000', '테스트')");
+        jdbcTemplate.update("insert into collection_target (sigungu_code) values ('00000')");
     }
 
     @Test

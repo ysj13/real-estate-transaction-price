@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>3번지: 다세대 8호</li>
  *   <li>4번지, 산 12-3: 다세대. 4번지는 산 12-3 을, 두 필지 모두 8번지를 부속지번으로 적었다</li>
  *   <li>5번지: 테스트 하나가 따로 넣는다</li>
- *   <li>법정동 00001 의 1번지: 다세대. 대지위치가 시군구 이름으로 시작하지 않아 법정동 이름을 찾지 못한다</li>
+ *   <li>법정동 00001 의 1번지: 다세대. 법정동(legal_dong)에 없는 법정동이라 이름을 찾지 못한다</li>
  * </ul>
  */
 @SpringBootTest
@@ -57,7 +57,10 @@ class BuildingLoaderTest {
 
     @BeforeEach
     void 대장_원본과_공동주택가격정보_파일을_만든다() throws IOException {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, ?)", SIGUNGU, SIGUNGU_NAME);
+        jdbcTemplate.update("""
+                insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, eup_myeon_dong_name)
+                values (?, '00000', '테스트시', '테스트구', '시험동')
+                """, SIGUNGU);
 
         unit(P1, "101동", "02001", "59.5", 1, "79");
         unit(P1, "", "14202", "20.5", 4, "20.5");

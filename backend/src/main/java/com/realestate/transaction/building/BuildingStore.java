@@ -63,7 +63,7 @@ class BuildingStore {
     void dropStaging() {
         jdbcTemplate.execute("""
                 drop table if exists stage_parcel_group, stage_unit, stage_member, stage_building, stage_title,
-                                     stage_detail, stage_road, stage_lot, stage_road_address, stage_dong, stage_area_type, stage_closed_unit
+                                     stage_detail, stage_road, stage_lot, stage_road_address, stage_area_type, stage_closed_unit
                 """);
     }
 
@@ -99,16 +99,15 @@ class BuildingStore {
      * 대장 원본을 건물 단위로 모아 임시 테이블에 둔다. 여기서는 building 을 고치지 않는다. {@link #stageUnits} 뒤에 부른다.
      *
      * @param members 같은 공동주택코드로 묶인 필지
-     * @return 대장으로 만들 수 있는 건물 수. 법정동 이름을 찾지 못해 넣지 못할 건물도 센다
+     * @return 대장으로 만들 수 있는 건물 수. 법정동(legal_dong)에 없어 넣지 못할 건물도 센다
      */
-    int stage(List<Member> members, String[] sigunguCodes) {
+    int stage(List<Member> members) {
         stageParcelGroups(members);
         stageMembers();
         stageBuildings();
         stageTitles();
         stageLots();
         stageRoadAddressNames();
-        stageLegalDongNames(sigunguCodes);
         return jdbcTemplate.queryForObject("select count(*) from stage_building", Integer.class);
     }
 
@@ -227,32 +226,15 @@ class BuildingStore {
         jdbcTemplate.execute("create index on stage_road_address (pnu)");
     }
 
-    /** 법정동 이름. 대지위치에서 시도·시군구와 지번을 뺀 부분 가운데 가장 흔한 값. */
-    private void stageLegalDongNames(String[] sigunguCodes) {
-        jdbcTemplate.update("""
-                create temp table stage_dong on commit drop as
-                select sigungu_code, legal_dong_code, mode() within group (order by name) as name
-                from (
-                    select r.sigungu_code, r.legal_dong_code,
-                           trim(regexp_replace(substr(r.lot_address, length(t.name) + 2), '\\s*(블록|(산\\s*)?[0-9]+(-[0-9]+)?\\s*번지).*$', '')) as name
-                    from register_title r
-                    join collection_target t on t.sigungu_code = r.sigungu_code
-                    where r.pnu is not null and starts_with(r.lot_address, t.name || ' ')
-                      and r.sigungu_code = any(?)
-                ) x
-                where name <> ''
-                group by sigungu_code, legal_dong_code
-                """, anyOf(sigunguCodes));
-    }
-
     /**
      * 건물 넣기. 있던 건물(주거 형태 + 대표 필지가 같은 줄)은 번호를 그대로 두고 값만 고친다.
      * 출처별 이름(총괄표제부, 표제부, 도로명주소)을 따로 적어 둔다. 보여 줄지는 DB 가 출처끼리 맞는지 보고 정한다 (display_name).
      * 이름(name)은 총괄표제부, 표제부, 도로명주소 건물명 순으로 있는 것을 쓴다.
      * 표제부 이름이 도로명주소 건물명으로 시작하고 더 길면(뒤에 동 이름 등이 붙은 것) 도로명주소 건물명을 쓴다. 빈칸은 견주지 않는다.
      * 세대당 5대를 넘는 주차대수는 동마다 단지 전체 값을 적은 대장이라 믿을 수 없어 비운다.
+     * 법정동 이름은 법정동(legal_dong)에서 필지의 시군구·법정동 코드로 찾는다.
      *
-     * @return 넣거나 고친 건물 수. 법정동 이름을 찾지 못한 건물은 빠진다
+     * @return 넣거나 고친 건물 수. 법정동(legal_dong)에 없는 필지의 건물은 빠진다
      */
     int upsertBuildings() {
         return jdbcTemplate.update("""
@@ -263,7 +245,7 @@ class BuildingStore {
                                 case when length(replace(d.name, ' ', '')) > length(replace(a.name, ' ', ''))
                                           and starts_with(replace(d.name, ' ', ''), replace(a.name, ' ', '')) then a.name else d.name end,
                                 a.name),
-                       substr(b.pnu, 1, 5), substr(b.pnu, 6, 5), g.name,
+                       substr(b.pnu, 1, 5), substr(b.pnu, 6, 5), concat_ws(' ', g.eup_myeon_dong_name, g.ri_name),
                        case substr(b.pnu, 11, 1) when '2' then '산' else '' end || substr(b.pnu, 12, 4)::int
                            || case when substr(b.pnu, 16, 4)::int > 0 then '-' || substr(b.pnu, 16, 4)::int else '' end,
                        r.road_address, d.approved_date, b.household_count, b.dong_count, d.max_floor,
@@ -271,7 +253,8 @@ class BuildingStore {
                        case when l.floor_area_ratio between 0.01 and 1500 then round(l.floor_area_ratio, 2) end,
                        case when l.building_coverage_ratio between 0.01 and 100 then round(l.building_coverage_ratio, 2) end
                 from stage_building b
-                join stage_dong g on g.sigungu_code = substr(b.pnu, 1, 5) and g.legal_dong_code = substr(b.pnu, 6, 5)
+                join legal_dong g on g.sigungu_code = substr(b.pnu, 1, 5) and g.legal_dong_code = substr(b.pnu, 6, 5)
+                     and g.eup_myeon_dong_name is not null
                 left join stage_detail d on d.housing_type = b.housing_type and d.root_pnu = b.root_pnu
                 left join stage_road r on r.housing_type = b.housing_type and r.pnu = b.pnu
                 left join stage_lot l on l.pnu = b.pnu
