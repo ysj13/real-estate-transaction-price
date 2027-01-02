@@ -17,7 +17,7 @@
 
 ## ERD
 
-건물과 거래를 잇는 주요 테이블입니다. 건물은 필지와 주거 형태마다 한 줄이고, 거래는 건물과 그 평형에 붙습니다. 헐린 건물(`closed_building`)의 거래는 그쪽에 붙고, 붙을 곳을 찾지 못하면 비워 둡니다.
+건물과 거래를 잇는 주요 테이블입니다. 건물은 필지와 주거 형태마다 한 줄이고, 거래는 건물과 그 평형에 붙습니다. 건물의 시군구·법정동 코드는 법정동(`legal_dong`)의 코드와 같습니다. 헐린 건물(`closed_building`)의 거래는 그쪽에 붙고, 붙을 곳을 찾지 못하면 비워 둡니다.
 
 ```mermaid
 erDiagram
@@ -30,13 +30,15 @@ erDiagram
     closed_building ||--o{ closed_building_area_type : "평형"
     closed_building |o--o{ sale_transaction : "매매"
     closed_building |o--o{ rent_transaction : "전월세"
+    legal_dong ||--o{ building : "법정동"
 
     building {
         bigint id PK
         varchar pnu "필지 번호"
         varchar housing_type "주거 형태"
         varchar display_name "보여 주는 이름"
-        varchar sigungu_code "시군구"
+        varchar sigungu_code "시군구 코드"
+        varchar legal_dong_code "법정동 코드"
         varchar legal_dong_name "법정동"
         numeric latitude "위도"
         numeric longitude "경도"
@@ -87,6 +89,14 @@ erDiagram
     closed_building_area_type {
         bigint closed_building_id PK, FK
         numeric exclusive_area PK "전용면적"
+    }
+    legal_dong {
+        varchar sigungu_code PK "시군구 코드"
+        varchar legal_dong_code PK "법정동 코드"
+        varchar sido_name "시도명"
+        varchar sigungu_display_name "보여 주는 시군구 이름"
+        varchar eup_myeon_dong_name "읍면동명"
+        varchar ri_name "리명"
     }
 ```
 
