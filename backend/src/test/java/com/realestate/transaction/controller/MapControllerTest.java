@@ -389,7 +389,7 @@ class MapControllerTest {
 
     @Test
     void 전세를_고르면_지역_요약의_가격은_최근_1년_전세_보증금이다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
         insertAreaType(building, "84.5", 100);
         String lastMonth = LocalDate.now().minusMonths(1).toString();
@@ -410,7 +410,7 @@ class MapControllerTest {
 
     @Test
     void 전세_거래가_없는_지역은_건물_수만_있고_가격이_비어_있다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
         insertAreaType(building, "84.5", 100);
         insertTrade(building, LocalDate.now().minusMonths(1).toString(), 120000, "84.5", false);
@@ -423,7 +423,7 @@ class MapControllerTest {
 
     @Test
     void 지역_요약은_요청한_주거_형태의_건물과_거래만_센다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long building = insertBuilding("APT", "0000000000100010001", "테스트아파트", "37.05", "125.05", null);
         jdbcTemplate.update(
                 "insert into building_area_type (building_id, exclusive_area, household_count) values (?, 84.5, 100)", building);
@@ -453,7 +453,7 @@ class MapControllerTest {
 
     @Test
     void 지역_요약의_대표_평형대는_최근_거래가_있는_평형대_중_세대수가_가장_많은_것이다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         String lastMonth = LocalDate.now().minusMonths(1).toString();
         long first = insertBuilding("APT", "0000000000100010001", "첫째아파트", "37.05", "125.05", null);
         insertAreaType(first, "59.5", 300);

@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 법정동 이름으로 법정동 코드를 찾는다. 법정동 코드를 주지 않는 API 의 거래에서 필지 번호를 만들 때 쓴다.
- * 건물(building)에 있는 법정동에서 찾는다. 건물이 하나도 없는 법정동의 거래는 어차피 붙을 건물이 없다.
+ * 법정동(legal_dong)에서 찾는다. 이름은 읍면동명이고, 리는 읍면동명과 리명을 한 칸 띄워 이은 것이다 (화도읍 묵현리).
  * 한 시군구 안에서 같은 이름이 여러 코드를 가리키면 그 이름은 찾지 못한 것으로 본다.
  * 시군구마다 처음 물을 때 한 번 읽어 둔다. 묶음 하나를 반영하는 동안만 쓰고 버린다.
  */
@@ -28,11 +28,11 @@ final class LegalDongCodes {
     private Map<String, String> load(String sigunguCode) {
         Map<String, String> codes = new HashMap<>();
         jdbcTemplate.query("""
-                select legal_dong_name, min(legal_dong_code) as legal_dong_code
-                from building
-                where sigungu_code = ?
-                group by legal_dong_name
-                having count(distinct legal_dong_code) = 1
+                select concat_ws(' ', eup_myeon_dong_name, ri_name) as legal_dong_name, min(legal_dong_code) as legal_dong_code
+                from legal_dong
+                where sigungu_code = ? and eup_myeon_dong_name is not null
+                group by 1
+                having count(*) = 1
                 """,
                 rs -> {
                     codes.put(rs.getString("legal_dong_name"), rs.getString("legal_dong_code"));

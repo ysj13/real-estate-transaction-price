@@ -26,7 +26,7 @@ public record SearchResponse(List<Region> regions, List<Building> buildings, boo
 
     /**
      * @param name       대장의 건물명. 없는 건물은 실거래 단지명
-     * @param regionName 시도와 시군구 이름 (예: 서울특별시 서초구). 수집 대상에 없는 시군구면 null
+     * @param regionName 시도와 시군구 이름 (예: 서울특별시 서초구). 법정동(legal_dong)에 없는 시군구면 null
      * @param match      이 건물이 결과에 든 까닭
      */
     public record Building(Long id, String name, String regionName, String legalDongName, Match match) {

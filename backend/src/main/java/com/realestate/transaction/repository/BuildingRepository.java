@@ -37,8 +37,11 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
     @Query(nativeQuery = true, value = "select cast(boundary as text) from building where id = :buildingId")
     String findBoundaryById(@Param("buildingId") Long buildingId);
 
-    /** 시도와 시군구 이름 (예: 서울특별시 서초구). 수집 대상에 없는 코드면 비어 있다. */
-    @Query(value = "select name from collection_target where sigungu_code = :sigunguCode", nativeQuery = true)
+    /** 시도와 시군구 이름 (예: 서울특별시 서초구, 경기도 수원시 장안구). 법정동(legal_dong)에 없는 시군구 코드면 비어 있다. */
+    @Query(nativeQuery = true, value = """
+            select sido_name || ' ' || sigungu_display_name from legal_dong
+            where sigungu_code = :sigunguCode and legal_dong_code = '00000' and sigungu_name is not null
+            """)
     Optional<String> findRegionName(@Param("sigunguCode") String sigunguCode);
 
     /** 건물의 평형별 세대수와 공급면적 (건축물대장 기준). 전용면적이 작은 순. 평형이 없는 건물은 빈 목록. */
@@ -55,11 +58,11 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * 대표 평형대와 가격은 MapPriceRepository.findRegionPrices 로 따로 구한다.
      */
     @Query(nativeQuery = true, value = """
-            select b.sigungu_code as "sigunguCode", min(t.name) as "sigunguName",
+            select b.sigungu_code as "sigunguCode", min(sigungu.sido_name) as "sidoName", min(sigungu.sigungu_display_name) as "sigunguName",
                    b.legal_dong_code as "legalDongCode", min(b.legal_dong_name) as "legalDongName",
                    count(*) as "buildingCount", sum(b.latitude) as "latitudeSum", sum(b.longitude) as "longitudeSum"
             from building b
-            left join collection_target t on t.sigungu_code = b.sigungu_code
+            left join legal_dong sigungu on sigungu.sigungu_code = b.sigungu_code and sigungu.legal_dong_code = '00000'
             where b.housing_type in (:housingTypes) and b.latitude is not null
             group by b.sigungu_code, b.legal_dong_code
             """)
@@ -81,10 +84,10 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * @param longitude  지도 중심의 경도. 모르면 null
      */
     @Query(nativeQuery = true, value = """
-            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+            select b.id as "id", b.display_name as "name", sigungu.sido_name || ' ' || sigungu.sigungu_display_name as "regionName", b.legal_dong_name as "legalDongName",
                    b.latitude as "latitude", b.longitude as "longitude"
             from building b
-            left join collection_target t on t.sigungu_code = b.sigungu_code
+            left join legal_dong sigungu on sigungu.sigungu_code = b.sigungu_code and sigungu.legal_dong_code = '00000'
             where b.housing_type in (:housingTypes) and b.latitude is not null
               and name_bigrams(replace(b.display_name, ' ', '')) @> name_bigrams(cast(:word as text))
               and replace(b.display_name, ' ', '') ilike :contains
@@ -107,10 +110,10 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * @param regionCodes  지역 코드들. 시군구는 5자리, 법정동은 시군구 5자리 + 법정동 5자리
      */
     @Query(nativeQuery = true, value = """
-            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+            select b.id as "id", b.display_name as "name", sigungu.sido_name || ' ' || sigungu.sigungu_display_name as "regionName", b.legal_dong_name as "legalDongName",
                    b.latitude as "latitude", b.longitude as "longitude"
             from building b
-            left join collection_target t on t.sigungu_code = b.sigungu_code
+            left join legal_dong sigungu on sigungu.sigungu_code = b.sigungu_code and sigungu.legal_dong_code = '00000'
             where b.housing_type in (:housingTypes) and b.latitude is not null and b.display_name is not null
               and b.sigungu_code in (:sigunguCodes)
               and (b.sigungu_code in (:regionCodes) or b.sigungu_code || b.legal_dong_code in (:regionCodes))
@@ -126,10 +129,10 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
      * 범위는 색인(위도, 경도)으로 추리는 데 쓴다. 거리 식은 searchBuildings 와 같다.
      */
     @Query(nativeQuery = true, value = """
-            select b.id as "id", b.display_name as "name", t.name as "regionName", b.legal_dong_name as "legalDongName",
+            select b.id as "id", b.display_name as "name", sigungu.sido_name || ' ' || sigungu.sigungu_display_name as "regionName", b.legal_dong_name as "legalDongName",
                    b.latitude as "latitude", b.longitude as "longitude"
             from building b
-            left join collection_target t on t.sigungu_code = b.sigungu_code
+            left join legal_dong sigungu on sigungu.sigungu_code = b.sigungu_code and sigungu.legal_dong_code = '00000'
             where b.housing_type in (:housingTypes) and b.display_name is not null
               and b.latitude between :southLatitude and :northLatitude
               and b.longitude between :westLongitude and :eastLongitude
@@ -144,7 +147,7 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
                                         @Param("northLatitude") BigDecimal northLatitude, @Param("eastLongitude") BigDecimal eastLongitude,
                                         @Param("limit") int limit);
 
-    /** 검색 결과에 넣을 건물 한 줄. regionName 은 수집 대상에 없는 시군구면 null. */
+    /** 검색 결과에 넣을 건물 한 줄. regionName 은 시도와 시군구 이름이고, 법정동(legal_dong)에 없는 시군구면 null. */
     interface BuildingSearchRow {
         Long getId();
 
@@ -168,9 +171,11 @@ public interface BuildingRepository extends JpaRepository<Building, Long> {
         Integer getHouseholdCount();
     }
 
-    /** findDongAggregates 의 한 줄. sigunguName 은 "서울특별시 강남구" 처럼 시도 이름이 앞에 붙어 있고, 수집 대상에 없으면 null. */
+    /** findDongAggregates 의 한 줄. sidoName 과 sigunguName("강남구", "수원시 장안구")은 법정동(legal_dong)에 없는 시군구면 null. */
     interface DongAggregateRow {
         String getSigunguCode();
+
+        String getSidoName();
 
         String getSigunguName();
 

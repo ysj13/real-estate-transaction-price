@@ -100,7 +100,7 @@ class SearchControllerTest {
 
     @Test
     void 이름의_띄어쓰기와_대소문자를_무시하고_큰_건물이_먼저_온다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long small = insertBuilding("APT", "0000000000100010000", "검색시험 Sky 아파트", "검색시험일동", 100, true);
         long large = insertBuilding("APT", "0000000000100020000", "검색시험SKY타운", "검색시험일동", 900, true);
         long notPrefixed = insertBuilding("APT", "0000000000100030000", "새검색시험sky", "검색시험일동", 5000, true);
@@ -130,7 +130,7 @@ class SearchControllerTest {
     @Test
     void 띄어_쓴_뒤_낱말이_검색어로_시작하는_지역은_검색어로_시작하는_것으로_본다() {
         jdbcTemplate.update(
-                "insert into collection_target (sigungu_code, name) values (?, '테스트도 검색시험시 검색둘째구')", SIGUNGU);
+                "insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '검색시험시검색둘째구', '검색시험시 검색둘째구')", SIGUNGU);
         insertBuilding("APT", "0000000000100010000", "검색시험아파트", "검색둘째동", 100, true);
 
         SearchResponse response = searchController.search("검색둘째", Set.of(HousingType.APT), null, null, 0);
@@ -147,7 +147,7 @@ class SearchControllerTest {
 
     @Test
     void 요청한_주거_형태의_좌표가_있는_건물과_그_건물이_있는_지역만_찾는다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long officetel = insertBuilding("OFFI", "0000000000100010000", "검색시험오피스텔", "검색시험일동", 50, true);
         insertBuilding("OFFI", "0000000000100020000", "검색시험좌표없음", "검색시험이동", 50, false);
         insertBuilding("OFFI", "0000000000100030000", null, "검색시험일동", 50, true);
@@ -170,7 +170,7 @@ class SearchControllerTest {
 
     @Test
     void 건물을_이름으로_찾는_것은_두_글자부터이고_지역은_한_글자로도_찾아_그_안의_건물을_잇는다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long building = insertBuilding("OFFI", "0000000000100010000", "쀍쀍타워", "쀍동", 50, true);
 
         SearchResponse oneLetter = searchController.search("쀍", Set.of(HousingType.OFFI), null, null, 0);
@@ -208,7 +208,7 @@ class SearchControllerTest {
 
     @Test
     void 지도_중심을_주면_검색어로_시작하는_이름_안에서_가까운_건물과_지역이_먼저_온다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long farLarge = insertBuilding("OFFI", "0000000000100010000", "검색시험큰타워", "검색시험일동", 9000, "37.05", "125.05");
         long nearSmall = insertBuilding("OFFI", "0000000000100020000", "검색시험작은타워", "검색시험이동", 10, "37.90", "125.90");
         long nearNotPrefixed = insertBuilding("OFFI", "0000000000100030000", "새검색시험타워", "검색시험이동", 10, "37.90", "125.90");
@@ -238,7 +238,7 @@ class SearchControllerTest {
 
     @Test
     void 찾은_지역_안의_건물을_세대수가_많은_순으로_잇고_이름으로_이미_든_건물은_다시_넣지_않는다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long namedBuilding = insertBuilding("OFFI", "0000000000100010000", "검색시험일동타워", "검색시험일동", 9000, true);
         long large = insertBuilding("OFFI", "0000000000100020000", "가나빌", "검색시험일동", 900, true);
         long small = insertBuilding("OFFI", "0000000000100030000", "다라빌", "검색시험일동", 100, true);
@@ -279,7 +279,7 @@ class SearchControllerTest {
 
     @Test
     void 건물은_5개씩_오고_건너뛰어_받으면_이름_지역_가까이_순서로_겹치지_않게_이어진다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         List<Long> expected = new ArrayList<>();
         // 이름이 맞는 건물 7개 (세대수가 많은 순), 그 지역에서 세대수가 그다음인 건물 4개, 다른 법정동의 가까운 건물 1개
         for (int number = 7; number >= 1; number--) {

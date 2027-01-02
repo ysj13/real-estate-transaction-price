@@ -54,7 +54,7 @@ public class RegionAggregates {
      * 지역 하나.
      *
      * @param code          시도는 2자리, 시군구는 5자리, 법정동은 시군구 5자리 + 법정동 5자리
-     * @param name          "서울특별시", "강남구", "수원시 장안구", "역삼동". 수집 대상에 없는 시군구는 시도·시군구 이름 자리에 시군구 코드
+     * @param name          "서울특별시", "강남구", "수원시 장안구", "역삼동". 법정동(legal_dong)에 없는 시군구는 시도·시군구 이름 자리에 시군구 코드
      * @param parentName    시군구는 시도 이름, 법정동은 시도와 시군구 이름("서울특별시 강남구"). 시도이거나 모르면 null
      * @param buildingCount 그 지역의 건물 수
      * @param latitude      그 지역 건물 좌표의 평균 (WGS84)
@@ -75,22 +75,19 @@ public class RegionAggregates {
         private BigDecimal longitudeSum = BigDecimal.ZERO;
 
         private Sum(RegionUnit unit, String code, DongAggregateRow row) {
-            // 시군구 이름은 "서울특별시 강남구", "경기도 수원시 장안구" 모양이라 첫 칸이 시도 이름이다
+            String sidoName = row.getSidoName();
             String sigunguName = row.getSigunguName();
-            String fullName = sigunguName == null ? row.getSigunguCode() : sigunguName;
-            int space = fullName.indexOf(' ');
-            String sidoName = space < 0 ? fullName : fullName.substring(0, space);
             this.unit = unit;
             this.code = code;
             this.name = switch (unit) {
-                case SIDO -> sidoName;
-                case SIGUNGU -> space < 0 ? fullName : fullName.substring(space + 1);
+                case SIDO -> sidoName == null ? row.getSigunguCode() : sidoName;
+                case SIGUNGU -> sigunguName == null ? row.getSigunguCode() : sigunguName;
                 case DONG -> row.getLegalDongName();
             };
             this.parentName = switch (unit) {
                 case SIDO -> null;
-                case SIGUNGU -> sigunguName == null ? null : sidoName;
-                case DONG -> sigunguName;
+                case SIGUNGU -> sidoName;
+                case DONG -> sigunguName == null ? null : sidoName + " " + sigunguName;
             };
         }
 

@@ -295,8 +295,9 @@ class TradeApplyServiceTest {
     @Test
     void 오피스텔_거래는_법정동_이름과_지번으로_오피스텔_건물에_붙는다() {
         String officetel = HousingType.OFFI.name();
-        // 삼성동 144-1. 법정동 이름은 건물에 있는 이름으로 찾는다
+        // 삼성동 144-1. 법정동 코드는 법정동(legal_dong)에서 이름으로 찾는다
         String pnu = "0000010500101440001";
+        insertLegalDong("10500", "삼성동");
         long buildingId = insertBuilding(officetel, pnu, "삼성동");
         insertParcel(pnu, officetel, buildingId);
         long apartmentId = insertBuilding(APARTMENT, pnu, "삼성동");
@@ -314,7 +315,7 @@ class TradeApplyServiceTest {
                 .containsEntry("jibun", "144-1");
         assertThat(countOf("sale_transaction where building_id = " + apartmentId)).isZero();
         assertThat(countOf("sale_transaction where sigungu_code = '00000' and housing_type = 'OFFI' and building_id is null"))
-                .isEqualTo(1); // 역삼동은 건물에 없는 법정동이라 붙지 않는다
+                .isEqualTo(1); // 역삼동은 법정동에 없는 이름이라 붙지 않는다
     }
 
     @Test
@@ -444,6 +445,7 @@ class TradeApplyServiceTest {
 
     @Test
     void 전월세는_매매와_같은_방법으로_건물과_평형에_붙어_전월세_테이블에_들어간다() {
+        insertLegalDong("10700", "신사동");
         long buildingId = insertBuilding(APARTMENT, FIRST_PNU, "신사동");
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
         insertAreaType(buildingId, "46.5");
@@ -478,8 +480,8 @@ class TradeApplyServiceTest {
 
     @Test
     void 전월세도_계약일_뒤에_헐린_건물에_붙는다() {
-        // 전월세는 법정동 코드를 주지 않아 이름으로 찾는다. 그 이름을 아는 건물이 같은 법정동의 다른 필지에 있다.
-        insertBuilding(APARTMENT, "0000010700109990000", "신사동");
+        // 전월세는 법정동 코드를 주지 않아 법정동(legal_dong)에서 이름으로 찾는다. 서 있는 건물이 없어도 찾는다.
+        insertLegalDong("10700", "신사동");
         long closedId = insertClosedBuilding(APARTMENT, FIRST_PNU, "2027-03-01");
         saveRentRaw(List.of(rentItem("591-11", "46.51", "0")));
 
@@ -506,6 +508,7 @@ class TradeApplyServiceTest {
 
     @Test
     void 건물의_실거래_단지명은_매매와_전월세를_합쳐_가장_많이_나온_단지명이다() {
+        insertLegalDong("10700", "신사동");
         long buildingId = insertBuilding(APARTMENT, FIRST_PNU, "신사동");
         insertParcel(FIRST_PNU, APARTMENT, buildingId);
         TradeItem sale = testItems().getFirst();
@@ -635,6 +638,12 @@ class TradeApplyServiceTest {
                 values (?, ?, ?, ?, ?)
                 returning id
                 """, Long.class, housingType, pnu, SIGUNGU_CODE, pnu.substring(5, 10), legalDongName);
+    }
+
+    /** 법정동 한 줄을 넣는다. 거래의 법정동 이름으로 코드를 찾는 데 쓰인다. */
+    private void insertLegalDong(String legalDongCode, String name) {
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, eup_myeon_dong_name) values (?, ?, ?, ?, ?)",
+                SIGUNGU_CODE, legalDongCode, "테스트도", "테스트구", name);
     }
 
     private void insertParcel(String pnu, String housingType, long buildingId) {

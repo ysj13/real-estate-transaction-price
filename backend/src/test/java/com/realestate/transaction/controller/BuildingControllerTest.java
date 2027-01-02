@@ -31,7 +31,7 @@ class BuildingControllerTest {
 
     @Test
     void 상세는_건물_한_줄의_값과_실거래_면적_대장_평형을_준다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트구', '테스트구')", SIGUNGU);
         long building = jdbcTemplate.queryForObject("""
                 insert into building (housing_type, pnu, name, title_name, road_address_name, sigungu_code, legal_dong_code, legal_dong_name, jibun,
                                       road_address, latitude, longitude, approved_date, household_count, dong_count,
@@ -97,7 +97,7 @@ class BuildingControllerTest {
         BuildingDetailResponse detail = buildingController.getBuildingDetail(building);
 
         assertThat(detail.name()).isNull();
-        // 수집 대상에 없는 시군구라 지역 이름을 모른다
+        // 법정동에 없는 시군구라 지역 이름을 모른다
         assertThat(detail.regionName()).isNull();
         assertThat(detail.maxFloor()).isNull();
         assertThat(detail.latitude()).isNull();
@@ -172,7 +172,7 @@ class BuildingControllerTest {
 
     @Test
     void 화면_글은_이름과_지역으로_제목을_만들고_설명에_해제되지_않은_최근_매매를_적는다() {
-        jdbcTemplate.update("insert into collection_target (sigungu_code, name) values (?, '테스트도 테스트시 테스트구')", SIGUNGU);
+        jdbcTemplate.update("insert into legal_dong (sigungu_code, legal_dong_code, sido_name, sigungu_name, sigungu_display_name) values (?, '00000', '테스트도', '테스트시테스트구', '테스트시 테스트구')", SIGUNGU);
         long building = insertBareBuilding("APT", "0000000000100010000");
         jdbcTemplate.update("""
                 update building set name = '테스트 <1차> & 아파트', title_name = '테스트 <1차> & 아파트', road_address_name = '테스트 <1차> & 아파트',
@@ -225,7 +225,7 @@ class BuildingControllerTest {
 
         String head = buildingController.getPageHead(building);
 
-        // 수집 대상에 없는 시군구라 지역 이름을 모른다
+        // 법정동에 없는 시군구라 지역 이름을 모른다
         assertThat(head).contains("<title>테스트동 386-79 실거래가 · 테스트동 | 실거래뷰</title>");
         assertThat(head).contains("content=\"테스트동 386-79 연립·다세대. 2세대. 아직 신고된 실거래가 없습니다.\"");
     }
